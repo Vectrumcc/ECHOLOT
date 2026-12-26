@@ -397,9 +397,21 @@ public sealed partial class Flight : IGameSystem
         if (strength <= 0) return;
         var fwd = Ahead.Rotate(s.Quat);
         var flat = fwd.AddScaled(up, -fwd.Dot(up));
-        if (flat.LengthSq <= 0.02) return;
+        if (flat.LengthSq <= 0.02)
+        {
+            // The browser version leaves the ship alone here, which then lands on its nose.
+            if (!upright) return;
+            flat = PastVertical(fwd, up);
+        }
         flat = flat.Normalized().AddScaled(up, upright ? 0 : fwd.Dot(up));
         s.Quat = s.Quat.Slerp(MathX.LookQuat(flat, up), 1 - Math.Exp(-strength * 1.6 * dt));
+    }
+
+    /// <summary>Where the nose gets to the horizon by the shortest way when it stands almost upright: to where the roof or the belly points.</summary>
+    private DVec3 PastVertical(in DVec3 fwd, in DVec3 up)
+    {
+        var flat = DVec3.UnitY.Rotate(g.Ship.Quat) * (fwd.Dot(up) > 0 ? -1 : 1);
+        return flat.AddScaled(up, -flat.Dot(up));
     }
 
     /// <summary>Turns the nose to the horizon until it is there.</summary>
@@ -408,11 +420,7 @@ public sealed partial class Flight : IGameSystem
         var s = g.Ship;
         var fwd = Ahead.Rotate(s.Quat);
         var flat = fwd.AddScaled(up, -fwd.Dot(up));
-        if (flat.LengthSq < 0.02)
-        {
-            flat = DVec3.UnitY.Rotate(s.Quat) * (fwd.Dot(up) > 0 ? -1 : 1);
-            flat = flat.AddScaled(up, -flat.Dot(up));
-        }
+        if (flat.LengthSq < 0.02) flat = PastVertical(fwd, up);
         var level = MathX.LookQuat(flat.Normalized(), up);
         var off = s.Quat.AngleTo(level);
         s.Quat = s.Quat.Slerp(level, Math.Min(1, Math.Max(1 - Math.Exp(-1.7 * dt), 0.06 * dt / Math.Max(off, 1e-4))));

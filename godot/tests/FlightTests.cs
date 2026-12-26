@@ -355,6 +355,36 @@ public class FlightTests(ITestOutputHelper output)
         Assert.Equal(0, b.Count("crash"));
     }
 
+    /// <summary>Not so in the browser version: there the autopilot leaves a nose steeper than 82° alone, lands on it and tips over.</summary>
+    [Theory]
+    [InlineData(-84.5)]
+    [InlineData(-90)]
+    [InlineData(88)]
+    public void Autoland_LevelsASteepNose(double pitch)
+    {
+        var b = new Bench();
+        b.Listen(Recorded);
+        b.Flight.Place(PlaceDir("daedalus", 0, 0), 1500, 0.7);
+        b.Ship.Quat *= DQuat.FromAxisAngle(DVec3.UnitX, pitch * MathX.Deg);
+        Assert.InRange(Pitch(), Math.Abs(pitch) - 0.1, 90);
+        Assert.True(b.Flight.StartAuto(null));
+        double before = Pitch(), biggest = 0, last = 90;
+        b.Run(120, Dt, () =>
+        {
+            // The step of the touch puts the ship onto its legs; nothing may be left for it.
+            if (b.Ship.Landed) return;
+            last = Pitch();
+            biggest = Math.Max(biggest, Math.Abs(last - before));
+            before = last;
+        });
+        Assert.True(b.Ship.Landed);
+        Assert.InRange(last, 0, 2);
+        Assert.InRange(biggest, 0, 2);
+        Assert.Equal(0, b.Count("crash"));
+
+        double Pitch() => Math.Abs(Math.Asin(MathX.Clamp(new DVec3(0, 0, -1).Rotate(b.Ship.Quat).Dot(b.Up), -1, 1))) / MathX.Deg;
+    }
+
     public static TheoryData<string> Descents => ["soft", "gear up", "boost", "nose down", "free fall", "fast and flat", "autoland", "take off and land"];
 
     [Theory]
