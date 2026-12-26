@@ -46,7 +46,7 @@ internal sealed class StoryBench
     /// <param name="storage">Holds the save game; null = empty.</param>
     /// <param name="without">Names of systems to leave out.</param>
     /// <param name="sound">Makes the sound; it runs in front of "interact" but hears every event last (godot/tools/goldens/score.ts).</param>
-    /// <param name="record">Keeps every event; without it a long game of a crew needs far less memory.</param>
+    /// <param name="record">Keeps every event and lands like the browser version, to compare with its recordings; without it a long game of a crew needs far less memory.</param>
     /// <param name="deep">The dive counts from the centre of Europa, as the game does.</param>
     public StoryBench(
         IStorage? storage = null, IReadOnlyList<string>? without = null, Func<GameCore, ISound>? sound = null, uint seed = 12345, bool record = true, bool deep = false)
