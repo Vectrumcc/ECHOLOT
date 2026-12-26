@@ -1,5 +1,6 @@
 using Echolot.Core;
 using Echolot.Core.Audio;
+using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
@@ -26,6 +27,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly List<MenuScreen> _screens = [];
     private readonly List<Part> _parts = [];
     private readonly Menus _menus;
+    /// <summary>How to get aboard a ship.</summary>
+    internal Boarding Boarding => _menus.Boarding;
     private readonly MenuFlow _flow;
     private BootScreen? _boot;
     private Func<double> _loaded = () => 1;
@@ -56,10 +59,28 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly SuitRightPart _suitRight;
     private readonly TripPart _trip;
     private readonly ListenerPart _listener;
+    private readonly TagsPart _tags = new();
+    private readonly CrewStripPart _strip = new();
+    private readonly CrewSidePart _side = new();
+    private readonly CountPart _count = new();
+    private readonly PromptsPart _filmPrompts = new();
+    private readonly HeadLidPart _lid = new();
+    private readonly PhraseWheelPart _wheel = new();
+    private readonly PhraseLinePart _phrase = new();
+    private readonly DownPart _down = new();
+    // Only with a crew, from the first frame on: see BuildHead.
+    private HeadDisplay? _head;
+    private HeadPart? _headPart;
+    private HeadKeysPart? _headKeys;
+    private HeadWayPart? _headWay;
+    private HullRollPart? _roll;
+    private RepairVeilPart? _veil;
+    private RepairPart? _repair;
+    private readonly CoverPart _cover = new();
 
     private Metrics _m;
     private float _hudAlpha;
-    private double _real;
+    private double _real, _dt;
     private ulong _last;
     private int _padBefore;
 
@@ -112,15 +133,17 @@ public sealed partial class GameUi : CanvasLayer, IUi
         AddChild(_hud);
         AddChild(_film);
         AddChild(_top);
-        foreach (var p in (Part[])[_visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _listener, _goal, _prompts]) AddPart(_hud, p);
-        foreach (var p in (Part[])[_bars, _title, _notes, _subtitle]) AddPart(_film, p);
+        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel]) AddPart(_hud, p);
+        foreach (var p in (Part[])[_bars, _title, _filmPrompts, _subtitle, _count]) AddPart(_film, p);
+        AddPart(this, _notes); // above the pages: with a crew the news go on there
+        AddPart(this, _cover);
         _hud.Visible = false;
         GetViewport().SizeChanged += Resize;
         Resize();
         _last = Time.GetTicksUsec();
     }
 
-    private void AddPart(Control plane, Part part)
+    private void AddPart(Node plane, Part part)
     {
         plane.AddChild(part);
         _parts.Add(part);
@@ -261,6 +284,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
             if (_screens.Count > 0) _screens[^1].KeyUp(code);
             return;
         }
+        if (!Booting && _screens.Count > 0 && !_flow.Leaving && _screens[^1].Write(key)) return;
         if (key.CtrlPressed || key.MetaPressed) return;
         // Held keys go on through lists and pages; the photo mode knows itself what is held.
         if (key.Echo && !code.StartsWith("Arrow", StringComparison.Ordinal) && !code.StartsWith("Page", StringComparison.Ordinal)) return;
@@ -342,6 +366,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         _begun = true;
         _menus.MainMenu();
+        _menus.Arrive();
     }
 
     /// <param name="page">"controls" or "settings": begins with this page.</param>
@@ -363,6 +388,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     public void Subtitle(string who, string text, double seconds) => State.Subtitle(who, text, seconds);
     public void Objective(string? text, string? hint = null) => State.Objective(text, hint);
     public void Prompt(string id, string? text, PromptOpts? opts = null) => State.Prompt(id, text, opts);
+    public void SkipVotes(string? votes) => State.SkipVotes = votes;
+    bool IUi.Talking => State.Talking;
     public void Marker(string id, MarkerDef? marker) => _markers.Set(id, marker);
     public void Notify(string text, string kind = "info") => State.Notify(text, kind);
     GameTask IUi.Title(string big, string? small, double seconds) => State.Title(big, small, seconds);
@@ -406,7 +433,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (MenuOpen || g.Get<Logbook>("log") is not { } log) return;
         var story = g.Get<StorySystem>("story");
-        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true), id));
+        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew), id));
     }
 
     /// <summary>The rolling credits. Once the story stands at "free" the last page follows.</summary>
@@ -419,7 +446,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         {
             Pop(screen, false);
             result.Resolve();
-        });
+        }, g.Crew);
         Push(screen);
         return result;
     }
@@ -429,14 +456,18 @@ public sealed partial class GameUi : CanvasLayer, IUi
     public void Update(double dt)
     {
         var now = Time.GetTicksUsec();
-        Step(dt, Math.Min(0.1, (now - _last) / 1e6));
+        Step(dt, Stepped ? g.RealDt : Math.Min(0.1, (now - _last) / 1e6));
         _last = now;
     }
+
+    /// <summary>Tests draw their frames faster or slower than they last.</summary>
+    internal bool Stepped { get; set; }
 
     /// <summary>Update with a given real time, for tests.</summary>
     public void Step(double dt, double real)
     {
         _real = real;
+        _dt = dt;
         State.Update(dt, real);
         if (State.Clock > _autolandEnded)
         {
@@ -477,45 +508,142 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_hud.Visible != alpha > 0) _hud.Visible = alpha > 0;
         if (_hud.Modulate.A != alpha) _hud.Modulate = new Color(1, 1, 1, alpha);
         if (visible) ShowHud(real);
-        ShowFilm(visible, real);
+        var crew = g.Crew?.Ui as CrewHud;
+        ShowFilm(visible, real, crew);
+        if (crew is not null)
+        {
+            _cover.Refresh(crew, real);
+            MeasureCrew(visible);
+        }
         foreach (var part in _parts) part.Tick(real);
     }
 
     /// <summary>Fight with a prospector.</summary>
     private bool Duel => g.Mode == "eva" && g.Get<Scan>("scan")?.Fight == true;
-    private bool LandingAid => State.HudShown && _readouts.Landing;
+    private bool LandingAid => State.HudShown && _readouts.Landing && !AtHead;
+
+    /// <summary>With a crew the way for others is measured: names, notes and Listener move, and markers step aside (rooms() in src/ui/markers.ts).</summary>
+    private void MeasureCrew(bool hud)
+    {
+        float middleX = _m.Width / 2, middleY = _m.Height / 2;
+        var any = (hud && _strip.On) || _notes.Any;
+        var left = Mathf.Min(hud && _strip.On ? _strip.Left : _m.Width, _notes.Any ? _notes.Left : _m.Width);
+        var bottom = _notes.Any ? _notes.Bottom : _strip.Bottom;
+        _markers.List = any ? (left - middleX, bottom - middleY) : null;
+        var (ear, top, end) = _listener.Extent;
+        _markers.Ear = _readouts.ListenerOn ? (ear - middleX, top - middleY, end - middleY) : null;
+        var (high, half) = _prompts.Extent;
+        var (right, highKeys, lowKeys) = _headKeys?.Extent ?? default;
+        _markers.HeadKeys = _headKeys?.On == true ? (right - middleX, highKeys - middleY, lowKeys - middleY) : null;
+        _markers.Asking = _prompts.On ? (half, high - middleY, _prompts.Position.Y - middleY) : null;
+    }
+
+    /// <summary>Upper edge of the Listener below the notes.</summary>
+    private float? ListenerTop => g.Crew is null ? null : Mathf.Max(0.42f * _m.Height, _notes.Any ? _notes.Bottom + 0.032f * _m.Height : 0);
+
+    private float PromptBottom => g.Crew is not null && State.Talking && Duel ? 11.6f * _m.Rem : g.Crew is not null && _readouts.Cruising && State.Talking ? 17 * _m.Rem
+        : (float)HudLayout.PromptBottom(_m.Height, _m.Rem, State.Boxed, LandingAid, State.Talking, Duel);
+
+    private void ShowCrew(CrewHud crew)
+    {
+        _strip.Refresh(crew);
+        _side.Refresh(crew, _goal.Bottom);
+        if (g.Crew!.Tags is not Tags tags) return;
+        tags.Screen = (_m.Width, _m.Height, _m.Rem);
+        tags.Markers = _markers;
+        _tags.Refresh(tags);
+        ShowHead();
+        if (g.Crew.Pings is Pings pings)
+        {
+            _wheel.Refresh(pings);
+            _phrase.Refresh(pings, _prompts.On ? _prompts.Extent.Top : _m.Height - PromptBottom);
+        }
+        if (g.Crew.Help is Help help) _down.Refresh(help);
+    }
+
+    private void ShowHead()
+    {
+        if (g.Crew!.Heads is not Heads heads) return;
+        if (_head is null) BuildHead(heads);
+        _head!.Update(_dt, true, _m.Width / _m.Height);
+        _lid.Refresh(_head);
+        _headPart!.Refresh(_readouts.Cruising);
+        _headKeys!.Refresh(_readouts.Cruising);
+        _headWay!.Refresh();
+        _roll!.Refresh();
+        _veil?.Refresh((float)_dt);
+        _repair?.Refresh((float)_dt);
+    }
+
+    private void BuildHead(Heads heads)
+    {
+        _head = new HeadDisplay(g, heads);
+        AddPart(_hud, _headPart = new HeadPart(_head, () => g.Crew?.Members ?? []));
+        _hud.MoveChild(_headPart, _lid.GetIndex() + 1);
+        AddPart(_hud, _headKeys = new HeadKeysPart(_head));
+        AddPart(_hud, _headWay = new HeadWayPart(_head));
+        AddPart(_hud, _roll = new HullRollPart(_head));
+        foreach (var part in (Part[])[_headPart, _headKeys, _headWay, _roll]) part.Fit(_m);
+        if (g.Crew!.Repair is not Repair repair) return;
+        AddPart(_hud, _veil = new RepairVeilPart(repair));
+        _hud.MoveChild(_veil, 0);
+        AddPart(_hud, _repair = new RepairPart(repair));
+        _veil.Fit(_m);
+        _repair.Fit(_m);
+    }
+
+    /// <summary>The picture comes from a sensor head: the instruments of the pilot are not in it, only the height (.headon).</summary>
+    private bool AtHead => _head?.On == true;
 
     private void ShowHud(float real)
     {
         _markers.Update(_m.Width, _m.Height, _m.Rem, State.Talking);
         _readouts.Update();
         _ice.Update(g.Get<IIce>("ice") as IIceDisplay, _readouts.Outside, _m.Width, _m.Height, _m.Rem);
+        _markersPart.HideFlight = AtHead;
         _markersPart.Refresh(real);
         _sight.Refresh();
         _lock.Refresh();
         _sample.Refresh(State.Talking);
         _goal.Refresh(State.ObjectiveText, State.ObjectiveHint, State.ObjectiveFresh);
-        _prompts.Refresh(State, (float)HudLayout.PromptBottom(_m.Height, _m.Rem, State.Boxed, LandingAid, State.Talking, Duel), real);
+        if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
+        _prompts.Refresh(State, PromptBottom, real);
         _warnings.Refresh(_readouts, real);
-        _speed.Refresh(_readouts.Outside, _readouts.FlightVersion);
+        if (AtHead) _warnings.On = false;
+        _speed.Refresh(_readouts.Outside && !AtHead, _readouts.FlightVersion);
         _horizon.Refresh();
         _altitude.Refresh(_readouts.Outside, _readouts.FlightVersion);
         _landing.Refresh();
+        if (AtHead) _landing.On = false;
         _visor.On = _readouts.Helmet;
         _suit.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
         _suitRight.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
         _dive.Refresh(_readouts.Diving, _readouts.DiveVersion);
         _diveRight.Refresh(_readouts.Diving, _readouts.DiveVersion);
         _trip.Refresh();
-        _listener.Refresh(_sources.Listener);
+        _listener.Refresh(_sources.Listener, ListenerTop, real);
     }
 
-    private void ShowFilm(bool hud, float real)
+    private void ShowFilm(bool hud, float real, CrewHud? crew)
     {
+        // What belongs to a scene stays visible while the displays are off.
+        _filmPrompts.Refresh(State, hud ? 0 : State.Boxed ? Mathf.Max(0.3f * _m.Height, 0.12f * _m.Height + 8.2f * _m.Rem) : PromptBottom, real, filmOnly: true);
+        if (hud) _filmPrompts.On = false;
+        if (crew is not null)
+        {
+            _count.Refresh(crew);
+            _notes.Down = (hud && _strip.On ? _strip.Tall : 0) + 0.5f * _m.Rem;
+            _subtitle.Crewed = true;
+        }
         if (_film.Visible == State.Covered) _film.Visible = !State.Covered;
+        // Whole sentences on black stand alone, and in the credits there are only names.
+        var notes = crew is null ? !State.Covered : !(State.TitleShown && State.TitleIsSentence) && TopScreen is not (RollScreen or PhotoScreen);
+        if (_notes.Visible != notes) _notes.Visible = notes;
+        // On an open page there is room at the lower right.
+        _notes.Low = crew is not null && State.MenuOpen;
         _bars.Refresh(State.Boxed, real);
         _title.Refresh(State, (float)HudLayout.TitleBottom(_m.Height, State.Talking), real);
         _notes.Refresh(State);
-        _subtitle.Refresh(State, (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && _readouts.Cruising, LandingAid));
+        _subtitle.Refresh(State, AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && _readouts.Cruising, LandingAid));
     }
 }

@@ -12,7 +12,7 @@ Two versions live here: the browser game (`src/`, TypeScript, three.js) and its 
 - Use `GameTask` for every async method of the game, never `Task`. `Math.random()` becomes `g.Rng.Next()`, called in the same order.
 - `DVec3` is a value type. `a.add(b)` in TypeScript changes `a`: watch for aliases such as `const p = s.pos`.
 - Allocate nothing per frame in `Update` and `Late`. The slowest computer to support has an Intel UHD 620, so judge every full-screen pass by that.
-- Co-op comes in phase G. Until then leave out what is behind `g.crew` and mark the place with `// Phase G: …`.
+- Co-op is built (`godot/core/Crew`, `godot/core/Story/Coop`). `docs/CREW.md` is its contract. Whatever you change must work alone and with a crew: `godot/cloud/crew.sh` runs the long tests.
 - Import with `godot/tools/import.sh`, never with `godot --import`.
 - No invented results. If something failed or was not run, say so. A test may only be loosened with a reason in the report.
 - No personal data and no details of anybody's computer in the repository: it is public.

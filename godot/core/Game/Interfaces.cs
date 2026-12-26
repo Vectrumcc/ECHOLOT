@@ -35,6 +35,8 @@ public sealed record PromptOpts(string? Key = null, double? Progress = null)
 {
     /// <summary>Now is the moment: the line stands out.</summary>
     public bool Hot { get; init; }
+    /// <summary>Stands there also in a wide picture, while the rest of the display is hidden.</summary>
+    public bool Film { get; init; }
 }
 
 /// <param name="Pos">True position, or null while there is nothing to mark.</param>
@@ -49,6 +51,8 @@ public sealed record MarkerDef(Func<DVec3?> Pos, string Label, string Kind, doub
     public Func<string>? Caption { get; init; }
     /// <summary>Kind "gauge": what the ring around the place shows now.</summary>
     public Func<MarkerGauge>? Gauge { get; init; }
+    /// <summary>Kind "crew": colour of the person, "#rrggbb".</summary>
+    public string? Color { get; init; }
     public string Text => Caption?.Invoke() ?? Label;
     /// <summary>Stays at the edge of the picture when the place is outside.</summary>
     public bool AtEdge => Edge ?? Kind is not ("poi" or "life");
@@ -69,6 +73,8 @@ public interface IUi : IGameSystem
     void Subtitle(string who, string text, double seconds);
     void Objective(string? text, string? hint = null);
     void Prompt(string id, string? text, PromptOpts? opts = null);
+    /// <summary>With a crew: how many want to hear the rest no longer, "1 of 2"; null = nobody.</summary>
+    void SkipVotes(string? votes) { }
     void Marker(string id, MarkerDef? marker);
     void Notify(string text, string kind = "info");
     GameTask Title(string big, string? small = null, double seconds = 5);
@@ -84,6 +90,8 @@ public interface IUi : IGameSystem
     void OpenMap();
     void OpenLog(string? id = null);
     bool MenuOpen { get; }
+    /// <summary>A subtitle stands in the picture.</summary>
+    bool Talking => false;
 }
 
 /// <summary>A loaded place. Quat turns local axes (X east, Y up, Z south) to reference axes.</summary>
@@ -147,6 +155,10 @@ public interface IEva : IGameSystem
     GameTask<bool> GoTo(in DVec3 pos, bool run = false, double stop = 1.2);
     /// <summary>Cut to the foot of the ladder.</summary>
     GameTask ToLadder();
+    /// <summary>Climbs aboard, from wherever the player stands.</summary>
+    GameTask Enter() => GameTask.Completed;
+    /// <summary>Is just getting in or out.</summary>
+    bool Busy => false;
 }
 
 /// <summary>What guide, bot and story need of the system "dive" (src/game/dive.ts): the world below the ice of Europa.</summary>
@@ -155,10 +167,26 @@ public interface IDive : IGameSystem
     /// <summary>Position in the axes of the dive.</summary>
     DVec3 Pos { get; }
     DVec3 Vel => DVec3.Zero;
+    DQuat Quat => DQuat.Identity;
+    bool Lamp
+    {
+        get => false;
+        set { }
+    }
     /// <summary>The capsule is on its way or in the water.</summary>
     bool Active => false;
     /// <summary>The descent; completes when the capsule can be steered.</summary>
     GameTask Begin() => GameTask.Completed;
+    /// <summary>Co-op: the same, and afterwards the player stands there; null = where they are now.</summary>
+    GameTask Begin(DVec3? from) => Begin();
+    /// <summary>Is just melting its way down.</summary>
+    bool Descends => false;
+    /// <summary>Water below the capsule, in m.</summary>
+    double FloorDistance => 0;
+    /// <summary>Middle of a singer, in the axes of the dive.</summary>
+    DVec3? SingerAt(int i) => null;
+    /// <summary>The singers answer with light, after so many seconds.</summary>
+    void Answer(double delay) { }
     /// <summary>The way back up; completes when the player stands on the ice again.</summary>
     GameTask End() => GameTask.Completed;
     /// <summary>Places in the axes of the dive: graze, singer, nereus, shaft. Some of them move.</summary>
@@ -187,6 +215,17 @@ public interface IStoryGoal : IGameSystem
     bool RadioBusy => false;
     /// <summary>What the script wants to be looked at now (true position; lookPos in the browser version), or null.</summary>
     DVec3? LookAt => null;
+
+    // For the parts of the crew (src/crew)
+
+    /// <summary>A story is being played, also while it is loading a stage.</summary>
+    bool Running => false;
+    /// <summary>Where the ship shall land.</summary>
+    Func<DVec3?>? LandTarget => null;
+    /// <summary>Id of the place the crew has to land at (landPlace in src/story/story.ts), or null.</summary>
+    string? LandPlace => null;
+    /// <summary>Seconds the story has been waiting for a ship that gets no closer to its target (bord.stuck).</summary>
+    double Stuck => 0;
 }
 
 /// <summary>What guide, bot and story need of the system "ice" (src/game/ice.ts).</summary>
@@ -206,6 +245,8 @@ public interface IIce : IGameSystem
     string Hint => "";
     /// <summary>How full the collector is, 0…1.</summary>
     double Sample => 0;
+    /// <summary>How often the hull was hit.</summary>
+    int Hits => 0;
     /// <summary>The ice comes. center: middle of the plume (true position).</summary>
     /// <param name="center">Whoever leaves its surroundings gets a break.</param>
     /// <param name="shield">Only protect the hull for so many seconds, 0 = fill the collector.</param>
@@ -221,6 +262,10 @@ public interface IJolts : IGameSystem
     int Count { get; }
     void Arm();
     void Disarm();
+    /// <summary>Co-op: somebody has changed the fuse, the power comes back so many seconds sooner.</summary>
+    void Sooner(double seconds) { }
+    /// <summary>Co-op: a stroke at this place (true position), for the whole crew at once; the cockpit stays dark for so many seconds.</summary>
+    void Hit(in DVec3 at, double dark = 1.5) { }
 }
 
 /// <summary>What the story needs of the system "storm" (src/game/storm.ts): the gust front on Titan and a mast with three anchors.</summary>
@@ -232,6 +277,8 @@ public interface IStorm : IGameSystem
     double Left { get; }
     /// <summary>The mast lies on the ground.</summary>
     bool Fallen { get; }
+    /// <summary>Anchor that has to be set again after the mast has fallen.</summary>
+    int? Loose => null;
     /// <summary>The storm is over, the mast stands and no anchor is loose.</summary>
     bool Done { get; }
     /// <summary>Points on the ground of the three anchors (true positions); empty before the storm.</summary>
@@ -292,6 +339,12 @@ public interface IPosts : IGameSystem
     DVec3? At(string id);
     /// <summary>For old saves: the post counts as placed.</summary>
     void Grant(string id);
+    /// <summary>Takes a post down.</summary>
+    void Take(string id) { }
+    /// <summary>Co-op: moves a post to another place (degrees, heading, height above the terrain).</summary>
+    void Shift(string id, double lat, double lon, double heading, double height) { }
+    /// <summary>Co-op: whoever carries hears badly now, because somebody else can listen ahead.</summary>
+    bool Aided => false;
     /// <summary>A good, level place around a point. May be asked every frame.</summary>
     DVec3? Spot(in DVec3 center, int seed = 0, double near = 15, double far = 35);
     IPlacing Place(PostOrder order);
@@ -408,6 +461,8 @@ public interface IVenusStreaks
 {
     /// <summary>Middle of the nearest streak, or null.</summary>
     DVec3? Nearest(in DVec3 pos);
+    /// <summary>Middles of the nearest streaks, the nearest one first, at most so many.</summary>
+    IReadOnlyList<DVec3> Nearest(in DVec3 pos, int count);
     /// <summary>So many metres further along the streak at pos.</summary>
     DVec3 Along(in DVec3 pos, double metres);
     /// <summary>0…1.</summary>
@@ -448,8 +503,8 @@ public interface ISound : IGameSystem
 /// <summary>Something that can be used with F. Pos gives the true position, or null while it does not exist.</summary>
 public sealed record Interactable(string Id, Func<DVec3?> Pos, double Radius, Func<string> Label, Action Use)
 {
-    /// <summary>Seconds the key has to be held, 0 = a press is enough.</summary>
-    public double Hold { get; init; }
+    /// <summary>Seconds the key has to be held, 0 = a press is enough. May change while it is held: together it goes faster.</summary>
+    public double Hold { get; set; }
     public IReadOnlyList<string> Modes { get; init; } = ["eva"];
     /// <summary>Works without looking at it.</summary>
     public bool Anywhere { get; init; }

@@ -3,7 +3,9 @@ using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Story;
 using Echolot.Game.Checks;
+using Echolot.Game.Dev;
 using Echolot.Game.Entities;
+using Echolot.Game.Entities.Crew;
 using Echolot.Game.Entities.Gear;
 using Echolot.Game.Entities.Scenery;
 using Echolot.Game.Render;
@@ -11,6 +13,7 @@ using Echolot.Game.Render.Creatures;
 using Echolot.Game.Render.Post;
 using Godot;
 using Surface = Echolot.Game.Render.Surface;
+using CrewMemory = Echolot.Core.Crew.CrewMemory;
 
 namespace Echolot.Game;
 
@@ -19,6 +22,7 @@ namespace Echolot.Game;
 /// Arguments after "--": --check Name (test, exit code 0 or 1), --shot view out.png (see Shot),
 /// --autoplay normal|auto|ruhig|eilig [--from m1/anflug] [--until m2] [--speed 4] [--watch] [--pictures folder] (the bot plays, exit code 0 = without
 /// errors; --watch lists long frames and compiled pipelines),
+/// --crew folder [--seat 0…3] [--from stage] (one of several games on this computer, goes aboard by itself; see tools/crew.sh and CrewWindow),
 /// --perf (frame times, see Perf), --quit-after seconds (closes the window like Alt+F4, see tools/quit.sh).
 /// </summary>
 public partial class Main : Node
@@ -28,6 +32,8 @@ public partial class Main : Node
 
     private static RenderHost? _host;
     private GameSession? _session;
+    /// <summary>The ship one belongs to, for the way back aboard.</summary>
+    private readonly CrewMemory _memory = new();
     private bool _quitting;
 
     public override void _Ready()
@@ -38,6 +44,7 @@ public partial class Main : Node
         else if (Option(args, "--shot") is not null) TakeShots(args);
         else if (Option(args, "--autoplay") is { } style) RunBot(style, args);
         else if (Array.IndexOf(args, "--perf") >= 0) RunPerf(args);
+        else if (CrewWindowOptions.Parse(name => Option(args, name)) is { } crew) RunCrew(crew);
         else if (Option(args, "--quit-after") is { } seconds) QuitAfter(double.Parse(seconds, CultureInfo.InvariantCulture));
         else Start(new FileStorage(OS.GetUserDataDir()));
     }
@@ -64,6 +71,14 @@ public partial class Main : Node
         catch (Exception e)
         {
             GD.PushError("saving: " + e);
+        }
+        try
+        {
+            _session?.Goodbye();
+        }
+        catch (Exception e)
+        {
+            GD.PushError("leaving the crew: " + e);
         }
         Quit(0);
     }
@@ -172,7 +187,8 @@ public partial class Main : Node
         g.Add(cloudLife.Life);
         host.Add(cloudLife);
         g.Add(new CreatureWarmUp(cloudLife));
-        host.Add(g.Add(new ShipView(g, host)));
+        var ship = g.Add(new ShipView(g, host));
+        host.Add(ship);
         var astronaut = new Astronaut(g, host, pose);
         host.Add(astronaut);
         host.Add(new FootprintsView(g, host, prints));
@@ -185,6 +201,9 @@ public partial class Main : Node
         host.Add(prospectors);
         g.Add(new GearWarmUp(host, things, prospectors));
         g.Add(new WeatherWarmUp(host, "machineWarmUp", machines.Samples));
+        host.Add(new FriendsView(g, host, astronaut, things, ship));
+        host.Add(new LightRingsView(g, host));
+        host.Post.AddStage(FriendLampStage.Order, new FriendLampStage(g));
         host.Post.AddStage(VisorStage.Order, new VisorStage(g));
         host.Add(new LabelsView(g));
     }
@@ -205,8 +224,17 @@ public partial class Main : Node
             Storage = storage,
             Leave = () => Callable.From(Restart).CallDeferred(),
             Quit = SaveAndQuit,
+            Memory = _memory,
         };
         AddChild(_session);
+    }
+
+    private void RunCrew(CrewWindowOptions options)
+    {
+        // Without a screen a window has 64 × 64 pixels, and the credits would roll for half an hour.
+        if (DisplayServer.GetName() == "headless") GetWindow().Size = new Vector2I(1280, 720);
+        Start(options.Storage());
+        AddChild(new CrewWindow(() => _session!, options));
     }
 
     private async void RunPerf(string[] args)

@@ -35,6 +35,15 @@ public sealed class Letters(Font font, int size) : ITextMeasure
         return sum > rounded - 1 && sum <= rounded ? sum : rounded - 0.5f;
     }
 
+    /// <summary>The text, cut short with dots if it is wider than this.</summary>
+    public string Fitting(string text, float width)
+    {
+        if (Width(text) <= width) return text;
+        var n = text.Length;
+        while (n > 0 && Width(text[..n] + "…") > width) n--;
+        return text[..n].TrimEnd() + "…";
+    }
+
     /// <summary>Base line of a text whose line box begins at top.</summary>
     public float Baseline(float top, float lineHeight) => Mathf.Round(top + (lineHeight - Ascent - Descent) / 2 + Ascent);
 
@@ -221,6 +230,9 @@ public static class Pen
     public static readonly Texture2D CornerBottomLeft = Radial(new Vector2(0, 1), new Vector2(1, 1), (0, 0.62f), (0.42f, 0.42f), (0.74f, 0.14f), (1, 0));
     public static readonly Texture2D CornerBottomRight = Radial(new Vector2(1, 1), new Vector2(0, 1), (0, 0.62f), (0.42f, 0.42f), (0.74f, 0.14f), (1, 0));
     public static readonly Texture2D Spot = Radial(new Vector2(0.5f, 0.5f), new Vector2(0.99f, 0.5f), (0, 0.64f), (0.5f, 0.4f), (0.78f, 0.12f), (1, 0));
+
+    /// <summary>Background of the box for repairs: dark up to 40 % of the way to the edge.</summary>
+    public static readonly Texture2D Oval = Radial(new Vector2(0.5f, 0.5f), new Vector2(1, 0.5f), (0, 0.72f), (0.4f, 0.72f), (1, 0));
 
     private static GradientTexture2D Radial(Vector2 from, Vector2 to, params (float At, float Alpha)[] stops)
     {

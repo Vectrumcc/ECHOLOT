@@ -86,8 +86,8 @@ public class ScreensTests : IDisposable
 
     private static void SameEntries(JsonElement web, List<MenuEntry> ours)
     {
-        // "Fly together" comes in phase G; "Quit" exists only here. Its id is that of the way to the main menu there.
-        var expected = web.EnumerateArray().Where(i => Text(i, "id") != "crew").Select(i => (Text(i, "label"), Text(i, "hint"), Flag(i, "disabled"))).ToList();
+        // "Quit" exists only here. Its id is that of the way to the main menu there.
+        var expected = web.EnumerateArray().Select(i => (Text(i, "label"), Text(i, "hint"), Flag(i, "disabled"))).ToList();
         Assert.Equal(expected, ours.Where(i => i.Id != "quit").Select(i => ((string?)i.Label, i.Hint, i.Disabled)));
         Assert.Equal("quit", ours[^1].Id);
     }
@@ -314,7 +314,7 @@ public class ScreensTests : IDisposable
                 var i = map.Info;
                 IEnumerable<string?> ours =
                 [
-                    i.Name, i.Kind, i.About, i.Landing, i.Post, .. i.Destinations.SelectMany(d => (string[])[d.Name, d.Where]), .. i.Readings.SelectMany(r => (string[])[r.Label, r.Value]), MapInfo.Go, i.Advice,
+                    i.Name, i.Kind, i.About, i.Landing, i.Post, .. i.Destinations.SelectMany(d => (string[])[d.Name, d.Where]), .. i.Readings.SelectMany(r => (string[])[r.Label, r.Value]), i.Go, i.Advice,
                 ];
                 Assert.Equal(string.Join(" ", Strings(web.Value.GetProperty("all"))), string.Join(" ", Seen(ours)));
                 var choices = web.Value.Items("choices").ToList();
@@ -343,6 +343,7 @@ public class ScreensTests : IDisposable
         public void Choice(double x, double y, double r) { }
         public void Label(string text, double x, double y, double size, double align, double width, MapInk ink) => Drawn.Add(("text " + text + (align == 0 ? "left" : align == 1 ? "right" : "center"), [x, y, Alpha]));
         public void Post(double x, double y) { }
+        public void Wish(string name, string color, double x, double y, double width, double? line) => Drawn.Add(("wish " + name + color, [x, y, line ?? double.NaN]));
         public void Ship(double x, double y) { }
     }
 

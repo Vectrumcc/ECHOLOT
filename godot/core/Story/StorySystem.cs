@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
+using Echolot.Core.Story.Coop;
 using Echolot.Core.Story.Missions;
 using Echolot.Core.World;
 
@@ -20,7 +21,7 @@ public readonly record struct Permission(bool Ok, string? Reason = null);
 /// Has to be the last system. The Godot side draws <see cref="Props"/> and <see cref="Carry"/>, and calls
 /// <see cref="Autosave"/> before the window closes and before it goes back to the title screen.
 /// </remarks>
-public sealed class StorySystem : IStoryGoal
+public sealed partial class StorySystem : IStoryGoal
 {
     private sealed class Waiter
     {
@@ -60,6 +61,9 @@ public sealed class StorySystem : IStoryGoal
     private DVec3 _lastDir = new(0, 0, -1);
     /// <summary>Body on which autoland is wanted while the terrain still loads.</summary>
     private string? _wantAuto;
+    /// <summary>The next gate is entered to catch up.</summary>
+    private bool _follows;
+    private Bord? _bord;
 
     public StorySystem(GameCore game)
     {
@@ -80,6 +84,17 @@ public sealed class StorySystem : IStoryGoal
     public FreeRoam Roam { get; }
     /// <summary>Single pieces of the running stage (<see cref="Ctx.Prop"/>).</summary>
     public HashSet<Prop> Props { get; } = [];
+    /// <summary>Circles of light on the ice (<see cref="LightRing"/>).</summary>
+    public HashSet<LightRing> Rings { get; } = [];
+    /// <summary>Countdown, suggested courses, keeping pace: only in co-op.</summary>
+    public Bord Bord => _bord ??= new Bord(this);
+    /// <summary>With a crew: so long nothing has gone on, s.</summary>
+    public double Stuck => Bord.Stuck;
+    /// <summary>The next stage is entered to catch up (<see cref="Follow"/>).</summary>
+    public bool Follows => _follows;
+    /// <summary>What this player has found beside the story in this session.</summary>
+    internal JobMemory JobMemory { get; } = new();
+    internal Ctx? Ctx => _ctx;
 
     /// <summary>Everything the save game remembers besides fixed fields. Another save game is another object.</summary>
     public JsonObject Flags { get; internal set; } = [];
@@ -91,14 +106,18 @@ public sealed class StorySystem : IStoryGoal
     public Goal Goal { get; set; } = new() { Kind = "wait" };
     /// <summary>Course the story asks for.</summary>
     public TravelTarget? Nav { get; set; }
+    /// <summary>Crew: so many seconds the next cruise has to last, so that talk and finds have room in it.</summary>
+    public Func<double>? Trip { get; set; }
     /// <summary>Where the landing autopilot shall land.</summary>
     public Func<DVec3?>? LandTarget { get; set; }
+    /// <summary>Crew: the place it belongs to, the same for all, whatever each of them has to do just now.</summary>
+    public string? LandPlace { get; set; }
     public bool Cine { get; set; }
     /// <summary>The player has to decide.</summary>
     public bool Choosing { get; set; }
     public bool Recovering { get; private set; }
     /// <summary>In s.</summary>
-    public double PlayTime { get; private set; }
+    public double PlayTime { get; internal set; }
     public double Dt { get; private set; }
     /// <summary>Changes whenever everything running is given up.</summary>
     public int Token { get; private set; }
@@ -112,8 +131,6 @@ public sealed class StorySystem : IStoryGoal
 
     /// <summary>Index of the running mission.</summary>
     public int Index => Done ? 99 : Mission is null ? 0 : MissionList.IndexOf(Mission.Id);
-
-    // Phase G: trip, landPlace, bord, gate, follow, freeCrew.
 
     private static string FreeTitle => Loc.L("Freies Erkunden", "Free exploration");
 
@@ -143,7 +160,7 @@ public sealed class StorySystem : IStoryGoal
     /// <summary>The save game on the disk, or null. The title is in the current language.</summary>
     public SaveInfo? HasSave()
     {
-        if (SaveFile.Load(G.Storage) is not { } s) return null;
+        if (G.Crew is not null || SaveFile.Load(G.Storage) is not { } s) return null;
         var i = MissionList.IndexOf(s.Step);
         if (!s.Done && i < 0) return null;
         return new SaveInfo(s.Step, s.Done ? FreeTitle : MissionList.All[i].Title, s.Date, s.Done, s.PlayTime);
@@ -151,7 +168,7 @@ public sealed class StorySystem : IStoryGoal
 
     public void NewGame()
     {
-        SaveGame.Clear(G.Storage);
+        if (G.Crew is null) SaveGame.Clear(G.Storage);
         Reset();
         Flags = [];
         Done = false;
@@ -170,10 +187,10 @@ public sealed class StorySystem : IStoryGoal
         _ = Play("m0");
     }
 
-    public async GameTask ContinueGame()
+    /// <summary>from: save game of the crew; alone the own one counts.</summary>
+    public async GameTask ContinueGame(SaveFile? from = null)
     {
-        // Phase G: the save game of the crew.
-        if (SaveFile.Load(G.Storage) is not { } d)
+        if ((G.Crew is null ? SaveFile.Load(G.Storage) : from) is not { } d)
         {
             NewGame();
             return;
@@ -275,7 +292,8 @@ public sealed class StorySystem : IStoryGoal
             Log = G.Get<Logbook>("log")?.List ?? [], Scanned = G.Get<Scan>("scan")?.Done ?? (IReadOnlyCollection<string>)[], Heard = Radio.Heard,
             Jd = G.World.Jd, PlayTime = PlayTime, Receiver = G.Get<Receiver>("receiver")?.On == true, Ship = ship,
         };
-        if (!file.Store(G.Storage)) NotSaved();
+        if (G.Crew is { } crew) crew.Keep(file);
+        else if (!file.Store(G.Storage)) NotSaved();
         G.Events.Emit("save", new SaveEvent(file.Step, stage));
     }
 
@@ -301,8 +319,10 @@ public sealed class StorySystem : IStoryGoal
         }
     }
 
-    private void Reset()
+    /// <summary>Gives up the running stage.</summary>
+    internal void Reset()
     {
+        if (_bord is not null) _bord.Gating = false;
         Token++;
         Carry.Drop();
         foreach (var id in _freePoints) G.Get<Scan>("scan")?.Remove(id);
@@ -317,6 +337,7 @@ public sealed class StorySystem : IStoryGoal
         Nav = null;
         SetAway(null);
         LandTarget = null;
+        LandPlace = null;
         SetObjective();
         Goal = new Goal { Kind = "wait" };
         Running = false;
@@ -364,10 +385,25 @@ public sealed class StorySystem : IStoryGoal
             stage = null;
             for (var j = first; j < m.Stages.Length; j++)
             {
-                // Phase G: the gate in front of every stage.
+                if (G.Crew is not null)
+                {
+                    if (await Gate(i, j, token) is not { } at) return;
+                    while (i < at.I) Flags["done_" + MissionList.All[i++].Id] = true;
+                    if (at.I >= MissionList.All.Count)
+                    {
+                        Free(true);
+                        return;
+                    }
+                    (i, j) = at;
+                    if (m != MissionList.All[i])
+                    {
+                        _sites.Clear();
+                        Mission = m = MissionList.All[i];
+                    }
+                }
                 var st = m.Stages[j];
                 Stage = st;
-                if (st.Saves) Save(st.Save ?? st.Id);
+                if (st.Saves) SaveStage(st.Save ?? st.Id);
                 G.Events.Emit("story", new StoryStep(m.Id, st.Id, m.Title));
                 if (!await RunStage(m, st, token)) return;
             }
@@ -377,15 +413,31 @@ public sealed class StorySystem : IStoryGoal
         Free();
     }
 
+    /// <summary>What goes wrong while saving must not stop the stage of a crew: the others would go on without this player.</summary>
+    private void SaveStage(string stage)
+    {
+        try
+        {
+            Save(stage);
+        }
+        catch (Exception e) when (G.Crew is not null)
+        {
+            _saveStage = stage;
+            G.Warn("Speichern", e);
+        }
+    }
+
     /// <summary>Plays a stage; one that fails gets a second try. False = given up.</summary>
     private async GameTask<bool> RunStage(Mission m, Stage st, int token)
     {
         for (var n = 0; n < 2; n++)
         {
-            var c = _ctx = new Ctx(this, token);
+            var name = $"{m.Id}/{st.Id}";
+            var run = G.Crew is null ? null : CrewStages.All.GetValueOrDefault(name);
+            var c = _ctx = run is null ? new Ctx(this, token) : new CrewCtx(this, token);
             try
             {
-                await st.Run(c);
+                await (run is null ? st.Run(c) : run((CrewCtx)c));
                 return token == Token;
             }
             catch (Exception e)
@@ -403,8 +455,64 @@ public sealed class StorySystem : IStoryGoal
         return true;
     }
 
-    private void Free()
+    /// <summary>The gate in front of every stage: the host counts on, all others take over their stage. Null = broken off.</summary>
+    private async GameTask<(int I, int J)?> Gate(int i, int j, int token)
     {
+        var crew = G.Crew!;
+        var follows = _follows;
+        _follows = false;
+        crew.Fast = false;
+        Bord.Gating = true;
+        (int I, int J)? passed;
+        try
+        {
+            passed = await crew.Gate(i, j);
+        }
+        finally
+        {
+            if (token == Token) Bord.Gating = false;
+        }
+        if (passed is not { } at || token != Token) return null;
+        Bord.Run = crew.At.No;
+        if (follows && !crew.Host && at.I < MissionList.All.Count) crew.Fast = true;
+        return at;
+    }
+
+    /// <summary>Jumps to where the host is right now, and catches up there (getting in, coming back, too far behind).</summary>
+    public void Follow()
+    {
+        if (G.Crew is not { } crew) return;
+        var (i, j) = (crew.At.I, crew.At.J);
+        if (i >= MissionList.All.Count)
+        {
+            Reset();
+            _follows = true;
+            Free();
+        }
+        else
+        {
+            _follows = true;
+            var m = MissionList.All[i];
+            _ = Play(m.Id, m.Stages[Math.Min(j, m.Stages.Length - 1)].Id);
+        }
+        if (G.Pipeline.Fade < 1) _ = Fade(1, 1);
+    }
+
+    /// <summary>Free exploration is the last "stage" of a crew (mission 11).</summary>
+    private async GameTask FreeCrew()
+    {
+        if (await Gate(MissionList.All.Count, 0, Token) is not { } at) return;
+        if (at.I < MissionList.All.Count) _ = Play(MissionList.All[at.I].Id, MissionList.All[at.I].Stages[at.J].Id);
+        else Free(true);
+    }
+
+    private void Free(bool entered = false)
+    {
+        if (G.Crew is not null && !entered)
+        {
+            _ = FreeCrew();
+            return;
+        }
         GrantBuilt("free");
         Done = true;
         Running = false;
@@ -413,6 +521,10 @@ public sealed class StorySystem : IStoryGoal
         Cue("free");
         G.Events.Emit("story", new StoryStep("free", "", FreeTitle));
         Save();
+        if (G.Crew is null) return;
+        var c = new CrewCtx(this, Token);
+        _ctx = c;
+        Frei.Roam(c);
     }
 
     /// <summary>After (or without) the story, life can still be found: targets for the beam where it lives.</summary>
@@ -489,6 +601,7 @@ public sealed class StorySystem : IStoryGoal
             Barks.Update(dt);
             Carry.Update(dt);
             Roam.Update();
+            if (G.Crew is not null) Bord.Update(dt);
             Keys();
             CheckWaiters(dt);
             _shownFor += dt;
@@ -504,12 +617,13 @@ public sealed class StorySystem : IStoryGoal
 
     private void CheckWaiters(double dt)
     {
+        var halt = Recovering || (G.Crew is not null && Bord.Down);
         // A check may start a new stage, which replaces the list.
         var waiters = _waiters;
         for (var i = waiters.Count - 1; i >= 0; i--)
         {
             var w = waiters[i];
-            if (w.Token >= 0 && Recovering) continue;
+            if (w.Token >= 0 && halt) continue;
             try
             {
                 w.Fulfilled = w.Check();
@@ -539,7 +653,9 @@ public sealed class StorySystem : IStoryGoal
         var padA = i.PadTap("interact");
         if (G.Mode == "cruise")
         {
-            if (i.Pressed("cruise") || padA) G.Get<Cruise>("cruise")?.Skip();
+            if (!i.Pressed("cruise") && !padA) return;
+            if (G.Crew is null) G.Get<Cruise>("cruise")?.Skip();
+            else Bord.Vote();
             return;
         }
         if (G.Mode != "flight" || G.Get<Guide>("guide")?.Used == true) return;
@@ -550,6 +666,7 @@ public sealed class StorySystem : IStoryGoal
             if (Nav is not null) Travel(Nav);
             else ui?.OpenMap();
         }
+        if (G.Crew is { Pilot: false }) return;
         var body = G.World.Ref;
         if (i.Pressed("autoland") && flight?.Auto is null && !s.Landed && i.Held("brake") < 0.5)
         {
@@ -584,216 +701,4 @@ public sealed class StorySystem : IStoryGoal
     };
 
     private void Note(string text) => G.Ui?.Notify(text, "warn");
-
-    // ---------- Navigation ----------
-
-    /// <summary>Is the course cleared? The outer system opens with the story.</summary>
-    public Permission CanTravel(string body, string? place = null)
-    {
-        if (Bodies.Find(body) is not { } b) return new Permission(false, Loc.L("Unbekanntes Ziel", "Unknown destination"));
-        if (Done || Nav?.Body == body) return new Permission(true);
-        var n = Index;
-        var need = Opens.TryGetValue(body, out var own) ? own : b.Parent is not (null or "sun") && Opens.TryGetValue(b.Parent, out var parent) ? parent : 2;
-        if (n == 0 && body != "moon") need = Math.Max(need, 1);
-        if (place is not null && Places.Find(place)?.Mission is { } mission) need = Math.Max(need, MissionList.IndexOf(mission));
-        if (n >= need) return new Permission(true);
-        return new Permission(false, need switch
-        {
-            >= 99 => Loc.L("So weit reicht unser Treibstoff erst nach Abschluss der Mission.", "Our fuel won't stretch that far until the mission is complete."),
-            <= 3 when need <= 2 || n < 2 => Loc.L("Erst der Speicherkern vom Mond. Darmstadt wartet.", "First the memory core from the Moon. Darmstadt is waiting."),
-            3 => Loc.L("Candor Chasma kommt nach der Venus. Erst die Vergleichsmessung dort.", "Candor Chasma comes after Venus. First the comparison reading at Venus."),
-            5 when n == 4 => Loc.L("Erst unter Jupiters Wolken. Danach ist Europa dran.", "Below Jupiter's clouds first. Europa comes after that."),
-            <= 5 => Loc.L("Darmstadt gibt Jupiter erst frei, wenn die Peilung steht.", "Darmstadt won't clear us for Jupiter until we have the bearing."),
-            <= 7 => Loc.L("Dorthin haben wir noch keinen Grund. Folge zuerst dem Signal.", "We have no reason to go there yet. Follow the signal first."),
-            _ => Loc.L("Zu weit draußen. Folge zuerst dem Echo.", "Too far out. Follow the echo first."),
-        });
-    }
-
-    /// <summary>Ready for the cruise?</summary>
-    public Permission CanLaunch()
-    {
-        var s = G.Ship;
-        // Phase G: everybody has to be on board.
-        if (G.Mode == "eva") return new Permission(false, Loc.L("Erst zurück an Bord.", "Back on board first."));
-        if (Step == "m0" && Stage is { Id: not "kurs" })
-        {
-            return new Permission(false, Stage.Id == "boot"
-                ? Loc.L("Erst die Bordsysteme hochfahren.", "Power up the ship's systems first.")
-                : Loc.L("Erst die Einweisung abschließen.", "Finish the briefing first."));
-        }
-        if (s.Landed) return new Permission(false, Loc.L("LEER  Abheben, danach T  Reiseflug", "LEER  lift off, then T  cruise"));
-        if (G.World.Ref.Landable && s.Alt < 4000)
-        {
-            var km = Loc.Dec(s.Alt / 1000);
-            return new Permission(false, Loc.L($"Auf 4 km steigen, dann T  Reiseflug ({km} km)", $"Climb to 4 km, then T  cruise ({km} km)"));
-        }
-        return new Permission(G.Mode == "flight");
-    }
-
-    /// <summary>Starts a cruise; says why not if that is impossible.</summary>
-    public bool Travel(TravelTarget t)
-    {
-        if (G.Mode == "cruise") return false;
-        // Phase G: whoever is not the pilot only suggests; the flight may take longer for a conversation.
-        var allowed = CanTravel(t.Body, t.Place);
-        if (allowed.Ok) allowed = CanLaunch();
-        if (!allowed.Ok)
-        {
-            if (allowed.Reason is not null) Note(allowed.Reason);
-            return false;
-        }
-        if (t.Place is null && Nav?.Body == t.Body) t = Nav;
-        if (t.Body == G.World.Ref.Id && t.Place is null)
-        {
-            Note(Loc.L($"Wir sind schon bei {Bodies.Get(t.Body).Name}.", $"We're already at {InText(t.Body)}."));
-            return false;
-        }
-        Autosave();
-        G.Get<Flight>("flight")?.CancelAuto();
-        return G.Get<Cruise>("cruise")?.Start(t) == true;
-    }
-
-    // ---------- Accident ----------
-
-    private async GameTask Crash()
-    {
-        if (Recovering) return;
-        Recovering = true;
-        var s = G.Ship;
-        var flight = G.Get<Flight>("flight");
-        if (flight is not null) flight.Locked = true;
-        G.Pipeline.Hurt = 1;
-        flight?.AddShake(1.6);
-        Cue("crash");
-        await Fade(0, 0.35);
-        await SysDelay(1.5);
-        s.Landed = false;
-        flight?.Place(s.Pos.Normalized(), Math.Min(3500, G.World.Ref.R * 0.02 + 600));
-        s.Gear = s.GearTarget = 1;
-        s.Fuel = Math.Max(0.45, s.Fuel);
-        flight?.CancelAuto();
-        await SysDelay(0.3);
-        G.Pipeline.Hurt = 0;
-        if (flight is not null) flight.Locked = false;
-        Recovering = false;
-        _ = Fade(1, 1.2);
-        _ = Radio.Say("bark_crash");
-    }
-
-    // ---------- Display ----------
-
-    public void SetObjective(Txt text = default, Txt hint = default)
-    {
-        _text = text;
-        _hint = hint;
-        ShowObjective();
-    }
-
-    /// <summary>The player has left the place of the stage: where to go back to.</summary>
-    public TravelTarget? Away => _away;
-
-    public Goal ActiveGoal => _wayBack ?? Goal;
-
-    private void SetAway(TravelTarget? target)
-    {
-        _away = target;
-        // One object as long as the player is away: the guide takes another one for a new goal.
-        _wayBack = target is null ? null : new Goal { Kind = "travel", Body = target.Body, Place = target.Place };
-    }
-
-    /// <summary>Briefing, taking a bearing, silence: no side tasks (measuring bodies) are offered.</summary>
-    public bool Lesson => (Step == "m0" && Stage?.Id != "kurs") || Goal.Kind is "quiet" or "still" or "aim";
-
-    private void CheckAway()
-    {
-        var at = Stage?.At;
-        var off = at is not null && Running && G.World.Ref.Id != at.Body && G.Mode is ("flight" or "cruise" or "eva")
-            && (Nav is null || ReferenceEquals(Nav, _away));
-        if (off && _away is null)
-        {
-            Nav = at;
-            SetAway(at);
-        }
-        else if (!off && _away is not null)
-        {
-            if (ReferenceEquals(Nav, _away)) Nav = null;
-            SetAway(null);
-        }
-    }
-
-    private void ShowObjective()
-    {
-        if (_away is not null)
-        {
-            ShowWayBack(_away);
-            return;
-        }
-        var text = _text.Now;
-        var hint = _hint.Now;
-        if (!string.IsNullOrEmpty(text)) hint = G.Get<Guide>("guide")?.Hint(hint) ?? hint;
-        var now = new Display("goal", text, hint);
-        if (now == _shown) return;
-        _shown = now;
-        G.Ui?.Objective(text, hint);
-        G.Events.Emit("objective", new ObjectiveChange(text, hint));
-    }
-
-    private void ShowWayBack(TravelTarget away)
-    {
-        var name = (string)Bodies.Get(away.Body).Name;
-        var now = new Display("away", name, null, G.Ship.Landed, G.Mode == "eva");
-        if (now == _shown) return;
-        _shown = now;
-        G.Ui?.Objective(Loc.L($"Zurück: {name}", $"Back to {InText(away.Body)}"),
-            now.OnFoot ? Loc.L("Zurück an Bord, dann Reiseflug", "Back on board, then cruise")
-            : now.Landed ? Loc.L("LEER  Abheben, danach T  Reiseflug", "LEER  lift off, then T  cruise")
-            : Loc.L("T  Reiseflug   ·   M  Systemkarte", "T  cruise   ·   M  system map"));
-    }
-
-    /// <summary>Gentle lead of the view in wide pictures. With a weight below 1 the player keeps control.</summary>
-    public void Look(Func<DVec3?>? at, double weight = 0.6, double fov = 0.86)
-    {
-        _look = at;
-        _lookWant = at is null ? 0 : weight;
-        if (at is not null) _lookFov = fov;
-    }
-
-    public DVec3? LookAt => _look?.Invoke();
-
-    private void LeadView(double dt)
-    {
-        var v = G.View;
-        _lookNow = MathX.Damp(_lookNow, _lookWant, 0.9, dt);
-        if (_lookNow < 0.003) return;
-        if (_look?.Invoke() is { } p)
-        {
-            var d = p - v.Pos;
-            if (d.LengthSq > 0.01) _lastDir = d.Normalized();
-        }
-        var up = G.Mode is "eva" or "dive" ? v.Pos.Normalized() : DVec3.UnitY.Rotate(v.Quat);
-        v.Quat = TurnView(v.Quat, _lastDir, up, MathX.Saturate(_lookNow));
-        v.Fov *= 1 + (_lookFov - 1) * Math.Min(1, _lookNow / 0.6);
-    }
-
-    /// <summary>
-    /// Turns the view by the share w towards a direction. Side and height turn separately around the vertical, so that the
-    /// horizon never tilts (slerp would roll).
-    /// </summary>
-    public static DQuat TurnView(in DQuat q, in DVec3 to, in DVec3 up, double w)
-    {
-        var f = new DVec3(0, 0, -1).Rotate(q);
-        var e0 = Math.Asin(MathX.Clamp(f.Dot(up), -1, 1));
-        var e1 = MathX.Clamp(Math.Asin(MathX.Clamp(to.Dot(up), -1, 1)), -1.35, 1.35);
-        var h0 = f.AddScaled(up, -f.Dot(up));
-        var h1 = to.AddScaled(up, -to.Dot(up));
-        if (h0.LengthSq < 1e-4) return q;
-        h0 = h0.Normalized();
-        h1 = h1.LengthSq < 1e-4 ? h0 : h1.Normalized();
-        // What is left is swaying and rolling of the camera; it is kept.
-        var rest = MathX.LookQuat(f, up).Inverse() * q;
-        var turn = Math.Atan2(h0.Cross(h1).Dot(up), h0.Dot(h1)) * w;
-        var height = e0 + (e1 - e0) * w;
-        var dir = (h0.RotateAxisAngle(up, turn) * Math.Cos(height)).AddScaled(up, Math.Sin(height));
-        return MathX.LookQuat(dir, up) * rest;
-    }
 }

@@ -16,10 +16,13 @@ public static class Schuerfer
         ["ganymede"] = new("ganymede", "ganymede", 3, Near: 25),
     };
 
-    /// <summary>Orders a machine. One that is saved stands again where it stood. asleep: does not wake by itself.</summary>
-    public static IMachine? Order(GameCore g, string id, Func<DVec3?>? at = null, Func<bool>? wait = null, bool asleep = false)
+    /// <summary>
+    /// Orders a machine. One that is saved stands again where it stood. asleep: does not wake by itself. need: another number of hits (crew).
+    /// </summary>
+    public static IMachine? Order(GameCore g, string id, Func<DVec3?>? at = null, Func<bool>? wait = null, bool asleep = false, int? need = null)
     {
-        var order = Known[id] with { At = at, Wait = wait };
+        var known = Known[id];
+        var order = known with { At = at, Wait = wait, Need = need ?? known.Need };
         return g.Get<IMachines>("machines")?.Spawn(asleep ? order with { Near = null } : order);
     }
 
@@ -30,9 +33,11 @@ public static class Schuerfer
     }
 
     /// <summary>Sentence for the line of keys. If the horn is open but out of reach of the beam: closer first.</summary>
-    // Phase G: g.crew.brawl.hint.
-    public static string Hint(GameCore g, IMachine m) =>
-        m.Open && !m.Rolling && g.Get<IEva>("eva") is { } eva && m.Horn.DistanceTo(eva.Eye) > 8
+    public static string Hint(GameCore g, IMachine m)
+    {
+        if (g.Crew is { } crew) return crew.Brawl.Hint(m);
+        return m.Open && !m.Rolling && g.Get<IEva>("eva") is { } eva && m.Horn.DistanceTo(eva.Eye) > 8
             ? Loc.L("Bis auf 8 m heran, der Trichter ist offen", "Get within 8 m, the horn is open")
             : m.Hint;
+    }
 }

@@ -63,7 +63,7 @@ public sealed partial class Dive : IDive
     public DVec3 Vel => _v;
     public DQuat Quat { get; private set; } = DQuat.Identity;
     /// <summary>The player has switched the headlights on.</summary>
-    public bool Lamp { get; private set; } = true;
+    public bool Lamp { get; set; } = true;
     /// <summary>"inside" or "chase".</summary>
     public string View { get; private set; } = "inside";
     /// <summary>Depth below the surface of the ice, thickness of the ice, depth of the lake bed (m).</summary>
@@ -76,7 +76,7 @@ public sealed partial class Dive : IDive
     public double CeilingDistance { get; private set; } = 99;
     public double FloorDistance { get; private set; } = 99;
     /// <summary>The capsule steers itself (way up).</summary>
-    public bool Locked { get; private set; }
+    public bool Locked { get; internal set; }
 
     /// <summary>How the wall of the shaft has moved (m, uScroll of its material is the negative), its speed, and the depth of the daylight (uDay).</summary>
     public double ShaftScroll { get; private set; }
@@ -267,11 +267,14 @@ public sealed partial class Dive : IDive
     // ---------- Way in and way out ----------
 
     /// <summary>Getting in, melting down, breakthrough. Completes when the capsule can be steered.</summary>
-    public async GameTask Begin()
+    public GameTask Begin() => Begin(null);
+
+    /// <param name="from">Where one stands after coming up, if not where one is now (the crew names the place).</param>
+    public async GameTask Begin(DVec3? from)
     {
         if (Phase != DivePhase.Off) return;
         var eva = g.Get<Eva>("eva");
-        _back = new WayBack(g.Mode, eva?.Pos ?? DVec3.Zero, eva?.Yaw ?? 0); // Phase G: the crew names another place to come back to
+        _back = new WayBack(g.Mode, from ?? eva?.Pos ?? DVec3.Zero, eva?.Yaw ?? 0);
         _sayT = -1;
         _sayLength = 9;
         if (eva is not null && g.Mode == "eva") eva.Locked = true;
@@ -420,6 +423,14 @@ public sealed partial class Dive : IDive
         }
     }
 
+    public bool Descends => Phase == DivePhase.Descent;
+    public DVec3? SingerAt(int i) => Ready ? ToTrue(Singers.Middle(i)) : null;
+
+    public void Answer(double delay)
+    {
+        if (Ready) Singers.Ping(delay);
+    }
+
     private static DVec3 ToTrue(DVec3 local)
     {
         local.Y += RY;
@@ -485,5 +496,22 @@ public sealed partial class Dive : IDive
         _pitch = _capsulePitch = pitch;
     }
 
-    // Phase G: clear() (free way to a friend), put() when joining the group, and berth (own place at the wreck).
+    /// <summary>Co-op: another capsule pushes this one away, m/s.</summary>
+    internal void Push(in DVec3 speed) => _v += speed;
+
+    /// <summary>Co-op: own place at the wreck instead of the stage, local.</summary>
+    public DVec3? Berth;
+
+    /// <summary>Free way from a true position to ice, lake bed, wreck or chimneys, at most max.</summary>
+    public double Clear(in DVec3 from, in DVec3 dir, double max)
+    {
+        if (!Ready) return max;
+        for (var t = 0.5; t < max; t += t < 10 ? 0.7 : 1.6)
+        {
+            double x = from.X + dir.X * t, y = from.Y + dir.Y * t - RY, z = from.Z + dir.Z * t;
+            if (y > Ice.HeightAt(x, z) || y < FloorY(x, z) || (MathX.Hypot(x - Nereus.X, z - Nereus.Z) < 1.6 && y > Wreck.Pos.Y - 2.8)) return t;
+            foreach (var s in Spires) if (MathX.Hypot(x - s.X, z - s.Z) < SpireR(s, y)) return t;
+        }
+        return max;
+    }
 }
