@@ -64,6 +64,20 @@ All names below are placeholders: put your own in place of `relay.example.com`.
 
 If the proxy itself runs in a container, put it into the same Docker network, forward to `relay:8080` and set `TRUSTED_PROXY` to the address or the network of the proxy.
 
+## With ServerOS
+
+[ServerOS](https://serveros.com) brings the reverse proxy and https itself; `compose.yaml` is not needed.
+
+1. Point the subdomain's DNS (A record) at the server.
+2. On the machine's page: **Deploy service → Your own code**, enter the address of this repository, **Continue**.
+3. Press **Change** next to the branch and choose the one with the folder `godot`; press **Change** next to the folder and enter `godot`.
+4. Under **Address** choose **Your domain** and enter the subdomain.
+5. Under **Settings** add `PUBLIC_URL=https://relay.example.com` and `TRUSTED_PROXY=172.16.0.0/12` (Docker's own networks; the port is only open on the server itself).
+6. Under **Advanced**: **Build with** *Its Dockerfile*, **Dockerfile** `relay/Dockerfile`, **Port your app listens on** `8080`, **Health check** path `/healthz`.
+7. **Deploy**, then check as in step 5 above.
+
+Run only one instance: crews live in its memory. A new version interrupts the line for a moment; players come back to their seats by themselves.
+
 ## Settings
 
 | Variable | Meaning |
