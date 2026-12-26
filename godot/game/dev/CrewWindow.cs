@@ -22,7 +22,8 @@ namespace Echolot.Game.Dev;
 /// <param name="From">Stage to begin with, for example m3/schuerfer. Only for seat 0.</param>
 /// <param name="Bot">A bot plays instead of a person, and Folder/Seat/state tells what it sees. It stops when the file Folder/Seat/quit appears.</param>
 /// <param name="Crew">Bot: so many have to be aboard before the ship casts off.</param>
-public sealed record CrewWindowOptions(string Folder, int Seat, string? Relay, string? From, bool Bot, int Crew)
+/// <param name="PictureEvery">Seconds between two pictures of the window, written into Folder/Seat/pictures. 0 = none.</param>
+public sealed record CrewWindowOptions(string Folder, int Seat, string? Relay, string? From, bool Bot, int Crew, double PictureEvery = 0)
 {
     private static readonly string[] Names = ["Johanna", "Ilse", "Friedrich", "Tove"];
 
@@ -30,13 +31,14 @@ public sealed record CrewWindowOptions(string Folder, int Seat, string? Relay, s
     public string ShipFile => Path.Combine(Folder, "ship");
     public string Name => Names[Seat];
 
-    /// <summary>--crew folder [--seat 0…3] [--relay address] [--from stage] [--crew-bot players]; null = none of these.</summary>
+    /// <summary>--crew folder [--seat 0…3] [--relay address] [--from stage] [--crew-bot players] [--crew-pictures seconds]; null = none of these.</summary>
     public static CrewWindowOptions? Parse(Func<string, string?> option)
     {
         if (option("--crew") is not { } folder) return null;
         var seat = Math.Clamp(int.Parse(option("--seat") ?? "0", CultureInfo.InvariantCulture), 0, CrewTables.Max - 1);
         var bots = option("--crew-bot");
-        return new CrewWindowOptions(folder, seat, option("--relay"), option("--from"), bots is not null, int.Parse(bots ?? "1", CultureInfo.InvariantCulture));
+        return new CrewWindowOptions(folder, seat, option("--relay"), option("--from"), bots is not null, int.Parse(bots ?? "1", CultureInfo.InvariantCulture),
+            double.Parse(option("--crew-pictures") ?? "0", CultureInfo.InvariantCulture));
     }
 
     /// <summary>
@@ -68,10 +70,10 @@ public sealed partial class CrewWindow(Func<GameSession> current, CrewWindowOpti
 {
     /// <summary>After the way back to the main menu it is another one.</summary>
     private GameSession Session => current();
-    private enum Step { Menu, Ship, Aboard, Card, CastOff, Play }
+    private enum Step { Menu, Ship, Aboard, Card, CastOff, Play, Watch }
 
     private Step _step;
-    private double _t, _wait, _next;
+    private double _t, _wait, _next, _picture;
     private GameCore G => Session.G;
 
     public override void _Ready() => GetWindow().Title = $"ECHOLOT {o.Seat + 1}: {o.Name}";
@@ -85,7 +87,9 @@ public sealed partial class CrewWindow(Func<GameSession> current, CrewWindowOpti
             Session.Quit();
             return;
         }
-        if (!Session.Loaded || _t < _wait) return;
+        if (!Session.Loaded) return;
+        if (o.PictureEvery > 0 && _t >= _picture) TakePicture();
+        if (_t < _wait) return;
         TaskQueue.Current = G.Tasks;
         switch (_step)
         {
@@ -101,6 +105,16 @@ public sealed partial class CrewWindow(Func<GameSession> current, CrewWindowOpti
                 Tell();
                 break;
         }
+    }
+
+    /// <summary>The picture of the frame before. The name carries the time and the stage.</summary>
+    private void TakePicture()
+    {
+        _picture = _t + o.PictureEvery;
+        var folder = Path.Combine(o.Own, "pictures");
+        Directory.CreateDirectory(folder);
+        using var image = GetViewport().GetTexture().GetImage();
+        image.SaveWebp($"{folder}/{(int)_t:0000}_{Session.Story.Step}_{Session.Story.Stage?.Id}_{G.Mode}.webp", true, 0.85f);
     }
 
     private void OpenPage()
@@ -152,6 +166,7 @@ public sealed partial class CrewWindow(Func<GameSession> current, CrewWindowOpti
         if (o.From is not null && (Session.Ui.TopScreen as LobbyScreen)?.Model is { } lobby) lobby.Choose("solo");
         crew.Lobby.Ready(true);
         if (o.Bot) _step = Step.CastOff;
+        else if (o.PictureEvery > 0) _step = Step.Watch;
         else SetProcess(false);
     }
 

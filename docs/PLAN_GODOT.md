@@ -9,7 +9,7 @@
 
 **Tech stack:** Godot 4.8 (.NET build, Forward+), .NET 10 / C# 14, xUnit, NVorbis (MIT). Node and the existing `node_modules` for asset conversion and reference data.
 
-**Status:** approved; phases A to E are built (C to E without a graphics card; reviewed on pc afterwards, see section 10; details in `godot/cloud/reports/solo.md`). Gate 1 is still open. Next: phase F. Facts marked *(spike)* are assumptions that Task A4 must prove first.
+**Status:** approved; phases A to E and G are built (C to E and G without a graphics card; reviewed on pc afterwards, see section 10; details in `godot/cloud/reports/solo.md` and `coop.md`). Gate 1 is still open. No relay runs on the internet yet. Next: phase F. Facts marked *(spike)* are assumptions that Task A4 must prove first.
 
 ---
 
@@ -335,31 +335,31 @@ Each task ends with its views within 10 % luminance and a side-by-side sheet for
 
 #### G1: Shared state without a network
 **Port:** `crew/{types,session,wire,check,clock,keys,card,track,body,scale,hash,index,seats,brawl,icecrew,ropes,repair,finds,help,pings,mark,capsules}.ts`, `net/loop.ts`, `story/crew/*`.
-- [ ] Tests: `Wire_MatchesWeb` (recorded packets, byte for byte); 100,000 broken packets without an exception; the suites `story`, `tor`, `trouble`, `faelle` and `kampf` with 2, 3 and 4 players.
-- [ ] `Solo_Unchanged`: `Story_Full_MatchesWeb` still passes.
+- [x] Tests: `Wire_MatchesWeb` (recorded packets, byte for byte); 100,000 broken packets without an exception; the suites `story`, `tor`, `trouble`, `faelle` and `kampf` with 2, 3 and 4 players.
+- [x] `Solo_Unchanged`: `Story_Full_MatchesWeb` still passes.
 
 #### G2: Network
 **Port:** the relay from `start.mjs` and `net/lan.ts` → `core/Crew/Net/{Relay,RelayLink}.cs`. One relay class, used twice: inside the host's game (home network) and as `godot/relay/` on the VPS.
 **Produces:** `Relay(RelayOptions)`, `RelayLink : ILink`, `openNet(Online | Home)`.
 
-- [ ] **Online (default):** the player types only the five-letter code. The relay address is built in as `wss://<name>/__crew` and can be changed in the settings, so a new address needs no new build.
-- [ ] **At home:** join by address and code. The host's game listens on the network only once a ship has been opened to others.
-- [ ] Limits from `CREW.md` 3.7 remain: 6 KiB per message, 8 per room, 60 messages/s, checked `Host` and `Origin`. On the VPS additionally: at most 128 connections, and 10 failed joins per minute and address, so that codes cannot be guessed.
-- [ ] The version check exists already (`PROTO` and `contentHash` in `check.ts`): port it, with a message saying who has to update.
-- [ ] Relay unreachable: say so within 10 s and offer "at home". Solo play never contacts the relay.
-- [ ] The relay stores nothing and logs neither names nor messages.
-- [ ] Tests: port `tests/relay.mjs`; `Relay_RejectsCodeGuessing`; `Relay_Restart_PlayersReturn` (same seats within 15 s); the C# client also works against the old `start.mjs`.
+- [x] **Online (default):** the player types only the five-letter code. The relay address is built in as `wss://<name>/__crew` and can be changed in the settings, so a new address needs no new build.
+- [x] **At home:** join by address and code. The host's game listens on the network only once a ship has been opened to others.
+- [x] Limits from `CREW.md` 3.7 remain: 6 KiB per message, 8 per room, 60 messages/s, checked `Host` and `Origin`. On the VPS additionally: at most 128 connections, and 10 failed joins per minute and address, so that codes cannot be guessed.
+- [x] The version check exists already (`PROTO` and `contentHash` in `check.ts`): port it, with a message saying who has to update.
+- [x] Relay unreachable: say so within 10 s and offer "at home". Solo play never contacts the relay.
+- [x] The relay stores nothing and logs neither names nor messages.
+- [x] Tests: port `tests/relay.mjs`; `Relay_RejectsCodeGuessing`; `Relay_Restart_PlayersReturn` (same seats within 15 s); the C# client also works against the old `start.mjs`.
 
 #### G2b: Relay on the VPS
 **Files:** `godot/relay/{Program.cs,Dockerfile}`, a short guide in `godot/relay/README.md`.
-- [ ] Container listens on one local port; the existing reverse proxy ends https and forwards WebSockets. Memory limit 128 MB, since the server has little to spare; `restart: unless-stopped`; health check at `/healthz`.
-- [ ] Load test before deployment: 16 crews of four at full rate stay under 128 MB and a quarter of one core.
+- [x] Container listens on one local port; the existing reverse proxy ends https and forwards WebSockets. Memory limit 128 MB, since the server has little to spare; `restart: unless-stopped`; health check at `/healthz`.
+- [x] Load test before deployment: 16 crews of four at full rate stay under 128 MB and a quarter of one core.
 - [ ] **Deploying needs the user's go-ahead and a subdomain.** Until then everything is tested against a local container.
 - [ ] After deployment: two computers on different internet connections (for example one on a phone hotspot) play m0–m1 together.
 
 #### G3: Pictures and interface
 **Port:** `crew/{figure,figures,suit,lamps,heads,cabincrew,tags,sound}.ts`, `crew/ui/*`.
-- [ ] Three game windows on one computer play m0–m1, then a machine fight and the ending together.
+- [x] Three game windows on one computer play m0–m1, then a machine fight and the ending together. *(Whole parts with three real games without a window, `tools/crewgame.py`; with pictures in pieces, section 10.)*
 - [ ] Not testable here, and to be said openly: a real second computer, and Windows firewalls.
 
 ### Phase H: release
@@ -463,6 +463,16 @@ Frame times of the exported package on pc, measured as at Gate 1 (median / 95th 
 | Triton ice | 3.8 / 4.0 | 4.5 / 5.6 | 1.6 / 1.7 |
 
 The four scenes of Gate 1 take 0.1 to 0.3 ms longer than then at "mittel". The laptop decides, as before.
+
+### Phase G: review on pc
+
+- Passed: `review.sh coop` (1,355 tests, 48 of 48 engine checks, 14 views of the solo game unchanged), all 326 long tests of `cloud/crew.sh`, and m0 to m1 with three real games over a relay (`tools/crewgame.py start`: one is torn away and comes back, the host leaves and comes back).
+- Looked at with the graphics card, bots playing in two or three windows (`tools/crew.sh --bot --pictures 4`): lobby, sensor heads, landing, figures on foot on Mars, Europa, Titan and Triton, capsules, mast, the choice, people in the cabin, credits. No errors in the logs. Two windows of 960×540 ran at 48 to 60 pictures a second.
+- **Open, in the browser version as well:** landing with the nose almost straight down is not levelled. `Flight.Level` leaves the ship alone when the nose is steeper than about 82°, so the autoland comes down on the nose and the ship tips over at the touch. In a crew the belly head is then below the ground for the last two seconds. `Leveling` in the same file has a way out for this case.
+- The figures' shadow model has no tangents, which Godot mentions once per start. It only throws shadows, so nothing is wrong in the picture.
+- Three windows and two test suites together need more than 12 GB of memory. One after the other.
+- Not done: sound, co-op with people, two computers, frame time with three friends in view on the laptop, the container on pc.
+- Decisions of the session are in `godot/cloud/reports/coop.md`.
 
 ### Gate 1: frame times on pc
 
