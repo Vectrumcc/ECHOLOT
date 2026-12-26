@@ -57,7 +57,7 @@ internal sealed class StoryBench
         Ui = new FakeUi(this);
         G.Add(new Cruise(G) { Now = () => G.Time * 1000 });
         G.Add(new Guide(G));
-        G.Add(new Flight(G));
+        G.Add(new Flight(G) { NoseLikeWeb = record });
         var sun = G.Add(new LampSun(G, null));
         G.Add(new Eva(G));
         Dive = G.Add(new FakeDive(G) { Deep = deep });

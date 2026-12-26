@@ -66,6 +66,8 @@ public sealed partial class Flight : IGameSystem
     public AutoLanding? Auto { get; private set; }
     /// <summary>The mission blocks the controls.</summary>
     public bool Locked;
+    /// <summary>Lands like the browser version, on the nose if it points straight down. Only for tests that compare with its recordings.</summary>
+    public bool NoseLikeWeb { get; init; }
     /// <summary>Top speed in m/s that a running fight imposes; boost lifts it.</summary>
     public double Cap = double.PositiveInfinity;
     /// <summary>Wanted movement in ship axes, −1…1.</summary>
@@ -400,7 +402,7 @@ public sealed partial class Flight : IGameSystem
         if (flat.LengthSq <= 0.02)
         {
             // The browser version leaves the ship alone here, which then lands on its nose.
-            if (!upright) return;
+            if (!upright || NoseLikeWeb) return;
             flat = PastVertical(fwd, up);
         }
         flat = flat.Normalized().AddScaled(up, upright ? 0 : fwd.Dot(up));

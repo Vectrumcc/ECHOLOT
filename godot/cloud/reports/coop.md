@@ -131,7 +131,7 @@ Nobody was lost, and the last state of everybody arrived. An earlier run gave 56
 - `tools/crew.sh` was started here only without a graphics card (`--headless`), with `--bot` for every stage of the table below: everybody came aboard and arrived. How the windows lie on a screen has not been seen.
 
 **Decisions and deviations**
-- The relay address is a setting. The built-in one is empty (`Nets.BuiltInRelay`), and "Fly together" says so and leads to "At home".
+- The relay address is a setting. The built-in one was empty at first; since the review it is a real address (`Nets.BuiltInRelay`). If it does not answer, "Fly together" says so and leads to "At home".
 - *Versions:* `Check.Editions` lists the content hashes of all published editions, oldest first. With it the game can say whether the other side or this one has to update. A test demands that the last entry is the hash of this game, so a new edition cannot be forgotten.
 - Whoever joins with a wrong code waits, as in the browser version, and is told that nobody answers there. The ship may still be opened.
 - The gold visor leaves out the factor 1.25 for the surroundings, and people in the cabin mirror the sky from the direction of the canopy instead of an environment map.
@@ -180,5 +180,4 @@ The browser version (`src/`, `public/`, `tests/` and `tools/` in the main folder
 
 ## Open points
 - **One exception, seen once.** In one of 9 starts of `tools/crew.sh --bot`, at `m7/mast`, one window logged "Handle is not initialized"; the game played on. Its place in the code is not known: the log was already overwritten. The plan names the usual reason, a shader loaded with `GD.Load` instead of `Assets.Keep`, and there was one such place in the new code (dark edge for the downed, `game/Ui/CallParts.cs`). It is changed. It could not be provoked again: 15 rounds before the change and 20 after it (three games each, everybody arrived) were clean. So it is likely but not proved that this was the reason.
-- **No relay on the internet yet.** `Nets.BuiltInRelay` is empty. Once there is a server (`godot/relay/README.md`), enter its address there or in the settings.
 - The figure tests need the files `tools/assets.mjs` makes. On a fresh copy run `cloud/check.sh` before `cloud/crew.sh`.

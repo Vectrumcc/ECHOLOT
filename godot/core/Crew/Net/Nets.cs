@@ -49,10 +49,13 @@ public sealed record OwnAddress(string Name, IPAddress Ip);
 public static partial class Nets
 {
     /// <summary>
-    /// Address of the relay everybody uses who has not entered another one, in the form "wss://name/__crew". EMPTY AS LONG AS THERE IS NO
-    /// SERVER: the game then says so and offers "at home".
+    /// Address of the relay everybody uses who has not entered another one, in the form "wss://name/__crew". Tests and checks must not
+    /// ask it: they set an address of their own, or <see cref="NoRelay"/>.
     /// </summary>
-    public const string BuiltInRelay = "";
+    public const string BuiltInRelay = "wss://echolot-relay.vectrum.cc/__crew";
+
+    /// <summary>For tests: a setting that is no usable address, so that nobody is asked at all.</summary>
+    public const string NoRelay = "-://";
 
     /// <summary>The port of the browser version, so that its addresses work here as well.</summary>
     public const int HomePort = 4280;

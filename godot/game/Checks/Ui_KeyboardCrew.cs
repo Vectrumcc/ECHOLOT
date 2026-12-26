@@ -1,5 +1,6 @@
 using Echolot.Core;
 using Echolot.Core.Crew;
+using Echolot.Core.Crew.Net;
 using Echolot.Core.Game;
 using Echolot.Game.Dev;
 using Echolot.Game.Ui;
@@ -130,7 +131,8 @@ public sealed class Ui_KeyboardCrew : Check
         Until(() => menu.CurrentId == "crew", () => Keys("ArrowDown"), "the arrows do not lead to \"Fly together\"");
         Keys("Enter");
         Type("Mia");
-        // Without a relay: the page says so, and its button for "at home" can be reached.
+        G.Settings.Relay = Nets.NoRelay;
+        // Without a usable relay: the page says so, and its button for "at home" can be reached.
         Keys("Enter", "Enter");
         _bench.Frames(5);
         Expect(Page.Stopped == Stop.NotSetUp && Page.OffersHome, $"without a relay: {Page.Stopped}, {Page.Notice.Say}");

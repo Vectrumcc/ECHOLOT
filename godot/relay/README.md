@@ -60,7 +60,7 @@ All names below are placeholders: put your own in place of `relay.example.com`.
 
    The answer is `ok`.
 
-6. Tell the game: in the settings under "Relay", or for everybody in the constant `Nets.BuiltInRelay` (`godot/core/Crew/Net/Nets.cs`): `wss://relay.example.com/__crew`.
+6. If it is not the relay the game already knows, tell the game: in the settings under "Relay", or for everybody in the constant `Nets.BuiltInRelay` (`godot/core/Crew/Net/Nets.cs`): `wss://relay.example.com/__crew`.
 
 If the proxy itself runs in a container, put it into the same Docker network, forward to `relay:8080` and set `TRUSTED_PROXY` to the address or the network of the proxy.
 

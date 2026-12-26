@@ -28,9 +28,9 @@ public static class Stops
     public static Notice Text(Stop stop) => stop switch
     {
         Stop.NotSetUp => new(
-            Loc.L("Übers Internet geht es noch nicht: Es ist keine Vermittlung eingerichtet.", "This doesn't work over the internet yet: no relay is set up."),
-            Loc.L("Im selben Netz geht es sofort, wähle dafür „Zu Hause“. Hat dir jemand die Adresse einer Vermittlung genannt? Trag sie in den Einstellungen ein.",
-                "On the same network it works right away, choose “At home” for that. Has someone given you the address of a relay? Enter it in the settings.")),
+            Loc.L("Die Adresse der Vermittlung in den Einstellungen stimmt nicht.", "The address of the relay in the settings isn't right."),
+            Loc.L("Berichtige sie dort oder lass das Feld leer. Im selben Netz geht es ohne Vermittlung, wähle dafür „Zu Hause“.",
+                "Correct it there or leave the field empty. On the same network you can do without a relay, choose “At home” for that.")),
         Stop.NoRelay => new(
             Loc.L("Die Vermittlung im Internet antwortet nicht.", "The relay on the internet isn't answering."),
             Loc.L("Versuch es später noch einmal. Im selben Netz geht es ohne sie, wähle dafür „Zu Hause“.", "Try again later. On the same network you can do without it, choose “At home” for that.")),

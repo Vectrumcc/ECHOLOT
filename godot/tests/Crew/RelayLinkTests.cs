@@ -109,8 +109,9 @@ public sealed class RelayLinkTests : LinkBench
     public void NobodyThere_And_NotSetUp()
     {
         Assert.Equal(JoinFail.Lost, Fails(To(new IPEndPoint(IPAddress.Loopback, 1)), "AB3CD"));
-        Assert.Equal("", Nets.BuiltInRelay);
-        Assert.Equal(JoinFail.NotSetUp, Fails(Nets.OpenNet(new Online()), "AB3CD"));
+        Assert.Equal(new Uri(Nets.BuiltInRelay), Nets.RelayAddress(""));
+        Assert.Null(Nets.RelayAddress(Nets.NoRelay));
+        Assert.Equal(JoinFail.NotSetUp, Fails(Nets.OpenNet(new Online(Nets.NoRelay)), "AB3CD"));
     }
 
     [Fact]
@@ -185,7 +186,7 @@ public sealed class RelayLinkTests : LinkBench
         Assert.Equal("wss://relay.example.com/__crew", Nets.RelayAddress("relay.example.com")?.ToString());
         Assert.Equal("wss://relay.example.com/__crew", Nets.RelayAddress("wss://relay.example.com/__crew")?.ToString());
         Assert.Equal("ws://127.0.0.1:8080/__crew", Nets.RelayAddress("ws://127.0.0.1:8080")?.ToString());
-        foreach (var bad in new[] { "", "ws://relay.example.com/__crew", "https://relay.example.com", "wss://relay.example.com/x", "wss://a:b@relay.example.com", "::" }) Assert.Null(Nets.RelayAddress(bad));
+        foreach (var bad in new[] { "ws://relay.example.com/__crew", "https://relay.example.com", "wss://relay.example.com/x", "wss://a:b@relay.example.com", "::" }) Assert.Null(Nets.RelayAddress(bad));
 
         for (var i = 0; i < 200; i++) Assert.True(Nets.IsCode(Nets.NewCode()));
         Assert.False(Nets.IsCode("AB3CD\n"));

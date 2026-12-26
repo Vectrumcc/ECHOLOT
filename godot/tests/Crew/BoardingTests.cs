@@ -90,7 +90,8 @@ public sealed class BoardingTests : RelayBench
     private Desk Sit(string name, string relay, MemoryStorage? storage = null, CrewMemory? memory = null, Func<NetWay, INet>? open = null, Lang lang = Lang.En)
     {
         var d = new Desk(storage ?? new MemoryStorage(), memory ?? new CrewMemory(), open, lang, name);
-        d.G.Settings.Relay = relay;
+        // The built-in relay is a real one: tests never ask it.
+        d.G.Settings.Relay = relay.Length > 0 ? relay : Nets.NoRelay;
         _desks.Add(d);
         return d;
     }
@@ -190,9 +191,9 @@ public sealed class BoardingTests : RelayBench
     }
 
     [Fact]
-    public void Without_a_relay_it_says_so_and_offers_home()
+    public void Without_a_usable_relay_it_says_so_and_offers_home()
     {
-        var d = Sit("Ada", "");
+        var d = Sit("Ada", Nets.NoRelay);
         d.Do(d.Boarding.Open);
         Until(() => d.Boarding.Stopped is not null, "answer", 1);
         Assert.Equal(Stop.NotSetUp, d.Boarding.Stopped);
