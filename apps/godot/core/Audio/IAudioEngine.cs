@@ -106,6 +106,8 @@ public interface IAudioEngine : IDisposable
     GameTask<bool> Unlock();
     /// <summary>Fades out and lets time stand still; speech, music and game stay together.</summary>
     void Suspend();
+    /// <summary>The same at once, for a program that may not get another frame.</summary>
+    void Halt();
     void Resume();
     /// <summary>Once per frame, in the pause too. dt: time that has passed (GameCore.RealDt); it drives the clock when there is no output.</summary>
     void Tick(double dt);

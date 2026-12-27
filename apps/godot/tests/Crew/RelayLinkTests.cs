@@ -177,6 +177,11 @@ public sealed class RelayLinkTests : LinkBench
             A("eth9", "172.32.0.1"), A("eth8", "100.128.0.1"), A("eth7", "fe80::1"),
         ]);
         Assert.Equal(["192.168.1.20", "10.8.0.2", "100.101.2.3", "25.1.2.3", "192.168.56.1", "172.28.0.1", "172.17.0.1"], sorted.Select(a => a.Ip.ToString()));
+        // A phone: friends reach it through its Wi-Fi, never through the mobile network.
+        Assert.Equal("wlan0", Nets.Usable([A("rmnet_data0", "10.120.3.4"), A("ccmni1", "10.121.3.4"), A("wlan0", "172.20.10.3")])[0].Name);
+
+        // If a system does not list its networks, one address is still found (none without a network).
+        Assert.All(Nets.OnTheWayOut(), a => Assert.False(IPAddress.IsLoopback(a.Ip)));
 
         Assert.Equal("192.168.1.20", HomeAddress.Parse(" 192.168.1.20 ", out _)?.ToString());
         Assert.Equal("192.168.1.20:4281", HomeAddress.Parse("http://192.168.1.20:4281/#crew=ab3cd", out var code)?.ToString());

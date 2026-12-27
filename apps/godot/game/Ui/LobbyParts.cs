@@ -38,7 +38,7 @@ public sealed partial class SeatPart : Control
         _name = new Letters(Style.Text, m.Font(1.36f));
         _state = new Letters(Style.Text, m.Font(0.92f));
         _lang = new Letters(Style.Mono, m.Font(0.74f));
-        Size = new Vector2(width, (m.Height <= 620 ? 2.9f : 3.3f) * m.Rem).Round();
+        Size = new Vector2(width, (m.Low ? 2.9f : 3.3f) * m.Rem).Round();
         Remove.Fit(m);
         Place();
         QueueRedraw();

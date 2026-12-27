@@ -252,7 +252,7 @@ public partial class HudLab : Node
                 _saved = state != "menu1";
                 _ui.OpenMainMenu();
                 if (state != "menu" && state != "menu1") Choose(state switch { "sources" => "credits", "confirm" => "new", _ => state });
-                if (state == "settings") Keys("ArrowRight", "ArrowDown");
+                if (state == "settings" && Screen is null) Keys("ArrowRight", "ArrowDown");
                 break;
             case "pause":
                 _ui.OpenPause();

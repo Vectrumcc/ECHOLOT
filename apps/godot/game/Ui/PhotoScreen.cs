@@ -174,17 +174,18 @@ public sealed partial class PhotoScreen : MenuScreen
             Tell(null);
             return;
         }
-        var path = System.IO.Path.Combine(Target(), _camera.FileName(System.Convert.ToString(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 16)));
-        var size = await Assets.Run(() =>
+        var name = _camera.FileName(System.Convert.ToString(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 16));
+        var folders = Targets();
+        var (path, size) = await Assets.Run(() =>
         {
             using (picture)
             {
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-                return picture.SavePng(path) == Error.Ok ? new System.IO.FileInfo(path).Length : 0;
+                var png = picture.SavePngToBuffer();
+                return (PhotoFiles.Store(folders, name, png), png.Length);
             }
         });
-        if (size > 0) g.Events.Emit("photo", new PhotoTaken(size));
-        if (IsInstanceValid(this)) Tell(size > 0 ? path : null);
+        if (path is not null) g.Events.Emit("photo", new PhotoTaken(size));
+        if (IsInstanceValid(this)) Tell(path);
     }
 
     private void ShowAll()
@@ -197,16 +198,22 @@ public sealed partial class PhotoScreen : MenuScreen
     /// <summary>The browser shows its downloads itself; here nobody would know where the picture is.</summary>
     private void Tell(string? path)
     {
-        _saved = path is null ? Loc.L("Das Bild ließ sich nicht speichern", "The picture could not be saved") : Loc.L("Gespeichert: ", "Saved: ") + path;
+        _saved = path is null ? Loc.L("Das Bild ließ sich nicht speichern", "The picture could not be saved") : Loc.L("Gespeichert: ", "Saved: ") + PhotoFiles.Shown(path);
         _news = NewsTime;
         QueueRedraw();
     }
 
-    private static string Target()
+    /// <summary>
+    /// The pictures of the player. Android lets an app put new ones there without a permission from version 11 on; before that they
+    /// go to the folder of the app that is seen from a computer.
+    /// </summary>
+    private static string[] Targets()
     {
-        if (Folder is { } folder) return folder;
-        var pictures = OS.GetSystemDir(OS.SystemDir.Pictures);
-        return pictures.Length > 0 ? System.IO.Path.Combine(pictures, "ECHOLOT") : ProjectSettings.GlobalizePath("user://pictures");
+        if (Folder is { } folder) return [folder];
+        var own = ProjectSettings.GlobalizePath("user://pictures");
+        return [Pictures(true), OS.HasFeature("mobile") ? Pictures(false) : "", own];
+
+        static string Pictures(bool shared) => OS.GetSystemDir(OS.SystemDir.Pictures, shared) is { Length: > 0 } dir ? System.IO.Path.Combine(dir, "ECHOLOT") : "";
     }
 }
 

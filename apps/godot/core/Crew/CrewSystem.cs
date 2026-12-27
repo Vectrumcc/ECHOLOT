@@ -222,6 +222,8 @@ public sealed class CrewSystem : ICrew
     public void HandOver() => Session.HandOver();
     /// <summary>The window is minimised, or shown again.</summary>
     public void SetHidden(bool hidden) => Session.SetHidden(hidden);
+    /// <summary>The app goes to the background, and this may have been its last frame: the others hear at once that somebody else has to lead.</summary>
+    public void StepAside() => Session.StepAside();
 
     // ---------- Who is outside ----------
 

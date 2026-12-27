@@ -125,7 +125,7 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     /// <summary>Bearing to the ship: strokes, four words, where the others look (their colour), and what is wanted as a diamond.</summary>
     private void DrawStrip()
     {
-        float r = M.Rem, wide = (M.Width <= 1080 ? 15 : 24) * r, top = 0.8f * M.Edge, middle = M.Width / 2, perDegree = wide / 110;
+        float r = M.Rem, wide = (M.Narrow ? 15 : 24) * r, top = 0.8f * M.Edge, middle = M.Width / 2, perDegree = wide / 110;
         Pen.Shadow(this, Pen.Spot, middle - wide / 2 - 3 * r, top - 1.4f * r, middle + wide / 2 + 3 * r, top + 4.6f * r);
         float At(double degrees) => middle + (float)(MathX.WrapPi(degrees * MathX.Deg + head.Yaw) / MathX.Deg) * perDegree;
         float Fade(float x) => Mathf.Clamp((wide / 2 - Mathf.Abs(x - middle)) / (3 * r), 0, 1);

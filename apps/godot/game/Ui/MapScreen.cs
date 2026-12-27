@@ -53,7 +53,7 @@ public sealed partial class MapScreen : MenuScreen
             _level = _map.LevelId;
             _crumb.Visible = _level != "sun";
             var (about, selectKey, select, enterKey, enter, posts) = _map.Legend;
-            var width = M.Width - (M.Width <= 1080 ? 23 : 27) * M.Rem;
+            var width = M.Width - (M.Narrow ? 23 : 27) * M.Rem;
             _legendLines.Clear();
             _legendLines.Add(RichText.Layout(about, width, _legend, rich: false));
             _legendLines.Add(RichText.Layout([new TextPiece(selectKey, true), new TextPiece(select, false), new TextPiece(enterKey, true), new TextPiece(enter, false)], width, _legend));
@@ -186,7 +186,7 @@ public sealed partial class MapPanel : Control
     public void Fit(in Metrics m)
     {
         _m = m;
-        var narrow = m.Width <= 1080;
+        var narrow = m.Narrow;
         Size = new Vector2(Mathf.Round((narrow ? 20 : 23) * m.Rem), m.Height);
         Position = new Vector2(m.Width - Size.X, 0);
         _left = Mathf.Round((narrow ? 1.4f : 2) * m.Rem);

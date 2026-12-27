@@ -112,6 +112,13 @@ public sealed partial class AudioEngine : IAudioEngine
         After(0.09, () => mixer.Standing = _suspended);
     }
 
+    public void Halt()
+    {
+        if (_mixer is not { } mixer) return;
+        _suspended = true;
+        mixer.Standing = true;
+    }
+
     public void Resume()
     {
         if (_mixer is not { } mixer) return;

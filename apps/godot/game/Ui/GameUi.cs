@@ -323,7 +323,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMWindowFocusOut && _screens.Count > 0) _screens[^1].LetGo();
+        if (what != NotificationWMWindowFocusOut) return;
+        Tap.LetGo();
+        if (_screens.Count > 0) _screens[^1].LetGo();
     }
 
     /// <summary>
@@ -403,6 +405,20 @@ public sealed partial class GameUi : CanvasLayer, IUi
     public void OpenPause(string? page = null)
     {
         if (!MenuOpen) _menus.Pause(page);
+    }
+
+    /// <summary>The back gesture of a phone: like Esc, but in the main menu, where Esc does nothing, it asks whether to leave the game.</summary>
+    public void GoBack()
+    {
+        if (Booting || _flow.Leaving) return;
+        if (_screens.Count > 0)
+        {
+            if (!_menus.AskToQuit(_screens[^1])) Send("Escape");
+        }
+        else if (State.Playing)
+        {
+            OpenPause();
+        }
     }
 
     public void OpenPhoto()
@@ -499,6 +515,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _real = real;
         _dt = dt;
         FollowShape(real);
+        if (Tap.Follow(g.Input.OnTouch)) Redraw(_top);
         State.Update(dt, real);
         if (State.Clock > _autolandEnded)
         {
@@ -517,6 +534,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
+    }
+
+    /// <summary>Whether something is marked depends on the device.</summary>
+    private static void Redraw(Node node)
+    {
+        if (node is CanvasItem item) item.QueueRedraw();
+        foreach (var child in node.GetChildren()) Redraw(child);
     }
 
     private void Keys()
