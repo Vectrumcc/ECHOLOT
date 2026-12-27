@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes a fresh clone ready to work in: npm packages, converted assets, build, import. Can be repeated at any time and then only
-# does what is missing. Needed once per cloud session, and again if the machine was replaced.
+# does what is missing. Needed once after cloning.
 cd "$(dirname "$0")/../../.." || exit 1
 step() { # name, command …
   local start=$SECONDS log; log=$(mktemp); local name=$1; shift
