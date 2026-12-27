@@ -21,7 +21,7 @@ public class TouchPlanTests
     {
         foreach (var (p, where) in All())
         {
-            var zones = new (string Name, Zone Zone)[] { ("goal", p.Goal), ("strip", p.Strip), ("corner", p.Corner), ("side", p.Side), ("buttons", p.Buttons), ("actions", p.Actions), ("subtitle", p.Subtitle), ("rest", p.StickRest) };
+            var zones = new (string Name, Zone Zone)[] { ("goal", p.Goal), ("strip", p.Strip), ("corner", p.Corner), ("side", p.Side), ("buttons", p.Buttons), ("actions", p.Actions), ("subtitle", p.Subtitle), ("rest", p.StickRest), ("calls", p.Calls) };
             for (var i = 0; i < zones.Length; i++)
             {
                 var (name, a) = zones[i];
@@ -42,6 +42,7 @@ public class TouchPlanTests
             Assert.True(p.Buttons.W >= 2 * p.Button + p.Gap && p.Buttons.H >= 2 * p.Button + p.Gap, $"{where}: buttons {p.Buttons}, one is {p.Button}");
             Assert.True(p.Button >= 48 * p.Dp, where);
             Assert.True(p.Actions.H >= 48 * p.Dp && p.Actions.W >= 200 * p.Dp, $"{where}: actions {p.Actions}");
+            Assert.True(p.StickRest.W >= 104 * p.Dp && p.Calls.W >= 104 * p.Dp && p.Calls.H >= 48 * p.Dp, where);
             Assert.True(p.Corner.W >= 104 * p.Dp && p.Corner.H >= 48 * p.Dp, $"{where}: corner {p.Corner}");
             Assert.True(p.Subtitle.W >= 200 * p.Dp && p.Subtitle.H >= 72 * p.Dp, $"{where}: subtitle {p.Subtitle.W / p.Dp} x {p.Subtitle.H / p.Dp} dp");
             Assert.True(p.Strip.W >= 180 * p.Dp, $"{where}: strip {p.Strip.W / p.Dp} dp");

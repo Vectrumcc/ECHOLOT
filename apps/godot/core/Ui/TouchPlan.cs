@@ -51,6 +51,8 @@ public readonly record struct TouchPlan
     public Zone Subtitle { get; private init; }
     /// <summary>Lower corner of the hand that steers: where the stick can be seen while nobody touches it.</summary>
     public Zone StickRest { get; private init; }
+    /// <summary>Above it, only with a crew: two small buttons, mark and call.</summary>
+    public Zone Calls { get; private init; }
     /// <summary>Wherever a thumb lands in it, the stick appears. Displays may lie over it, buttons win.</summary>
     public Zone Stick { get; private init; }
 
@@ -69,7 +71,8 @@ public readonly record struct TouchPlan
         var button = Math.Max(Target, 54 * size);
         double Row(int n) => n * button + (n - 1) * Space;
         var rows = bottom - top - Row(3) - Target - 2 * Space >= 56 ? 3 : 2;
-        var rest = 108 * size;
+        // Four buttons have to fit there at a sensor head.
+        var rest = Math.Max(2 * Target + Space, 108 * size);
         var columns = right - left - rest - 2 * Space - Row(3) >= 240 ? 3 : 2;
 
         var corner = new Zone(right - 2 * Target - Space, top, 2 * Target + Space, Target);
@@ -78,11 +81,13 @@ public readonly record struct TouchPlan
         var strip = new Zone(goal.Right + Space, top, corner.X - goal.Right - 2 * Space, Target);
         var cluster = Row(rows);
         var side = new Zone(0, corner.Bottom + Space, Math.Min(260, right - middleX - Middle - Space), 0);
-        side = side with { X = right - side.W, H = Math.Min(bottom - Math.Max(cluster, rest) - Space - side.Y, 220) };
+        side = side with { X = right - side.W, H = Math.Min(bottom - Math.Max(cluster, leftHanded ? rest + Space + Target : 0) - Space - side.Y, 220) };
 
         double handWidth = Row(columns), leftWidth = leftHanded ? handWidth : rest, rightWidth = leftHanded ? rest : handWidth;
         var buttons = new Zone(leftHanded ? left : right - handWidth, bottom - cluster, handWidth, cluster);
         var stickRest = new Zone(leftHanded ? right - rest : left, bottom - rest, rest, rest);
+        var pair = 2 * Target + Space;
+        var calls = new Zone(leftHanded ? right - pair : left, stickRest.Y - Space - Target, pair, Target);
         double lineLeft = left + leftWidth + Space, lineWidth = right - rightWidth - Space - lineLeft;
         // In the middle of the picture as far as both sides leave room.
         double half = Math.Min(middleX - lineLeft, lineLeft + lineWidth - middleX);
@@ -101,7 +106,7 @@ public readonly record struct TouchPlan
         {
             Width = width, Height = height, Dp = dp, Safe = new Zone(shape.Left, shape.Top, w * dp, h * dp), Button = button * dp, Gap = Space * dp, Columns = columns, Rows = rows,
             LeftHanded = leftHanded, Goal = Px(goal), Strip = Px(strip), Corner = Px(corner), Side = Px(side), Buttons = Px(buttons), Actions = Px(actions), Subtitle = Px(subtitle),
-            StickRest = Px(stickRest), Stick = Px(stick),
+            StickRest = Px(stickRest), Calls = Px(calls), Stick = Px(stick),
         };
     }
 }

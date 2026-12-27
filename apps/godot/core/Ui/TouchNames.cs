@@ -27,7 +27,7 @@ public static class TouchNames
         "map" => Loc.L("Karte", "Map"),
         "log" => Loc.L("Logbuch", "Logbook"),
         "autoland" => Loc.L("Autoland", "Autoland"),
-        "cruise" => mode == "flight" ? Loc.L("Reiseflug", "Cruise") : Loc.L("Automatik", "Autopilot"),
+        "cruise" => mode switch { "flight" => Loc.L("Reiseflug", "Cruise"), "cruise" => Loc.L("Abkürzen", "Shorten"), _ => Loc.L("Automatik", "Autopilot") },
         "horizon" => Loc.L("Horizont", "Horizon"),
         "receiver" => Loc.L("Horcher", "Listener"),
         "photo" => Loc.L("Foto", "Photo"),
@@ -46,6 +46,19 @@ public static class TouchNames
         _ => throw new ArgumentException("unknown action " + action),
     };
 
+    /// <summary>The same in a small square button, below the symbol: shorter where it has to be.</summary>
+    public static string Short(string action, string mode = "flight") => (action, mode) switch
+    {
+        ("boost", not "eva") => Loc.L("Schub", "Thrust"),
+        ("rollLeft", _) or ("rollRight", not "dive") => Loc.L("Rollen", "Roll"),
+        ("up", "head") => Loc.L("Strom", "Power"),
+        ("up", "landed") => Loc.L("Abheben", "Lift off"),
+        ("forward", "head") => Loc.L("Näher", "Closer"),
+        ("back", "head") => Loc.L("Weiter", "Wider"),
+        ("phrase", _) => Loc.L("Rufen", "Call"),
+        _ => Of(action, mode),
+    };
+
     /// <summary>Name of the symbol of an action (Ui/TouchGlyphs): some actions look different on foot and in the capsule.</summary>
     /// <param name="mode">"flight", "eva", "dive", or "head" at a sensor head.</param>
     public static string Symbol(string action, string mode = "flight") => (action, mode) switch
@@ -54,6 +67,8 @@ public static class TouchNames
         ("boost", "eva") => "run",
         ("rollRight", "dive") => "ping",
         ("up", "head") => "power",
+        ("forward", "head") => "nearer",
+        ("back", "head") => "farther",
         _ => action,
     };
 }
