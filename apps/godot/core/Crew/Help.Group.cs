@@ -50,6 +50,9 @@ public sealed partial class Help
         return (best, near);
     }
 
+    /// <summary>There is somebody to catch up with.</summary>
+    public bool CanJoin => Reach() is not null;
+
     public bool Join()
     {
         if (Reach() is not { } to) return false;

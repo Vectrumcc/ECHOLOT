@@ -1,0 +1,677 @@
+using Echolot.Core;
+using Echolot.Core.Game;
+using Echolot.Core.Maths;
+using Echolot.Core.Story;
+using Echolot.Core.Ui;
+
+namespace Echolot.Tests;
+
+/// <summary>The controls of the touchscreen: fingers, stick, view, and what is there in which situation.</summary>
+public class TouchControlsTests
+{
+    private const double Dt = 1 / 60.0, Dp = 2;
+
+    /// <summary>The hardest screen, 640 x 360 dp, unless a test wants another one.</summary>
+    private sealed class Bench
+    {
+        public readonly GameCore G;
+        public readonly UiState Ui;
+        public readonly TouchControls T;
+        public readonly Story Story = new();
+        public GameInput Input => G.Input;
+        public Flight Flight => G.Get<Flight>("flight")!;
+        public Eva Eva => G.Get<Eva>("eva")!;
+
+        public Bench(bool left = false, double size = 1, int width = 1280, int height = 720, int dpi = 320)
+        {
+            G = new GameCore(new MemoryStorage(), 1);
+            G.Add(Story);
+            G.Add(new Cruise(G));
+            G.Add(new Guide(G));
+            G.Add(new Flight(G));
+            G.Add(new Eva(G));
+            G.Add(new Interact(G));
+            G.Add(new Scan(G));
+            Ui = new UiState(G);
+            T = new TouchControls(G, Ui);
+            G.Input.TouchDevice = true;
+            G.Settings.TouchSize = size;
+            T.Fit(TouchPlan.Of(width, height, ScreenShape.Bench(width, height, dpi, Cutout.Left), size, left), null);
+            G.SetRef("moon");
+            G.Ship.Pos = new DVec3(0, 0, 1737400 + 50000);
+            G.Ship.Alt = G.Ship.RadarAlt = 50000;
+            G.SetMode("flight");
+            Frame();
+        }
+
+        /// <summary>Only the controls, as in a frame of the game: the other systems stand still.</summary>
+        public void Frame(int n = 1)
+        {
+            for (var i = 0; i < n; i++)
+            {
+                Input.EndFrame();
+                T.Update(Dt);
+                Input.BeginFrame(Dt);
+            }
+        }
+
+        public void Down(int finger, double x, double y)
+        {
+            Input.Touch.FingerDown(finger);
+            T.Down(finger, x, y);
+        }
+
+        public void Up(int finger)
+        {
+            Input.Touch.FingerUp(finger);
+            T.Up(finger);
+        }
+
+        public TouchTarget Target(string name) => T.Shown.Single(t => t.Name == name);
+        public bool Shows(string name) => T.Shown.Any(t => t.Name == name);
+        public void DownOn(int finger, string name) => Down(finger, Target(name).Zone.MiddleX, Target(name).Zone.MiddleY);
+
+        public void Walk()
+        {
+            Eva.Active = true;
+            G.Ship.Landed = true;
+            G.SetMode("eva");
+            Frame();
+        }
+
+        public void Autoland()
+        {
+            (G.Terrain, G.SurfaceId) = (new Flat(), "moon");
+            Assert.True(Flight.StartAuto(null));
+            Frame();
+        }
+
+        /// <summary>A free place where the thumb steers, and one where the other thumb looks.</summary>
+        public (double X, double Y) Rest => (T.Plan.StickRest.MiddleX, T.Plan.StickRest.MiddleY);
+        public (double X, double Y) Free => ((T.Plan.LeftHanded ? 0.42 : 0.58) * T.Plan.Width, 0.42 * T.Plan.Height);
+    }
+
+    private sealed class Flat : ITerrain
+    {
+        public int Pending => 0;
+        public int Drawn => 1;
+        public bool NearReady => true;
+        public double? SeaLevel => null;
+        public double HeightAt(in DVec3 dir) => 0;
+        public double Altitude(in DVec3 pos) => pos.Length - 1737400;
+        public DVec3 NormalAt(in DVec3 pos, double eps) => pos.Normalized();
+    }
+
+    private sealed class Story : IStoryGoal
+    {
+        public string Name => "story";
+        public Goal Goal { get; set; } = new() { Kind = "wait" };
+        public Goal ActiveGoal => Goal;
+        public bool Recovering => false;
+        public bool Done => false;
+        public bool Cine { get; set; }
+        public bool Choosing => false;
+    }
+
+    // ---------- Stick ----------
+
+    [Fact]
+    public void Stick_StandsWhereTheThumbLandsAndIsAnalogue()
+    {
+        var b = new Bench();
+        var (x, y) = b.Rest;
+        foreach (var from in new[] { (x, y), (x + 70, y - 60) })
+        {
+            b.Down(0, from.Item1, from.Item2);
+            b.Frame();
+            Assert.Equal(0, b.Input.Held("forward"));
+            b.T.Move(0, from.Item1, from.Item2 - 25 * Dp);
+            b.Frame();
+            Assert.InRange(b.Input.Held("forward"), 0.2, 0.6);
+            Assert.Equal(0, b.Input.Held("left") + b.Input.Held("right") + b.Input.Held("back"));
+            b.T.Move(0, from.Item1, from.Item2 - 55 * Dp);
+            b.Frame();
+            Assert.Equal(1, b.Input.Held("forward"), 6);
+            b.T.Move(0, from.Item1 + 50 * Dp, from.Item2);
+            b.Frame();
+            Assert.Equal((0, 1), (b.Input.Held("forward"), Math.Round(b.Input.Held("right"), 6)));
+            b.Up(0);
+            b.Frame();
+            Assert.Equal(0, b.Input.Held("right"));
+            Assert.False(b.T.Stick.Down);
+        }
+    }
+
+    /// <summary>A thumb that rests on the glass must neither stop the autopilot (0.3, Guide.Steering) nor lift the ship off (0.1 of climbing).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stick_RestingThumbDoesNothing(bool auto)
+    {
+        var b = new Bench();
+        if (auto) b.Autoland();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        for (var a = 0.0; a < 6.3; a += 0.4)
+        {
+            var way = (auto ? 22 : 7) * Dp;
+            b.T.Move(0, x + way * Math.Cos(a), y + way * Math.Sin(a));
+            b.Frame();
+            var sum = b.Input.Held("forward") + b.Input.Held("back") + b.Input.Held("left") + b.Input.Held("right") + b.Input.Held("up") + b.Input.Held("down") + b.Input.Held("brake");
+            Assert.Equal(0, sum);
+        }
+        // A clear push takes over.
+        b.T.Move(0, x, y - 48 * Dp);
+        b.Frame();
+        Assert.True(b.Input.Held("forward") > 0.3);
+    }
+
+    [Fact]
+    public void Stick_HoldsTheThrustWhenPushedFarAndLetsGoAgain()
+    {
+        var b = new Bench();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 60 * Dp);
+        b.Frame();
+        Assert.False(b.T.Holding);
+        b.T.Move(0, x, y - 80 * Dp);
+        b.Frame();
+        Assert.True(b.T.Holding);
+        b.Up(0);
+        b.Frame();
+        Assert.Equal(1, b.T.HeldThrust);
+        // Pulling takes some of it back, without flying backwards.
+        b.Down(0, x, y);
+        b.T.Move(0, x, y + 50 * Dp);
+        b.Frame(20);
+        Assert.InRange(b.T.HeldThrust, 0.5, 0.9);
+        Assert.Equal(0, b.Input.Held("back"));
+        b.Frame(80);
+        Assert.Equal(0, b.T.HeldThrust);
+        Assert.Equal(0, b.Input.Held("back"));
+        b.Up(0);
+        // Going back needs a pull of its own.
+        b.Down(0, x, y);
+        b.T.Move(0, x, y + 50 * Dp);
+        b.Frame();
+        Assert.True(b.Input.Held("back") > 0.5);
+        b.Up(0);
+        // A short touch ends it as well.
+        b.Flight.HeldThrust = 0.7;
+        b.Frame();
+        b.Down(0, x, y);
+        b.Frame(3);
+        b.Up(0);
+        Assert.Equal(0, b.T.HeldThrust);
+    }
+
+    [Fact]
+    public void Stick_BeyondTheRimRunsOnFoot()
+    {
+        var b = new Bench();
+        b.Walk();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 55 * Dp);
+        b.Frame();
+        Assert.Equal((1, 0), (Math.Round(b.Input.Held("forward"), 6), b.Input.Held("boost")));
+        b.T.Move(0, x, y - 80 * Dp);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("boost"));
+        b.T.Move(0, x, y - 65 * Dp);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("boost"));
+        b.T.Move(0, x, y - 45 * Dp);
+        b.Frame();
+        Assert.Equal(0, b.Input.Held("boost"));
+        b.T.Move(0, x, y - 80 * Dp);
+        b.Frame();
+        b.Up(0);
+        Assert.Equal((0, 0), (b.Input.Held("boost"), b.Input.Held("forward")));
+    }
+
+    // ---------- View ----------
+
+    [Fact]
+    public void View_FollowsTheFingerOnFoot()
+    {
+        var b = new Bench();
+        b.Walk();
+        var (x, y) = b.Free;
+        b.Down(0, x, y);
+        b.T.Move(0, x + 30 * Dp, y - 10 * Dp);
+        var (dx, dy) = b.Input.Look();
+        Assert.True(dx > 0.1 && dy < -0.03, $"{dx} {dy}");
+        b.Frame(3);
+        // It rests: the view stands still.
+        Assert.Equal((0, 0), b.Input.Look());
+    }
+
+    [Fact]
+    public void View_KeepsTurningInTheShip()
+    {
+        var b = new Bench();
+        var (x, y) = b.Free;
+        b.Down(0, x, y);
+        b.T.Move(0, x + 6 * Dp, y);
+        b.Frame();
+        Assert.Equal((0, 0), b.Input.Look());
+        b.T.Move(0, x + 40 * Dp, y);
+        b.Frame();
+        var half = b.Input.Look().X;
+        Assert.True(half > 0);
+        b.Frame(5);
+        Assert.Equal(half, b.Input.Look().X, 9);
+        b.T.Move(0, x + 90 * Dp, y);
+        b.Frame();
+        Assert.True(b.Input.Look().X > 2 * half);
+        b.Up(0);
+        b.Frame();
+        Assert.Equal((0, 0), b.Input.Look());
+        Assert.False(b.Input.RightMouse);
+    }
+
+    [Fact]
+    public void View_TwoFingersZoomOutsideAndLookAround()
+    {
+        var b = new Bench();
+        b.Flight.Cam = "chase";
+        b.Frame();
+        var (x, y) = b.Free;
+        b.Down(0, x, y);
+        b.Down(1, x + 60 * Dp, y);
+        b.T.Move(1, x + 120 * Dp, y);
+        Assert.True(b.Input.Wheel < -2, $"apart is closer: {b.Input.Wheel}");
+        b.Frame();
+        Assert.True(b.Input.RightMouse);
+        b.T.Move(1, x + 60 * Dp, y);
+        Assert.True(b.Input.Wheel > 2);
+        // One finger stays: it begins where it is.
+        b.Up(1);
+        b.Frame();
+        Assert.False(b.Input.RightMouse);
+        Assert.Equal((0, 0), b.Input.Look());
+        // In the cockpit the wheel would hold the thrust, so there is no zoom.
+        b.Up(0);
+        b.Flight.Cam = "cockpit";
+        b.Frame();
+        b.Down(0, x, y);
+        b.Down(1, x + 60 * Dp, y);
+        b.T.Move(1, x + 120 * Dp, y);
+        Assert.Equal(0, b.Input.Wheel);
+    }
+
+    /// <summary>On the ground and while an autopilot steers only the view turns.</summary>
+    [Fact]
+    public void View_IsFreeWhereNothingCanBeSteered()
+    {
+        var b = new Bench();
+        b.G.Ship.Landed = true;
+        b.Frame();
+        Assert.False(b.T.StickOn);
+        var (x, y) = b.Free;
+        b.Down(0, x, y);
+        b.Frame();
+        Assert.True(b.Input.RightMouse);
+        b.T.Move(0, x + 20 * Dp, y);
+        Assert.True(b.Input.Look().X > 0.05);
+        b.Up(0);
+        b.Frame();
+        Assert.False(b.Input.RightMouse);
+    }
+
+    // ---------- Several fingers ----------
+
+    [Fact]
+    public void Fingers_SteerAndScanAndClimbAtOnce()
+    {
+        var b = new Bench();
+        b.G.Get<Scan>("scan")!.Fight = true;
+        b.Frame();
+        var (x, y) = b.Rest;
+        b.Down(3, x, y);
+        b.T.Move(3, x, y - 55 * Dp);
+        b.DownOn(1, "scan");
+        b.DownOn(2, "up");
+        b.Frame();
+        Assert.Equal((1, 1, 1), (Math.Round(b.Input.Held("forward"), 6), b.Input.Held("scan"), b.Input.Held("up")));
+        // Lifting one leaves the others alone.
+        b.Up(1);
+        b.Frame();
+        Assert.Equal((1, 0, 1), (Math.Round(b.Input.Held("forward"), 6), b.Input.Held("scan"), b.Input.Held("up")));
+        b.Up(3);
+        b.Frame();
+        Assert.Equal((0, 1), (b.Input.Held("forward"), b.Input.Held("up")));
+        b.Up(2);
+        Assert.Equal(0, b.Input.Held("up"));
+    }
+
+    [Fact]
+    public void Fingers_WalkAndJumpAndLook()
+    {
+        var b = new Bench();
+        b.Walk();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 55 * Dp);
+        b.DownOn(1, "up");
+        Assert.True(b.Input.Pressed("up"));
+        b.T.Move(1, b.Target("up").Zone.MiddleX - 60 * Dp, b.Target("up").Zone.MiddleY);
+        Assert.True(b.Input.Look().X < 0, "the jumping thumb cannot look");
+        b.Frame();
+        Assert.Equal((1, 1), (Math.Round(b.Input.Held("forward"), 6), b.Input.Held("up")));
+    }
+
+    /// <summary>The thumb that scans also aims: it may slide off the button. With what is only held it is let go.</summary>
+    [Fact]
+    public void Fingers_SlidingOff()
+    {
+        var b = new Bench();
+        b.G.Get<Scan>("scan")!.Fight = true;
+        b.Ui.Prompt("interact", "Klappe öffnen", new PromptOpts("F", 0.1));
+        b.Frame();
+        b.DownOn(0, "scan");
+        var z = b.Target("scan").Zone;
+        b.T.Move(0, z.X - 70 * Dp, z.MiddleY);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("scan"));
+        Assert.True(b.Input.Look().X < 0);
+        b.Up(0);
+
+        b.DownOn(0, "prompt0");
+        Assert.Equal(1, b.Input.Held("interact"));
+        z = b.Target("prompt0").Zone;
+        b.T.Move(0, z.X - 8 * Dp, z.MiddleY);
+        Assert.Equal(1, b.Input.Held("interact"));
+        b.T.Move(0, z.X - 40 * Dp, z.MiddleY);
+        Assert.Equal(0, b.Input.Held("interact"));
+        // Coming back does not press again: it belongs to nothing until it is lifted.
+        b.T.Move(0, z.MiddleX, z.MiddleY);
+        b.Frame();
+        Assert.Equal(0, b.Input.Held("interact"));
+        Assert.Equal((0, 0), b.Input.Look());
+
+        b.DownOn(1, "pause");
+        Assert.False(b.Input.Pressed("pause"));
+        b.T.Move(1, 300, 300);
+        b.Up(1);
+        Assert.False(b.Input.Pressed("pause"));
+        b.DownOn(1, "pause");
+        b.Up(1);
+        Assert.True(b.Input.Pressed("pause"));
+    }
+
+    [Fact]
+    public void Fingers_ButtonDisappears()
+    {
+        var b = new Bench();
+        b.Ui.Prompt("interact", "Klappe öffnen", new PromptOpts("F", 0.1));
+        b.Frame();
+        b.DownOn(0, "prompt0");
+        b.DownOn(1, "up");
+        b.Frame();
+        Assert.Equal((1, 1), (b.Input.Held("interact"), b.Input.Held("up")));
+        b.Ui.Prompt("interact", null);
+        b.Frame();
+        Assert.Equal((0, 1), (b.Input.Held("interact"), b.Input.Held("up")));
+        // Another one at the same place is not pressed by the finger that still lies there.
+        b.Ui.Prompt("interact", "Einsteigen", new PromptOpts("F"));
+        b.Frame(2);
+        Assert.Equal(0, b.Input.Held("interact"));
+        b.G.Ship.Landed = true;
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("up"));
+        b.Walk();
+        b.G.SetMode("cinematic");
+        b.Frame();
+        Assert.Equal(0, b.Input.Held("up"));
+    }
+
+    [Fact]
+    public void Fingers_AreForgottenWhenEverythingIsLetGo()
+    {
+        var b = new Bench();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 55 * Dp);
+        b.DownOn(1, "up");
+        b.Down(2, b.Free.X, b.Free.Y);
+        b.T.Move(2, b.Free.X + 60 * Dp, b.Free.Y);
+        b.Frame();
+        b.Input.ReleaseAll();
+        for (var i = 0; i < 3; i++)
+        {
+            b.T.Move(0, x, y - (40 + i) * Dp);
+            b.T.Move(2, b.Free.X + (50 + i) * Dp, b.Free.Y);
+            b.Frame();
+            Assert.Equal((0, 0, false), (b.Input.Held("forward"), b.Input.Held("up"), b.T.Stick.Down));
+            Assert.Equal((0, 0), b.Input.Look());
+        }
+        for (var i = 0; i < 3; i++) b.Up(i);
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 55 * Dp);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("forward"), 6);
+    }
+
+    [Fact]
+    public void Fingers_AnotherDeviceHidesTheControls()
+    {
+        var b = new Bench();
+        b.DownOn(0, "up");
+        b.Input.KeyDown("KeyW");
+        b.Input.KeyUp("KeyW");
+        b.Frame();
+        Assert.Empty(b.T.Shown);
+        Assert.Equal(0, b.Input.Held("up"));
+        b.Up(0);
+        // The first touch brings them back, but presses nothing nobody could see.
+        b.Down(0, b.Free.X, b.Free.Y);
+        b.Up(0);
+        b.Frame();
+        Assert.True(b.Shows("up"));
+    }
+
+    // ---------- Situations ----------
+
+    [Fact]
+    public void Shown_OnlyWhatCanBeUsed()
+    {
+        var b = new Bench();
+        foreach (var name in new[] { "up", "down", "boost", "brake", "more", "pause" }) Assert.True(b.Shows(name), name);
+        foreach (var name in new[] { "scan", "gear", "skip", "mark", "phrase", "cruise" }) Assert.False(b.Shows(name), name);
+        b.G.Ship.RadarAlt = 500;
+        b.Frame();
+        Assert.True(b.Shows("gear"));
+        b.G.Ship.Landed = true;
+        b.Frame();
+        Assert.True(b.Shows("up"));
+        foreach (var name in new[] { "down", "boost", "brake", "gear" }) Assert.False(b.Shows(name), name);
+        b.Flight.Locked = true;
+        b.Frame();
+        Assert.False(b.Shows("up"));
+        b.Walk();
+        Assert.True(b.T.StickOn && b.Shows("up"));
+        Assert.False(b.Shows("brake") || b.Shows("boost"));
+        b.Eva.Locked = true;
+        b.Frame();
+        Assert.False(b.T.StickOn || b.Shows("up"));
+        b.G.SetMode("menu");
+        b.Frame();
+        Assert.Empty(b.T.Shown);
+    }
+
+    [Fact]
+    public void Shown_WhatTheStoryAsksFor()
+    {
+        var b = new Bench();
+        var side = "rollLeft";
+        b.Story.Goal = new Goal { Kind = "key", LiveId = () => side };
+        b.Frame();
+        Assert.Equal((false, false), (b.T.Find("rollLeft")!.Value.InDrawer, b.T.Find("rollRight")!.Value.InDrawer));
+        foreach (var action in new[] { "lights", "receiver", "mark", "scan", "gear", "interact" })
+        {
+            b.Story.Goal = new Goal { Kind = "key", Id = action };
+            b.Frame();
+            var place = b.T.Find(action);
+            Assert.True(place is { InDrawer: false, Enabled: true }, action);
+        }
+        b.Story.Goal = new Goal { Kind = "tap", Id = "interact" };
+        b.Frame();
+        var tap = b.T.Shown.Single(t => t.Action == "interact");
+        Assert.True(tap.Hot);
+        b.DownOn(0, tap.Name);
+        Assert.True(b.Input.Pressed("interact"));
+        // Also in a scene without displays.
+        b.Up(0);
+        b.Ui.Boxed = true;
+        b.Ui.HudOn = false;
+        b.Frame();
+        Assert.NotNull(b.T.Find("interact"));
+    }
+
+    [Fact]
+    public void Prompts_AreButtons()
+    {
+        var b = new Bench();
+        b.Walk();
+        b.Ui.Prompt("interact", "Klappe öffnen", new PromptOpts("F", 0.45));
+        b.Ui.Prompt("mission", "LEER  Abheben");
+        b.Ui.Prompt("wait", "Böenfront in 7 s", new PromptOpts(null, 0.3));
+        b.Frame();
+        var open = b.T.Shown.Single(t => t.Word == "Klappe öffnen");
+        Assert.Equal(("interact", 0.45, TouchKind.Stay), (open.Action, open.Progress, open.Kind));
+        Assert.Equal("up", b.T.Shown.Single(t => t.Word == "Abheben").Action);
+        Assert.Equal(TouchKind.Text, b.T.Shown.Single(t => t.Word == "Böenfront in 7 s").Kind);
+        Assert.True(open.Zone.W >= 48 * Dp && open.Zone.H >= 48 * Dp);
+    }
+
+    [Fact]
+    public void Subtitle_TapIsNextAndHoldingGoesOn()
+    {
+        var b = new Bench();
+        b.Ui.Subtitle("lot", "Kurs liegt an.", 9);
+        b.Ui.Late();
+        b.Frame();
+        b.DownOn(0, "skip");
+        Assert.True(b.Input.Pressed("skip"));
+        b.Frame(5);
+        Assert.Equal(1, b.Input.Held("skip"));
+        Assert.False(b.Input.Pressed("skip"));
+        b.Up(0);
+        Assert.Equal(0, b.Input.Held("skip"));
+    }
+
+    [Fact]
+    public void Drawer_IsOneTapAway()
+    {
+        var b = new Bench();
+        foreach (var action in new[] { "photo", "view", "lights", "horizon", "decouple", "rollLeft", "rollRight" })
+        {
+            var place = b.T.Find(action);
+            Assert.True(place is { InDrawer: true, Name: "more" }, action);
+        }
+        b.DownOn(0, "more");
+        b.Up(0);
+        b.Frame();
+        Assert.True(b.T.DrawerOpen);
+        b.DownOn(0, "drawer:rollLeft");
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("rollLeft"));
+        Assert.True(b.T.DrawerOpen);
+        b.Up(0);
+        b.DownOn(0, "drawer:lights");
+        Assert.True(b.Input.Pressed("lights"));
+        b.Up(0);
+        b.Frame();
+        Assert.False(b.T.DrawerOpen);
+        // Beside it: closed, and nothing else.
+        b.DownOn(0, "more");
+        b.Up(0);
+        b.Frame();
+        b.Down(0, 0.9 * b.T.Plan.Width, 0.5 * b.T.Plan.Height);
+        b.Frame();
+        Assert.False(b.T.DrawerOpen);
+        Assert.False(b.T.View.On);
+        // Looking around stays on until it is switched off.
+        b.Up(0);
+        b.DownOn(0, "more");
+        b.Up(0);
+        b.Frame();
+        b.DownOn(0, "drawer:look");
+        b.Up(0);
+        b.Frame(3);
+        Assert.True(b.Input.RightMouse);
+    }
+
+    // ---------- Places ----------
+
+    /// <summary>On every screen, for both hands and all sizes: inside, large enough, 8 dp apart, and never over each other.</summary>
+    [Fact]
+    public void Places_AreLargeEnoughAndApart()
+    {
+        foreach (var (w, h, dpi) in new[] { (2400, 1080, 420), (1280, 720, 320), (1600, 720, 280), (3120, 1440, 560), (2560, 1600, 320), (2048, 1536, 264) })
+        foreach (var left in new[] { false, true })
+        foreach (var size in new[] { Settings.SmallestTouch, 1, Settings.LargestTouch })
+        foreach (var what in new[] { "space", "ground", "landed", "foot", "drawer", "talk" })
+        {
+            var b = new Bench(left, size, w, h, dpi);
+            var where = $"{w}x{h}@{dpi} lefthanded {left} size {size} {what}";
+            if (what is "ground" or "talk") 
+            {
+                b.G.Ship.RadarAlt = 300;
+                b.Autoland();
+            }
+            if (what == "landed") b.G.Ship.Landed = true;
+            if (what == "foot") b.Walk();
+            if (what is "ground" or "foot" or "talk") b.G.Get<Scan>("scan")!.Fight = true;
+            if (what is "landed" or "foot" or "talk") b.Ui.Prompt("interact", "Von LOT zurückholen lassen", new PromptOpts("F", 0.3));
+            if (what == "talk")
+            {
+                b.Ui.Subtitle("lot", "Kurs liegt an.", 9);
+                b.Ui.Late();
+            }
+            b.Frame();
+            if (what == "drawer")
+            {
+                b.DownOn(0, "more");
+                b.Up(0);
+                b.Frame();
+            }
+            Apart(b.T, dpi / 160.0, where);
+        }
+    }
+
+    internal static void Apart(TouchControls t, double dp, string where)
+    {
+        for (var i = 0; i < t.Shown.Count; i++)
+        {
+            var a = t.Shown[i];
+            Assert.True(t.Plan.Safe.Holds(a.Zone), $"{where}: {a.Name} {a.Zone} is not inside {t.Plan.Safe}");
+            if (a.Kind == TouchKind.Text) continue;
+            Assert.True(a.Zone.W >= 48 * dp - 0.5 && a.Zone.H >= 48 * dp - 0.5, $"{where}: {a.Name} is {a.Zone.W / dp:F1} x {a.Zone.H / dp:F1} dp");
+            var room = new Zone(a.Zone.X - 8 * dp + 1, a.Zone.Y - 8 * dp + 1, a.Zone.W + 16 * dp - 2, a.Zone.H + 16 * dp - 2);
+            for (var k = 0; k < i; k++) Assert.False(t.Shown[k].Kind != TouchKind.Text && room.Meets(t.Shown[k].Zone), $"{where}: {a.Name} {a.Zone} is too close to {t.Shown[k].Name} {t.Shown[k].Zone}");
+        }
+    }
+
+    [Fact]
+    public void Frames_AllocateNothing()
+    {
+        var b = new Bench();
+        b.G.Ship.RadarAlt = 300;
+        b.G.Get<Scan>("scan")!.Fight = true;
+        b.Ui.Prompt("interact", "Klappe öffnen", new PromptOpts("F", 0.45));
+        b.Down(0, b.Rest.X, b.Rest.Y);
+        b.DownOn(1, "up");
+        b.Frame(200);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 200; i++)
+        {
+            b.T.Move(0, b.Rest.X, b.Rest.Y - i);
+            b.Frame();
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+}
