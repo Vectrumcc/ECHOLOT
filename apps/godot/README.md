@@ -71,6 +71,14 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - `apps/godot/scripts/crew-tests.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew-tests.sh kampf eis` runs only these.
 - Measured patterns and traps: `docs/GODOT_MEASUREMENTS.md`.
 
+## The Android app
+- `apps/godot/scripts/android.sh debug` builds `apps/godot/build/echolot.apk` from a fresh clone, tests signature, processor and permissions, and says what is missing on the computer (Java, Android SDK, export templates). Then `adb install -r apps/godot/build/echolot.apk`. For speed and for giving away use `release`: the engine in a debug app is slower.
+- `release` needs a key of your own, which never goes into the repository. Make it once with `keytool -genkeypair -v -keystore my.keystore -alias echolot -keyalg RSA -keysize 4096 -validity 10000` and set `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER` (the alias) and `…_PASSWORD`. Android replaces an app only by one with the same key, and an older one only by one whose `version/code` (`game/export_presets.cfg`) is not smaller.
+- The script changes no settings of Godot: it gives it folders of its own. The template is copied with a black start screen (`android-template.mjs`). Icons are in `game/icons`, which Godot neither imports nor packs.
+- Permissions: internet and vibration. Playing "at home" needs no other one as long as the app targets Android 16 (API 36), as the templates of Godot 4.8 do. From API 37 on Android asks for `ACCESS_LOCAL_NETWORK` while the app runs; without it no phone at home finds another.
+- **Life of an app:** after `NotificationApplicationPaused` there may be no further frame, and Android may end the app at any time. So `GameSession.PutAway` does everything at once: save, silence (`IAudioEngine.Halt`), pause, let go of all fingers, hand the ship over to somebody else (`CrewSystem.StepAside`). The back gesture is Esc (`GameUi.GoBack`). `--check AppLife` sends these notifications to a real session.
+- A phone begins with quality "niedrig" (`Settings.FirstStart`). Photos go to `Pictures/ECHOLOT`, or on Android 10 and older to the folder of the app (`PhotoFiles`).
+
 ## Rules for code
 - Ordinary readable C#: one statement per line, English names and comments. The TypeScript is dense; do not copy its layout, only its behaviour, numbers and order of evaluation.
 - Keep names of systems, events, ids, settings and save fields. Name the source file at the top of each class (`// Port of src/world/height.ts`).
@@ -90,4 +98,4 @@ Kept as in the browser version: the flood light of the cabin walls, which a nami
 
 Known flaws: faint stripes at the lower right of the view `enceladus_ground`; shadows begin a little farther from their objects; no disc of the sun in Titan's haze; a bright line at the horizon in the storm at Ligeia; now and then "Attempting to use an uninitialized RID" when a session ends while loading, without effect (`SessionsComeAndGo`).
 
-Not tested yet: how it sounds, a real gamepad, Windows, the speed on an Intel UHD 620 (the slowest computer to support), playing together on two computers.
+Not tested yet: how it sounds, a real gamepad, Windows, the speed on an Intel UHD 620 (the slowest computer to support), playing together on two computers. Of the Android app everything that needs a device: that it starts at all with Forward+, speed, heat, sound, vibration, the camera hole, where Android puts the photos, playing at home between phones, and the start screen before Android 12.
