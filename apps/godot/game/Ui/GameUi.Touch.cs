@@ -78,6 +78,7 @@ public sealed partial class GameUi
         Add(Plan.Corner.Rect());
         Add(Plan.Buttons.Rect());
         Add(Plan.StickRest.Rect());
+        if (_forCrew) Add(Plan.Calls.Rect());
         if (_line.On || AtHead) Add(Plan.Strip.Rect());
         if (_goal.On) Add(new Rect2(_goal.Position, new Vector2(_goal.Right - _goal.Position.X, _goal.Bottom - _goal.Position.Y)));
         if (_side.On) Add(_side.Extent);

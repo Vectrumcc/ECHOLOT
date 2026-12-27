@@ -23,7 +23,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private readonly GameCore g;
     private readonly HudSources _sources;
-    private readonly Control _hud = Plane(), _film = Plane(), _top = Plane();
+    private readonly Control _hud = Plane(), _film = Plane(), _fingers = Plane(), _top = Plane();
     private readonly List<MenuScreen> _screens = [];
     private readonly List<Part> _parts = [];
     private readonly Menus _menus;
@@ -78,6 +78,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private RepairVeilPart? _veil;
     private RepairPart? _repair;
     private readonly CoverPart _cover = new();
+    private readonly TouchPart _touchQuiet, _touchClear;
+    private readonly TouchStickPart _touchStick;
+    private float _touchAlpha = 1;
 
     private Metrics _m;
     private float _hudAlpha;
@@ -88,6 +91,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private double _shapeAt;
     /// <summary>Size of the controls with which Plan was made.</summary>
     private double _planned;
+    private bool _forCrew;
 
     public GameUi(GameCore game, HudSources? sources = null, MenuActions? actions = null)
     {
@@ -95,6 +99,10 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _sources = sources ?? new HudSources();
         State = new UiState(g);
         Shape = size => TouchScreen.Read(g.Input, size);
+        Touch = new TouchControls(g, State) { Feel = Feel };
+        _touchQuiet = new TouchPart(Touch, false);
+        _touchClear = new TouchPart(Touch, true);
+        _touchStick = new TouchStickPart(Touch);
         _flow = new MenuFlow(g, State);
         _menus = new Menus(g, this, _flow, actions ?? new MenuActions());
         _markers = new Markers(g, _sources);
@@ -139,9 +147,11 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         AddChild(_hud);
         AddChild(_film);
+        AddChild(_fingers);
         AddChild(_top);
         foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel]) AddPart(_hud, p);
         foreach (var p in (Part[])[_bars, _title, _filmPrompts, _subtitle, _count]) AddPart(_film, p);
+        foreach (var p in (Part[])[_touchStick, _touchQuiet, _touchClear]) AddPart(_fingers, p);
         AddPart(this, _notes); // above the pages: with a crew the news go on there
         AddPart(this, _cover);
         _hud.Visible = false;
@@ -165,8 +175,12 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _m = Metrics.Of(size, _shape);
         _planned = g.Settings.TouchSize;
         Plan = TouchPlan.Of(size.X, size.Y, _shape, g.Settings.TouchSize, g.Settings.LeftHanded);
+        // The first two buttons of a crew stand above the stick.
+        _forCrew = g.Crew is not null;
+        if (_forCrew) Plan = Plan.ForCrew();
         _markers.Taken = _m.Touch ? [] : null;
         _readouts.InsideToo = _m.Touch;
+        Touch.Fit(Plan, _m.Touch ? TouchPart.Words(_m) : null);
         foreach (var part in _parts) part.Fit(_m, Plan);
         State.PageLength = _subtitle.PageLength;
         foreach (var screen in _screens) screen.Fit(_m);
@@ -181,9 +195,19 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>Which part of the touchscreen belongs to what; empty without one.</summary>
     internal TouchPlan Plan { get; private set; }
 
+    /// <summary>The controls while playing by touch; the InputBridge tells them of the fingers.</summary>
+    internal TouchControls Touch { get; }
+
+    /// <summary>A short vibration of the phone.</summary>
+    private void Feel(TouchFeel what)
+    {
+        if (g.Settings.Vibration && OS.HasFeature("mobile")) Godot.Input.VibrateHandheld(what == TouchFeel.Done ? 30 : 12, what == TouchFeel.Done ? 0.6f : 0.35f);
+    }
+
     /// <summary>Turning a phone by 180° moves the camera hole but keeps the size of the window, so nobody reports it. A first touch on a laptop is the same.</summary>
     private void FollowShape(double real)
     {
+        if (_m.Touch && _forCrew != (g.Crew is not null)) Resize();
         _shapeAt -= real;
         if (_shapeAt > 0 && _shape.Touch == (g.Input.OnTouch || g.Input.TouchDevice)) return;
         _shapeAt = 0.5;
@@ -574,7 +598,29 @@ public sealed partial class GameUi : CanvasLayer, IUi
             _cover.Refresh(crew, real);
             if (!_m.Touch) MeasureCrew(visible);
         }
+        ShowTouch(real);
         foreach (var part in _parts) part.Tick(real);
+    }
+
+    /// <summary>Seconds without a touch after which the controls fade back.</summary>
+    private const double Calm = 3;
+
+    private void ShowTouch(float real)
+    {
+        Touch.Update(_real);
+        var on = Touch.Playing;
+        // A fade of the picture takes them along; what a scene asks for stays readable like a subtitle.
+        var seen = State.HudShown ? (float)State.HudOpacity : 1;
+        var strength = (float)g.Settings.TouchStrength;
+        _touchAlpha = Mathf.MoveToward(_touchAlpha, Touch.Idle > Calm && !Touch.DrawerOpen ? 0.8f * strength : 0.35f + 0.65f * strength, real / 0.6f);
+        _touchStick.Foot = g.Mode == "eva";
+        _touchStick.Refresh(on, _touchAlpha * seen);
+        _touchQuiet.Refresh(on, _touchAlpha * seen);
+        _touchClear.Refresh(on, 1);
+        if (!on) return;
+        // Their buttons stand where the keys would be named.
+        _prompts.On = _filmPrompts.On = false;
+        if (_headKeys is not null) _headKeys.On = false;
     }
 
     /// <summary>Fight with a prospector.</summary>
@@ -606,7 +652,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private void ShowCrew(CrewHud crew)
     {
         _strip.Refresh(crew, _m.Touch && !_column.CrewShown);
-        if (_m.Touch) _side.Refresh(crew, _goal.Bottom, AidNow is { } aid ? aid.Position.Y : (float)(Plan.LeftHanded ? Plan.Buttons.Y - _m.Gap : Plan.Aid.Bottom));
+        if (_m.Touch) _side.Refresh(crew, _goal.Bottom, AidNow is { } aid ? aid.Position.Y : (float)(Plan.LeftHanded ? Plan.Buttons.Y : Plan.Calls.Y) - _m.Gap);
         else _side.Refresh(crew, _goal.Bottom);
         if (g.Crew!.Tags is not Tags tags) return;
         tags.Screen = (_m.Width, _m.Height, _m.Rem);
@@ -633,6 +679,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _roll!.Refresh();
         _veil?.Refresh((float)_dt);
         _repair?.Refresh((float)_dt);
+        if (_m.Touch) _headPart.Covered = _repair?.On == true && _repair.Extent.Intersects(_headPart.Extent);
     }
 
     private void BuildHead(Heads heads)

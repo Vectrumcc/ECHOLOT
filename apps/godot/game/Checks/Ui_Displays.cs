@@ -68,8 +68,7 @@ public sealed class Ui_Displays : Check
         bench.Frames(60);
         var ui = bench.Ui;
         var m = ui.Metrics;
-        // The buttons for what can be done here are drawn by the controls.
-        var texts = (await bench.Look()).Where(t => t.Owner is not PromptsPart).ToList();
+        var texts = await bench.Look();
         _texts += texts.Count;
         void Bad(string what)
         {
@@ -82,6 +81,8 @@ public sealed class Ui_Displays : Check
             // Names of places in the picture may lie anywhere; held at its edge they have to stand free.
             var marker = t.Owner as MarkerNode;
             if (marker is { View.Edge: MarkerEdge.None } || t.Owner is TagNode) continue;
+            // The controls themselves are looked at in Ui_TouchSizes.
+            if (t.Owner is TouchPart or TouchStickPart) continue;
             if (!m.Safe.Grow(1).Encloses(t.Box)) Bad($"\"{t.Text}\" at {t.Box} is not inside {m.Safe}");
             foreach (var (name, zone) in zones)
             {

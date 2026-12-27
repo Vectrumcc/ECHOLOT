@@ -28,6 +28,9 @@ public class TouchPlanTests
                 Assert.True(a.W > 0 && a.H > 0 && p.Safe.Holds(a), $"{where}: {name} {a} is not inside {p.Safe}");
                 for (var k = 0; k < i; k++) Assert.False(a.Meets(zones[k].Zone), $"{where}: {name} {a} lies over {zones[k].Name} {zones[k].Zone}");
             }
+            var crew = p.ForCrew();
+            foreach (var (name, zone) in zones) if (name != "aid") Assert.False(zone.Meets(crew.Aid) || zone.Meets(p.Calls), $"{where}: with a crew {name} lies over calls or aid");
+            Assert.True(p.Safe.Holds(p.Calls) && !crew.Aid.Meets(p.Calls) && crew.Aid.W >= 130 * p.Dp, $"{where}: aid with a crew {crew.Aid}, calls {p.Calls}");
             // The crosshair is 26 dp wide.
             var middle = new Zone(p.Width / 2 - 20 * p.Dp, p.Height / 2 - 20 * p.Dp, 40 * p.Dp, 40 * p.Dp);
             foreach (var (name, zone) in zones) Assert.False(zone.Meets(middle), $"{where}: {name} covers the middle");
@@ -42,6 +45,7 @@ public class TouchPlanTests
             Assert.True(p.Buttons.W >= 2 * p.Button + p.Gap && p.Buttons.H >= 2 * p.Button + p.Gap, $"{where}: buttons {p.Buttons}, one is {p.Button}");
             Assert.True(p.Button >= 48 * p.Dp, where);
             Assert.True(p.Actions.H >= 48 * p.Dp && p.Actions.W >= 200 * p.Dp, $"{where}: actions {p.Actions}");
+            Assert.True(p.StickRest.W >= 104 * p.Dp && p.Calls.W >= 104 * p.Dp && p.Calls.H >= 48 * p.Dp, where);
             Assert.True(p.Corner.W >= 104 * p.Dp && p.Corner.H >= 48 * p.Dp, $"{where}: corner {p.Corner}");
             Assert.True(p.Subtitle.W >= 200 * p.Dp && p.Subtitle.H >= 72 * p.Dp, $"{where}: subtitle {p.Subtitle.W / p.Dp} x {p.Subtitle.H / p.Dp} dp");
             Assert.True(p.Strip.W >= 180 * p.Dp, $"{where}: strip {p.Strip.W / p.Dp} dp");

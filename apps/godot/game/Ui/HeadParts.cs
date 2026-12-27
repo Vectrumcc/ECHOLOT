@@ -81,6 +81,19 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     /// <summary>What the outline and its words cover on a touchscreen.</summary>
     public Rect2 Extent => new(_ship.X - 5.9f * _scale, (float)P.Aid.Bottom - 26 * _scale, 15 * M.Rem, 26 * _scale);
 
+    /// <summary>On a small touchscreen something that has to be repaired takes the place of the outline and its words.</summary>
+    public bool Covered
+    {
+        set
+        {
+            if (_covered == value) return;
+            _covered = value;
+            QueueRedraw();
+        }
+    }
+
+    private bool _covered;
+
     /// <param name="below">On a touchscreen: one more line, because the instruments of the pilot are not there.</param>
     public void Refresh(bool cruising, string below = "")
     {
@@ -114,7 +127,7 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
         // On a touchscreen the corners belong to other things.
         if (!M.Touch) DrawFrame();
         DrawStrip();
-        DrawInfo();
+        if (!_covered) DrawInfo();
         if (head.Hold <= 0) return;
         var middle = Size / 2;
         DrawArc(middle, 1.76f * M.Rem, 0, Mathf.Tau, 64, Style.Faint, 0.16f * M.Rem, true);
