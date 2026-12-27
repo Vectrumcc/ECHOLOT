@@ -1,6 +1,6 @@
 # Quellen und Lizenzen
 
-Alles, was ECHOLOT ausliefert, mit Herkunft und Lizenz. Eigene Modelle, Texturen, Musik und Geräusche sind mit den Skripten in `tools/` erzeugt.
+Alles, was ECHOLOT ausliefert, mit Herkunft und Lizenz. Eigene Modelle, Texturen, Musik und Geräusche sind mit den Skripten in `tools/` erzeugt. Alle Pfade in dieser Datei gelten ab `apps/web/`.
 Die Sprachausgabe ist KI-erzeugt; keine reale Person wurde geklont. Marken, Logos und Abzeichen echter Organisationen kommen nicht vor.
 Die Nennung von NASA, ESA, USGS und anderen bedeutet keine Unterstützung durch diese Einrichtungen.
 

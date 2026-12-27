@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares pictures in linear light: browser version (tools/shipweb.mjs) and dev/ship.tscn.
 
-    python3 godot/game/dev/compare_hdr.py <web folder> <godot folder> <out folder> [view ...]
+    python3 apps/godot/game/dev/compare_hdr.py <web folder> <godot folder> <out folder> [view ...]
 
 Only pixels that Godot has drawn count, so sky and planet of the browser version do not matter. Both get the exposure of
 the browser version. The sheet shows web, Godot and the difference (grey = same).

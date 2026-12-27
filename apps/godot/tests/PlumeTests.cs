@@ -6,7 +6,7 @@ using Echolot.Core.World;
 
 namespace Echolot.Tests;
 
-/// <summary>Plumes on Enceladus, Io and Triton against src/render/plumes.ts and flurry.ts (godot/goldens/plumes.json.gz).</summary>
+/// <summary>Plumes on Enceladus, Io and Triton against src/render/plumes.ts and flurry.ts (apps/godot/goldens/plumes.json.gz).</summary>
 public class PlumeTests
 {
     private static readonly JsonElement Data = Golden.Load("plumes");

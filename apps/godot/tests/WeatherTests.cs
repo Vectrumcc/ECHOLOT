@@ -8,7 +8,7 @@ namespace Echolot.Tests;
 
 /// <summary>
 /// Lightning, sparks, tracks and ice against src/render/{bolt,sparks,tracks,icechunks}.ts and the driving of sparks and tracks
-/// in src/entities/schuerfer.ts (godot/goldens/weather.json.gz).
+/// in src/entities/schuerfer.ts (apps/godot/goldens/weather.json.gz).
 /// </summary>
 public class WeatherTests
 {

@@ -2,12 +2,12 @@ node_modules
 dist
 .venv
 *.blend1
-tools/cache
+apps/web/tools/cache
 dist-hosted
 __pycache__
 bin/
 obj/
-godot/game/assets/
-godot/game/.godot/
-godot/game/.import-cache/
-godot/build/
+apps/godot/game/assets/
+apps/godot/game/.godot/
+apps/godot/game/.import-cache/
+apps/godot/build/

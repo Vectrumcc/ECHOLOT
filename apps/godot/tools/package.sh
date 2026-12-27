@@ -1,6 +1,6 @@
 #!/bin/bash
-# Makes the packages for Linux out of godot/build/echolot-linux (tools/build.sh first):  godot/tools/package.sh [version]
-# Result: godot/build/echolot_<version>_amd64.deb and godot/build/ECHOLOT-<version>-x86_64.AppImage.
+# Makes the packages for Linux out of apps/godot/build/echolot-linux (tools/build.sh first):  apps/godot/tools/package.sh [version]
+# Result: apps/godot/build/echolot_<version>_amd64.deb and apps/godot/build/ECHOLOT-<version>-x86_64.AppImage.
 # Needs dpkg-deb, mksquashfs, magick, curl and the .NET SDK (for its licence).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ ln -s ../lib/echolot/echolot.x86_64 "$root/usr/bin/echolot"
 cp "$here/echolot.desktop" "$root/usr/share/applications/"
 cp "$here/echolot.svg" "$root/usr/share/icons/hicolor/scalable/apps/"
 magick -background none "$here/echolot.svg" -resize 256x256 "$root/usr/share/icons/hicolor/256x256/apps/echolot.png"
-doc=$root/usr/share/doc/echolot; cp ../CREDITS.md "$doc/"
+doc=$root/usr/share/doc/echolot; cp ../../CREDITS.md "$doc/"
 godot --headless --path "$here" --script "$here/licences.gd" -- "$doc/LICENCES-godot.txt" > "$work/godot.log" 2>&1; [ -s "$doc/LICENCES-godot.txt" ]
 dotnet=$(dirname "$(realpath "$(command -v dotnet)")")
 cat "$dotnet/LICENSE.txt" "$dotnet/ThirdPartyNotices.txt" > "$doc/LICENCES-dotnet.txt"

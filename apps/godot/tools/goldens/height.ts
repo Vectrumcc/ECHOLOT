@@ -1,7 +1,7 @@
 // height.json: HeightField.height at 500 points on each of the eleven landable bodies, at three spacings
-import { eastNorth, latLonToDir } from '../../../src/core/math';
+import { eastNorth, latLonToDir } from '../../../web/src/core/math';
 import { Vector3 } from 'three';
-import { cubeDir, dirToCube, hash3, HeightField, noise3 } from '../../../src/world/height';
+import { cubeDir, dirToCube, hash3, HeightField, noise3 } from '../../../web/src/world/height';
 import { describeInit, heightInit, LANDABLE, v3, type Context, type Instance } from './common';
 
 const POINTS = 500;

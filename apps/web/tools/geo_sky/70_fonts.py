@@ -6,10 +6,10 @@ R={'latin':'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+03
 for fam,pk,ws in (('Barlow','barlow',(400,500,600)),('Barlow Condensed','barlow-condensed',(400,500,600)),('B612 Mono','b612-mono',(400,700))):
     for w in ws:
         for sub in ('latin','latin-ext'):
-            f=f'{P}/node_modules/@fontsource/{pk}/files/{pk}-{sub}-{w}-normal.woff2'
+            f=f'{P}/../../node_modules/@fontsource/{pk}/files/{pk}-{sub}-{w}-normal.woff2'
             if not os.path.exists(f): continue
             n=os.path.basename(f); shutil.copy(f,O+n)
             css.append(f"@font-face{{font-family:'{fam}';font-style:normal;font-weight:{w};font-display:swap;src:url('./{n}') format('woff2');unicode-range:{R[sub]};}}")
-    l=glob.glob(f'{P}/node_modules/@fontsource/{pk}/LICENSE*'); 
+    l=glob.glob(f'{P}/../../node_modules/@fontsource/{pk}/LICENSE*'); 
     if l: shutil.copy(l[0],O+f'LICENSE-{pk}.txt')
 open(O+'fonts.css','w').write('/* SIL Open Font License 1.1 */\n'+'\n'.join(css)+'\n'); print(len(css))

@@ -14,7 +14,7 @@ public class ScoreTests(ITestOutputHelper output)
         public override string ToString() => $"[{Tick},{What},{Id},{string.Join(" ", Options.Select(o => $"{o.Name}={(o.Value is double d ? d.ToString("R") : o.Value)}"))}]";
     }
 
-    /// <summary>Writes down the same things as listenIn in godot/tools/goldens/score.ts.</summary>
+    /// <summary>Writes down the same things as listenIn in apps/godot/tools/goldens/score.ts.</summary>
     private sealed class Listening(GameCore g) : SilentEngine(g)
     {
         public readonly List<Entry> Log = [];

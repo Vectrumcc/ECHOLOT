@@ -2,16 +2,16 @@
 // into the volume, ring profiles, meshes, dust ring under a hammer)
 import zlib from 'node:zlib';
 import { DataUtils, Vector2, Vector3, type BufferGeometry, type Mesh } from 'three';
-import { latLonToDir } from '../../../src/core/math';
-import { Aurora } from '../../../src/render/aurora';
-import { CloudSystem } from '../../../src/render/clouds';
-import { DECK, GAS, GasView } from '../../../src/render/gas';
-import { Globe } from '../../../src/render/globe';
-import { DustRing } from '../../../src/render/ring';
-import { jupiterRings, neptuneRings, Rings, saturnProfile, uranusRings, type RingProfile } from '../../../src/render/rings';
-import { U } from '../../../src/render/shared';
-import { BODY } from '../../../src/world/bodies';
-import { World } from '../../../src/world/world';
+import { latLonToDir } from '../../../web/src/core/math';
+import { Aurora } from '../../../web/src/render/aurora';
+import { CloudSystem } from '../../../web/src/render/clouds';
+import { DECK, GAS, GasView } from '../../../web/src/render/gas';
+import { Globe } from '../../../web/src/render/globe';
+import { DustRing } from '../../../web/src/render/ring';
+import { jupiterRings, neptuneRings, Rings, saturnProfile, uranusRings, type RingProfile } from '../../../web/src/render/rings';
+import { U } from '../../../web/src/render/shared';
+import { BODY } from '../../../web/src/world/bodies';
+import { World } from '../../../web/src/world/world';
 import { q4, v3, type Context, type Instance } from './common';
 
 export default async function (c: Context, me: Instance) {

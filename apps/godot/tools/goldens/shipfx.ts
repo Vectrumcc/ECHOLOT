@@ -1,11 +1,11 @@
 // shipfx.json.gz: glow of the entry, rolling cloud of dust and light cones in haze as entities/shipView.ts hands them to its
 // picture (late, effects, dust, called on a ship without models), and the noise of entities/ship/fx.ts
 import { Color, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
-import { eastNorth, latLonToDir, lookQuat } from '../../../src/core/math';
-import { ShipFx } from '../../../src/entities/ship/fx';
-import { ShipView } from '../../../src/entities/shipView';
-import { U } from '../../../src/render/shared';
-import { BODY } from '../../../src/world/bodies';
+import { eastNorth, latLonToDir, lookQuat } from '../../../web/src/core/math';
+import { ShipFx } from '../../../web/src/entities/ship/fx';
+import { ShipView } from '../../../web/src/entities/shipView';
+import { U } from '../../../web/src/render/shared';
+import { BODY } from '../../../web/src/world/bodies';
 import { v3, q4, type Context, type Instance } from './common';
 
 const DT = 1 / 30, REF = 2.5;

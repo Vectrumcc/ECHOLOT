@@ -1,9 +1,9 @@
 // Small helpers shared by the exporters.
 import type { Matrix4, Quaternion, Vector3 } from 'three';
-import { Assets } from '../../../src/render/assets';
-import { BODY } from '../../../src/world/bodies';
-import type { HeightInit } from '../../../src/world/height';
-import { PLACES } from '../../../src/world/places';
+import { Assets } from '../../../web/src/render/assets';
+import { BODY } from '../../../web/src/world/bodies';
+import type { HeightInit } from '../../../web/src/world/height';
+import { PLACES } from '../../../web/src/world/places';
 
 export interface Instance {
   env: any;

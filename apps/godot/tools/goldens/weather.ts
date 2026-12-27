@@ -1,17 +1,17 @@
 // weather.json.gz: the processor side of render/squall.ts, bolt.ts, sparks.ts, tracks.ts and icechunks.ts (meshes, attributes of
 // the instances, state over time), and how entities/schuerfer.ts drives sparks and tracks
 import { Color, Object3D, Quaternion, Vector3, type BufferGeometry } from 'three';
-import { latLonToDir } from '../../../src/core/math';
-import { MachineFx } from '../../../src/entities/schuerfer';
-import { Prospector } from '../../../src/game/machines';
-import { Bolt } from '../../../src/render/bolt';
-import { IceChunks, type Chunk } from '../../../src/render/icechunks';
-import { U } from '../../../src/render/shared';
-import { Sparks } from '../../../src/render/sparks';
-import { SQ, Squall } from '../../../src/render/squall';
-import { Tracks } from '../../../src/render/tracks';
-import { BODY } from '../../../src/world/bodies';
-import { World } from '../../../src/world/world';
+import { latLonToDir } from '../../../web/src/core/math';
+import { MachineFx } from '../../../web/src/entities/schuerfer';
+import { Prospector } from '../../../web/src/game/machines';
+import { Bolt } from '../../../web/src/render/bolt';
+import { IceChunks, type Chunk } from '../../../web/src/render/icechunks';
+import { U } from '../../../web/src/render/shared';
+import { Sparks } from '../../../web/src/render/sparks';
+import { SQ, Squall } from '../../../web/src/render/squall';
+import { Tracks } from '../../../web/src/render/tracks';
+import { BODY } from '../../../web/src/world/bodies';
+import { World } from '../../../web/src/world/world';
 import { q4, v3, type Context, type Instance } from './common';
 
 export const parts = { bolt, sparks, tracks, machine, ice, squall };

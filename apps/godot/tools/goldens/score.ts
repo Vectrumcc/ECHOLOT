@@ -1,8 +1,8 @@
 // score.json.gz: what the sound director does over the whole story (after tests/score_story.ts): music, one-shots, sounds, loops, voices.
 // score-fights.json.gz: the same with the other ending, and the bot also accepts the fight on the Moon that one may walk past
-import { init, makeGame } from '../../../tests/storysim.ts';
-import { trackBars } from '../../../src/audio/AudioEngine';
-import { Sound } from '../../../src/audio/director';
+import { init, makeGame } from '../../../web/tests/storysim.ts';
+import { trackBars } from '../../../web/src/audio/AudioEngine';
+import { Sound } from '../../../web/src/audio/director';
 import type { Context, Instance } from './common';
 
 const DT = 1 / 30;

@@ -47,7 +47,7 @@ public sealed class CrewStoryTests : IDisposable
         Assert.Equal(53, crew.Count);
         Assert.Equal(Lines.All.Count + 53, Lines.Ids.Distinct().Count());
         Assert.Equal(crew.Select(l => l.Id), Lines.Ids.TakeLast(53));
-        var raw = JsonNode.Parse(File.ReadAllText(Path.Combine(Repo, "src", "story", "lines.json")))!.AsArray().TakeLast(53).ToList();
+        var raw = JsonNode.Parse(File.ReadAllText(Path.Combine(Golden.Web, "src", "story", "lines.json")))!.AsArray().TakeLast(53).ToList();
         for (var i = 0; i < crew.Count; i++)
         {
             Assert.True(crew[i].For is not { } instead || Lines.Ids.Contains(instead), crew[i].Id);
@@ -436,16 +436,6 @@ public sealed class CrewStoryTests : IDisposable
         $"{i} done {tasks[i].IsDone} {tasks[i].Error}, {c.G.Mode}, {c.Crew.My.Station}, {c.G.World.Ref.Id} alt {c.G.Ship.Alt:F0} landed {c.G.Ship.Landed}, at {c.Crew.At}, "
         + $"goal {c.Story.Goal.Kind} {c.Story.Goal.Id}, active {c.Story.ActiveGoal.Kind} {c.Story.ActiveGoal.Id}, fast {c.Crew.Fast}, down {c.Story.Bord.Down}, "
         + $"keys {string.Join(' ', c.Crew.Keys.Done.Select(k => k.Key))}; {string.Join(" | ", c.Errors.Take(3))}"));
-
-    private static string Repo
-    {
-        get
-        {
-            var dir = AppContext.BaseDirectory;
-            while (!File.Exists(Path.Combine(dir, "src", "story", "lines.json"))) dir = Path.GetDirectoryName(dir)!;
-            return dir;
-        }
-    }
 
     private static Table Crewed(int n) => new Table(7).Crewed(n);
 

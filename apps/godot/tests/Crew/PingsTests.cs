@@ -13,7 +13,7 @@ public class PingsTests
 {
     private static readonly Lazy<JsonElement> Data = new(() => Load("crewparts"));
 
-    /// <summary>The hills of godot/tools/goldens/crewparts.ts.</summary>
+    /// <summary>The hills of apps/godot/tools/goldens/crewparts.ts.</summary>
     private static double Hills(DVec3 d)
     {
         var r = Bodies.Get("moon").R;

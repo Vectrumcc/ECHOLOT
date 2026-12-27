@@ -20,16 +20,25 @@ Kopfhörer und Vollbild (F11) lohnen sich. Ruckelt es, hilft **Einstellungen →
 
 ### Aus diesem Repository
 
-Das Repository enthält alle Spieldaten in `public/`, aber kein fertiges `dist/`. Baue es einmal selbst:
+Das Repository enthält alle Spieldaten in `apps/web/public/`, aber kein fertiges `dist/`. Baue es einmal selbst, im Hauptordner:
 
 ```bash
 npm install && npm run build
-node start.mjs
+npm start
 ```
+
+So ist es aufgeteilt:
+
+| Ordner | Inhalt |
+|---|---|
+| `apps/web/` | das Spiel im Browser (TypeScript, three.js), um das es hier geht |
+| `apps/godot/` | dasselbe Spiel als Programm für den Computer (Godot 4.8, C#), siehe [README](apps/godot/README.md) (englisch) |
+| `server/relay/` | Vermittlung, über die Besatzungen der Godot-Fassung im Internet zusammenfinden, siehe [README](server/relay/README.md) (englisch) |
+| `docs/` | Verträge, Pläne und Bilder; Pfade wie `src/` darin gelten ab `apps/web/` |
 
 ### „Der Start hat nicht geklappt“ mit `[object Event]`
 
-Dann fehlen meist Spieldaten; am Browser liegt es in dem Fall nicht, auch wenn die Meldung das nahelegt. Prüfe, ob `public/` vollständig ist, und baue neu. Im ursprünglichen Quellpaket `echolot-quellen.zip` fehlt dieser Ordner: Nimm dieses Repository oder das Spielpaket `echolot-spiel.zip`.
+Dann fehlen meist Spieldaten; am Browser liegt es in dem Fall nicht, auch wenn die Meldung das nahelegt. Prüfe, ob `public/` (hier `apps/web/public/`) vollständig ist, und baue neu. Im ursprünglichen Quellpaket `echolot-quellen.zip` fehlt dieser Ordner: Nimm dieses Repository oder das Spielpaket `echolot-spiel.zip`.
 
 Beende vorher mit Strg+C ein ECHOLOT, das noch läuft, sonst öffnet sich wieder das alte.
 
@@ -62,7 +71,7 @@ Gut zu wissen:
 
 ## Auf einem Server
 
-Das `Dockerfile` baut das Spiel und startet `start.mjs` auf Port 4280. Davor gehört ein Proxy, der https übernimmt und WebSockets durchlässt.
+Das `Dockerfile` im Hauptordner baut das Spiel im Browser und startet `start.mjs` auf Port 4280. Davor gehört ein Proxy, der https übernimmt und WebSockets durchlässt.
 
 | Einstellung | Bedeutung |
 |---|---|
@@ -190,4 +199,4 @@ Aktuelle Bilder aus dem Spiel liegen in `docs/screenshots/`: `auswahl` (hohe Qua
 
 Alle verwendeten Karten, Fotos, Klänge, Schriften und Programme stehen mit Herkunft und Lizenz in `CREDITS.md` und im Spiel unter **Quellen und Dank**.
 
-Selbst bauen: `npm install && npm run build`. Für Plattformen mit begrenzter Dateizahl fasst `node tools/hosted.mjs` danach die Stimmen je Sprache zu einer Datei zusammen und packt die Höhenkarten verlustfrei kleiner. Der Plan mit dem Verlauf der Arbeit steht in `PLAN.md`.
+Selbst bauen: `npm install && npm run build`. Für Plattformen mit begrenzter Dateizahl fasst `node apps/web/tools/hosted.mjs` danach die Stimmen je Sprache zu einer Datei zusammen und packt die Höhenkarten verlustfrei kleiner. Der Plan mit dem Verlauf der Arbeit steht in `PLAN.md`.

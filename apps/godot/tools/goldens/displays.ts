@@ -1,9 +1,9 @@
 // displays.json.gz: everything the six displays of the cockpit draw, recorded call by call with a canvas that only listens,
 // and the formats of their numbers. Curves only once: they do not depend on the language.
-import { CockpitScreens, fmtDist, fmtSpeed, fmtTime, type ShipTelemetry } from '../../../src/entities/cockpitScreens';
-import { LANG } from '../../../src/core/i18n';
-import LINES from '../../../src/story/lines';
-import { BODY } from '../../../src/world/bodies';
+import { CockpitScreens, fmtDist, fmtSpeed, fmtTime, type ShipTelemetry } from '../../../web/src/entities/cockpitScreens';
+import { LANG } from '../../../web/src/core/i18n';
+import LINES from '../../../web/src/story/lines';
+import { BODY } from '../../../web/src/world/bodies';
 import type { Context, Instance } from './common';
 import { Listener, round } from './listener';
 

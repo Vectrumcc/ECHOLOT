@@ -1,12 +1,12 @@
 // Takes the reference views of the browser version (plan task A3) and writes down how to build each of them again.
 //
-//   SIZE=1400x900 godot/tools/gpu-lock.sh godot/tools/offscreen.sh node godot/tools/shots.mjs [view …] [--twice] [--jobs 3] [--cpus 9-11] [--png folder] [--out folder]
+//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/shots.mjs [view …] [--twice] [--jobs 3] [--cpus 9-11] [--png folder] [--out folder]
 //
 // Without names it takes all views. With names it replaces only those in views.json.
 //   --twice  takes every view a second time in a fresh page and records the difference
 //   --cpus   processors to use; three by default, because other agents work on the same machine
 //   --png    also keeps lossless pictures there (default /tmp/echolot-shots)
-//   --out    writes to this folder instead of godot/goldens (for trying things out)
+//   --out    writes to this folder instead of apps/godot/goldens (for trying things out)
 //
 // Every view gets a page of its own, so no view depends on another. Loading happens while game time stands still. Then the clock and
 // the random numbers are set to fixed values, a fixed number of frames is drawn (exposure, shadows and clouds settle), and the last one is kept.
@@ -20,7 +20,7 @@ const sharp = createRequire(ROOT + '/package.json')('sharp');
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const flag = (name) => { const i = args.indexOf('--' + name); return i >= 0 && !!args.splice(i, 1); };
-const jobs = +option('jobs', 3), cpus = option('cpus', '9-11'), pngDir = option('png', '/tmp/echolot-shots'), out = option('out', ROOT + '/godot/goldens'), twice = flag('twice');
+const jobs = +option('jobs', 3), cpus = option('cpus', '9-11'), pngDir = option('png', '/tmp/echolot-shots'), out = option('out', ROOT + '/apps/godot/goldens'), twice = flag('twice');
 const names = args.length ? args : Object.keys(VIEWS);
 for (const n of names) if (!VIEWS[n]) throw new Error('Unknown view: ' + n);
 fs.mkdirSync(pngDir, { recursive: true });
@@ -115,7 +115,7 @@ for (const name of Object.keys(VIEWS)) {
   } else if (old[name]?.repeat) views[name].repeat = old[name].repeat;
 }
 const about = {
-  source: 'godot/tools/shots.mjs, scenes in godot/tools/views.mjs', gpu, framesPerView: FRAMES, moreFrames: Object.fromEntries(Object.entries(VIEWS).filter(([, v]) => v.frames).map(([n, v]) => [n, v.frames])), dt: DT,
+  source: 'apps/godot/tools/shots.mjs, scenes in apps/godot/tools/views.mjs', gpu, framesPerView: FRAMES, moreFrames: Object.fromEntries(Object.entries(VIEWS).filter(([, v]) => v.frames).map(([n, v]) => [n, v.frames])), dt: DT,
   units: 'Positions in metres from the centre of the reference body, in its body-fixed axes (docs/ENGINE.md). Lamps and uniforms are relative to the camera. Quaternions are x, y, z, w. Colours are linear.',
   exposure: 'value = settled automatic exposure as the final stage used it, before exposureBias and sceneGain. lastBeat = its lowest and highest value during the last 2.4 s: far apart only where glowing creatures pulse',
   luminance: 'Rec. 709 luminance of the finished picture: linear = mean after decoding sRGB, srgb = mean of the encoded values',

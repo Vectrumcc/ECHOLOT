@@ -1,8 +1,8 @@
 // ephemeris.json: bodies and world model · rng.json: mulberry32 · math.json: helpers of core/math.ts and three.js operations
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import * as math from '../../../src/core/math';
-import { AU, BODIES, BODY } from '../../../src/world/bodies';
-import { JD_START, raDecToInertial, World } from '../../../src/world/world';
+import * as math from '../../../web/src/core/math';
+import { AU, BODIES, BODY } from '../../../web/src/world/bodies';
+import { JD_START, raDecToInertial, World } from '../../../web/src/world/world';
 import { m16, q4, v3, type Context, type Instance } from './common';
 
 const DATES = [JD_START - 10957.5, JD_START - 3652.377, JD_START, JD_START + 3652.623, JD_START + 10957.5];

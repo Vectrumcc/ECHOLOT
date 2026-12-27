@@ -1,10 +1,10 @@
 // crewfigures.json.gz: the figures of the others from the real classes src/crew/figures.ts and figure.ts, without a picture.
 // tracks: one friend each, driven by a made-up state per frame (input and result are both recorded); sit: in the cabin.
 import { Group, Object3D, Quaternion, Vector3 } from 'three';
-import { eastNorth, latLonToDir } from '../../../src/core/math';
-import { Fig, kit } from '../../../src/crew/figure';
-import { Figures } from '../../../src/crew/figures';
-import { U } from '../../../src/render/shared';
+import { eastNorth, latLonToDir } from '../../../web/src/core/math';
+import { Fig, kit } from '../../../web/src/crew/figure';
+import { Figures } from '../../../web/src/crew/figures';
+import { U } from '../../../web/src/render/shared';
 import { figureData, world } from './eva';
 import { q4, v3, type Context, type Instance } from './common';
 

@@ -379,7 +379,7 @@ public class DiveTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The two dives of goldens/views.json, driven like godot/tools/views.mjs and shots.mjs did it: 120 steps of 1/30 s while
+    /// The two dives of goldens/views.json, driven like apps/godot/tools/views.mjs and shots.mjs did it: 120 steps of 1/30 s while
     /// the exposure settled come on top of those of the view. The recording started its clock at 100 s, the picture needed 28
     /// steps to become black, and then time stood still for a few steps while the materials were made: the animals pause for
     /// the beat, so where they are depends on all of this.

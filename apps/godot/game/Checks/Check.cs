@@ -33,7 +33,7 @@ internal sealed partial class ErrorCounter : Logger
 }
 
 /// <summary>
-/// A test that needs the engine: godot --path godot/game -- --check Name. Every class in this folder that derives from
+/// A test that needs the engine: godot --path apps/godot/game -- --check Name. Every class in this folder that derives from
 /// Check is found by its class name. Run reports failures with Fail and may wait for frames with NextFrame.
 /// </summary>
 public abstract class Check

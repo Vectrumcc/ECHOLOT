@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the engine checks one after the other, each in its own process with its own time limit:  godot/tools/checks.sh [Name …]
+# Runs the engine checks one after the other, each in its own process with its own time limit:  apps/godot/tools/checks.sh [Name …]
 cd "$(dirname "$0")/.." || exit 1
 names=("$@"); [ ${#names[@]} -eq 0 ] && mapfile -t names < <(grep -rhoP '^public sealed (partial )?class \K\w+(?= : (\w*Check|PlayedSession|SitesShow)\b)' game/Checks | sort)
 bad=0

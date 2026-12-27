@@ -6,7 +6,7 @@ using Echolot.Core.World;
 
 namespace Echolot.Tests;
 
-/// <summary>Life in the clouds against src/entities/cloudlife.ts (godot/goldens/clouds.json.gz), driven by the same simple flight as in the exporter.</summary>
+/// <summary>Life in the clouds against src/entities/cloudlife.ts (apps/godot/goldens/clouds.json.gz), driven by the same simple flight as in the exporter.</summary>
 public class CloudLifeTests
 {
     private sealed class Trip

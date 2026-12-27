@@ -6,7 +6,7 @@ using Echolot.Core.Maths;
 
 namespace Echolot.Tests;
 
-/// <summary>Meshes and poses of the creatures against src/entities/creatures (godot/goldens/creatures.json.gz).</summary>
+/// <summary>Meshes and poses of the creatures against src/entities/creatures (apps/godot/goldens/creatures.json.gz).</summary>
 public class CreatureTests
 {
     private static readonly JsonElement Data = Golden.Load("creatures");

@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+export const WEB = path.join(ROOT, 'apps/web');
 const GAME_URL = process.env.URL0 || 'http://127.0.0.1:5173/?manual&dev';
 const SETTINGS = { quality: 'mittel', resolution: 1, dynamicRes: false, grain: false, master: 0 };
 
@@ -34,7 +35,7 @@ export async function ensureServer() {
   const vite = ROOT + '/node_modules/vite/bin/vite.js';
   if (!fs.existsSync(vite)) throw new Error('Dependencies are missing. Run once in ' + ROOT + ':  npm install');
   console.log('Starting the browser version …');
-  const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { cwd: WEB, stdio: 'ignore' });
   const stop = () => server.kill();
   process.on('exit', stop);
   for (let i = 0; i < 60; i++) {

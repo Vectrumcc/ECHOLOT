@@ -1,7 +1,7 @@
 #!/bin/bash
-# Fills game/s5 with six models in five import variants and three planet maps for spike S5. Afterwards: godot --headless --path godot/game --import
+# Fills game/s5 with six models in five import variants and three planet maps for spike S5. Afterwards: godot --headless --path apps/godot/game --import
 set -e
-cd "$(dirname "$0")/.."; A=assets; [ -f $A/ship/ship.glb ] || { echo "run godot/tools/assets.mjs first" >&2; exit 1; }
+cd "$(dirname "$0")/.."; A=assets; [ -f $A/ship/ship.glb ] || { echo "run apps/godot/tools/assets.mjs first" >&2; exit 1; }
 variant() { # name, embedded_image_handling, import script
   for m in ship/ship ship/cockpit astronaut/astronaut props/rocks_lunar creatures/enc_fan creatures/eur_grazer_hi; do
     b=$(basename $m); mkdir -p s5/$1/$b; cp $A/$m.glb s5/$1/$b/

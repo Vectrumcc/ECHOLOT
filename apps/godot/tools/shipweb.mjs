@@ -1,8 +1,8 @@
 // Records how the browser version shows the ship, as a reference for game/Entities/ShipView (plan task B5).
 //
-//   SIZE=1400x900 godot/tools/gpu-lock.sh godot/tools/offscreen.sh node godot/tools/shipweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-b5/web]
+//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/shipweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-b5/web]
 //
-//   --numbers  writes godot/goldens/shipview.json.gz: ports, bones in several poses, collider, lamps, chase camera, suspension
+//   --numbers  writes apps/godot/goldens/shipview.json.gz: ports, bones in several poses, collider, lamps, chase camera, suspension
 //   --views    pictures: <name>.png as on the screen, <name>.rgba16f with the scene in linear light before all post effects
 //              (1280 x 720 half floats, first row at the bottom), <name>.json with everything needed to build the scene again
 //
@@ -209,7 +209,7 @@ const page = async (name, work) => {
 if (both || args.includes('--numbers')) {
   await page('numbers', async (p) => {
     const r = await p.evaluate(numbers);
-    fs.writeFileSync(ROOT + '/godot/goldens/shipview.json.gz', zlib.gzipSync(JSON.stringify(r), { level: 9 }));
+    fs.writeFileSync(ROOT + '/apps/godot/goldens/shipview.json.gz', zlib.gzipSync(JSON.stringify(r), { level: 9 }));
     console.log(`numbers: ${Object.keys(r.ports).length} ports, collider ${r.collider.triangles} triangles, ${r.lamps.length} lamp situations`);
   });
 }

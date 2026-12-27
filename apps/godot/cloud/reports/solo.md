@@ -5,7 +5,7 @@ Phases C, D and E are built, each task was reviewed by somebody who had not writ
 Everything was built in a cloud session **without a graphics card**. Every number below comes from a run in that container. "Software rendering" means that the processor drew the picture; that says something about shapes and brightness, nothing about speed or about how a real graphics driver behaves. Nobody has heard the sound.
 
 **Where it stands**
-- `godot/cloud/check.sh`: "All passed." on 1c6b3ff, the last state of the code: 863 unit tests and 22 engine checks, 7 minutes on a quiet machine. Only this report changed afterwards.
+- `apps/godot/cloud/check.sh`: "All passed." on 1c6b3ff, the last state of the code: 863 unit tests and 22 engine checks, 7 minutes on a quiet machine. Only this report changed afterwards.
 - The bot plays the whole story in the real session, 42 stages, both endings, no error of the engine (section "The whole game in one piece").
 - `Story_Full_MatchesWeb`: all 16 runs of the story equal the browser version event by event.
 - All 41 recorded views drawn again on the final state in software rendering: 40 lie within 2.4 % of the brightness of the browser version. The exception is `site_damascus` (1.21), whose recorded exposure lags behind the pulsing light of the fans; with `--exposure recorded` it is 0.999. Table at the end.
@@ -13,10 +13,10 @@ Everything was built in a cloud session **without a graphics card**. Every numbe
 **On the computer with the graphics card**
 
 ```bash
-REVIEW_BRANCH=origin/cloud/solo godot/tools/review.sh solo
+REVIEW_BRANCH=origin/cloud/solo apps/godot/tools/review.sh solo
 ```
 
-That merges the branch into the newest `godot-port` in a checkout of its own and runs everything, with all engine checks, the speed test and all 41 views. Before working in an existing checkout, run `node godot/tools/assets.mjs` and `godot/tools/import.sh` once: the import script has changed.
+That merges the branch into the newest `godot-port` in a checkout of its own and runs everything, with all engine checks, the speed test and all 41 views. Before working in an existing checkout, run `node apps/godot/tools/assets.mjs` and `apps/godot/tools/import.sh` once: the import script has changed.
 
 **What needs eyes, ears or a real graphics card, most important first**
 1. Frame times, above all on the slowest computer (Intel UHD 620) at "niedrig": clouds, dive, clear ice of Triton, sea of Ligeia, `ShipAir`, 8 samples along the view for the ground. Nothing has been measured.
@@ -24,7 +24,7 @@ That merges the branch into the newest `godot-port` in a checkout of its own and
 3. Listen to the whole game once (list in E3), also with Bluetooth headphones.
 4. A gamepad and keyboards of other layouts (E1).
 5. Things without a recording of the browser version: fights, entry glow, landing dust, lamp cones, the open dome of Conamara, the change of distant rosettes to threads on Triton.
-6. `godot --path godot/game -- --autoplay auto --until free --pictures <folder>` gives a picture every 6 s of play through the whole story.
+6. `godot --path apps/godot/game -- --autoplay auto --until free --pictures <folder>` gives a picture every 6 s of play through the whole story.
 
 **Known differences that are left**
 - Ligeia: the glitter of the wet shore is drawn out and the lowest part of the picture is up to 9 % too dark in software rendering. Most of that probably comes from the software renderer; 3 to 6 % too dark stayed in a trial without that effect, cause not found (D4, review). A bright strip two pixels high at the horizon in the storm, and no disc of the sun in Titan's haze (D5).
@@ -52,7 +52,7 @@ Logic only; the pictures belong to D3, D7, D8 and E1.
 - **HUD:** `core/Ui/IceReadout` (sample, ring to aim with, ring around the piece), gauge values in `MarkerView`, `PromptView.Hot`, word of a post in the display of the Listener, lower prompts during a fight.
 - `GameSession` registers dive, machines, posts, ice, jolts and storm in the order of `main.ts`. `Things.cs` draws the posts from `Posts.Views`.
 - Exporters: `dive.ts` → `goldens/dive.json.gz` (new); `ui.ts` also records 72 gauges and 48 ice displays, everything recorded before is unchanged.
-- **After pulling, run `node godot/tools/assets.mjs` and `godot/tools/import.sh`:** the two ice ceilings are now also needed as `.geometry` files (`tools/assets/plan.mjs`).
+- **After pulling, run `node apps/godot/tools/assets.mjs` and `apps/godot/tools/import.sh`:** the two ice ceilings are now also needed as `.geometry` files (`tools/assets/plan.mjs`).
 - Shared files changed: `Interfaces.cs`, `GameEvents.cs`, `GameSession.cs`, `StoryBench.cs`, `StoryFullTests.cs`, `StorySystem.cs` (`LookAt`), `Carry.cs`, `SaveFile.cs`, `Scan.cs`, `Collider.cs`, `TriBvh.cs`, `Saturn.cs`, `GameUi.cs`, `Readouts.cs`, `Markers.cs`, `UiState.cs`, `HudLayout.cs`, `HudSources.cs`, `run.mjs`, `goldens/README.md`.
 
 **Tests**
@@ -102,7 +102,7 @@ Open or not checked:
 - Nothing was looked at in the picture (no graphics card), and frame times were not measured. The dive was compared by reading and with its reference data, not with a run of its own.
 - Co-op parts are left out as planned (phase G).
 
-`godot/cloud/check.sh`: "All passed." (846 tests and all engine checks); after that only a comment was changed.
+`apps/godot/cloud/check.sh`: "All passed." (846 tests and all engine checks); after that only a comment was changed.
 
 ## C2: All missions
 
@@ -138,7 +138,7 @@ Open or not checked:
 - **Places:** every hook, anchor and scan target that the missions use exists under the same name in Daedalus, Candor, Ligeia, Conamara, Damascus, the field on Triton, the clouds of Jupiter and the dive. `posten_feld` and `schuerfer` exist in neither version; both use the spare points.
 - **One difference without effect:** `Sites.WhenReady` answers at once for a place that was loaded before and is unloaded now; the browser waits. Mood, open capsule and missing capsule survive unloading, so nothing is lost.
 - **Memory:** in 218 save games (four moments each, 40 frames per system) `Update` and `Late` of no system allocate anything; the dive, the display and the lamps were left out.
-- **State:** the runs were made on 4dedda6. `godot/cloud/check.sh` ended with "All passed." (854 tests and all engine checks) on 0b94942, where the story files are the same. A first run on 4dedda6 failed because converted models and places (`godot/game/assets`) were missing in the checkout; it passed after updating the branch and running `assets.mjs`.
+- **State:** the runs were made on 4dedda6. `apps/godot/cloud/check.sh` ended with "All passed." (854 tests and all engine checks) on 0b94942, where the story files are the same. A first run on 4dedda6 failed because converted models and places (`apps/godot/game/assets`) were missing in the checkout; it passed after updating the branch and running `assets.mjs`.
 - **Not checked:** starting a new game in the middle of a run; the missions with the real terrain, places, dive and display together; anything with a graphics card. The runs are not in the repository, because they need the browser code and about 10 minutes.
 
 ## D1: Bodies
@@ -294,7 +294,7 @@ Not D3, not changed: the ropes of the mast on Titan (`MastRigView.cs`) are hande
 
 Not checked: a real graphics card, speed (also on an Intel UHD 620), and hours of running time, which was judged by reading only.
 
-check.sh: the first run after the rebase failed because generated files of other tasks were missing; after `node godot/tools/assets.mjs` all passed.
+check.sh: the first run after the rebase failed because generated files of other tasks were missing; after `node apps/godot/tools/assets.mjs` all passed.
 
 ## D4: All surfaces
 
@@ -306,7 +306,7 @@ check.sh: the first run after the rebase failed because generated files of other
 - `core/World/GroundLook.cs`: every uniform of ground and rocks and the look from a height, computed in Core. `game/Render/GroundMaterials.cs`: owns all materials made of the ground; `Terrain`, `Rocks` and `Daedalus` use it.
 - Variants of `terrain.gdshaderinc` for the sites (D5, D6), each also as `_low`: `site_cave`, `site_cliff`, `site_cliff_edge`; `cliff.gdshaderinc`, `site_volume.gdshaderinc`; `core/World/Sites/OccVolume.cs`: light inside of caves.
 - `Terrain.SunLit`; the dust ring asks the terrain for it when nothing else is set.
-- Exporter `looks.ts` → `goldens/looks.json`. Import: `pack_pictures.gd`, `rock_pictures.gd`. **After pulling, run `godot/tools/import.sh`**, or the cobbles stay as they were.
+- Exporter `looks.ts` → `goldens/looks.json`. Import: `pack_pictures.gd`, `rock_pictures.gd`. **After pulling, run `apps/godot/tools/import.sh`**, or the cobbles stay as they were.
 - Shared files changed: `Interfaces.cs` (`ITerrain.SunLit`), `check.sh` (one more check), `run.mjs`, `DustRing.cs`, both README files.
 
 **Tests**
@@ -555,7 +555,7 @@ Not checked: a real graphics card, and so speed. Left as they are: platelets dra
 
 **Open points**
 - Phase G: `person()` and `sensors()`.
-- After pulling, run `node godot/tools/assets.mjs` and `godot/tools/import.sh` once: all models are imported again, and only that writes the label files. If a picture in `labels_en` changes later, its model has to be imported again by hand.
+- After pulling, run `node apps/godot/tools/assets.mjs` and `apps/godot/tools/import.sh` once: all models are imported again, and only that writes the label files. If a picture in `labels_en` changes later, its model has to be imported again by hand.
 - `--shot` has no `Receiver`, so the receiver shows "EMPFÄNGER AUS" there, unlike in the recording. In the game it exists.
 
 **To look at with a graphics card**
@@ -570,7 +570,7 @@ Compared with `src/` statement by statement: prospectors with sparks logic, dust
 Faults found and fixed:
 1. `ProspectorModel.cs`, `Exterior.cs`: a matrix as shader parameter left 112 bytes per frame for a prospector and 448 while the hull glows, on the heap. Now a place and a quaternion, 0 bytes. `GearLoads` and `ShipFrames` measure it and failed before; `ShipFrames` now runs in `check.sh`.
 2. `MastRigView.cs` (left over): the two arrays of 75 points did not allocate in C# (measured: 0 bytes per frame in moving ropes). They still went to the engine as arrays in every frame; now they lie in a float texture of 75 x 2. Pictures of gear, posts and mast in software rendering are the same before and after, bit for bit.
-3. `pack_pictures.gd` (left over): the mip levels of all colour and glow pictures in the models were averaged without decoding sRGB, and so were both languages of the labels. At level 4 a prospector had 0.905 of its brightness, posts 0.924, the capsule 0.887, Nereus 0.810, the ship 0.971 (far model 0.905), the display of the scanner 0.417. WebGL averages light. Now 0.97 to 1.03, glowing lettering 0.89 to 1.12; that rest comes from the block compression, the levels before it keep their light exactly. `ModelsConvert` checks 83 pictures and failed before. Importing the models takes 53 s instead of 35 s, peak 1361 instead of 1272 MB. **Everybody has to run `godot/tools/import.sh` once.**
+3. `pack_pictures.gd` (left over): the mip levels of all colour and glow pictures in the models were averaged without decoding sRGB, and so were both languages of the labels. At level 4 a prospector had 0.905 of its brightness, posts 0.924, the capsule 0.887, Nereus 0.810, the ship 0.971 (far model 0.905), the display of the scanner 0.417. WebGL averages light. Now 0.97 to 1.03, glowing lettering 0.89 to 1.12; that rest comes from the block compression, the levels before it keep their light exactly. `ModelsConvert` checks 83 pictures and failed before. Importing the models takes 53 s instead of 35 s, peak 1361 instead of 1272 MB. **Everybody has to run `apps/godot/tools/import.sh` once.**
 4. `world_map.gdshaderinc` (left over): the Earth from above its south pole has no colours of the other pole, and its radial streaks are in the browser version too. But 15 pixels from the pole there were small edges where the anisotropic filter ends. Now both samples are mixed there; mean difference from the browser version within 40 pixels 4.08 instead of 4.43 of 255 (both software rendering). No automatic test, only the pictures.
 
 Looked into and dropped: dust streaks read from mip level 0 where the browser version lets the card choose (landing picture changes by 0.16 of 255 on average, noise is 0.11). A wreck, posts and the storm after loading: the code does the same, unit tests cover posts and storm.
@@ -596,7 +596,7 @@ Not checked: anything on a real graphics card, so no frame times either. Not com
 - With software rendering: `--check Ui_Flow` (way of `tests/ui-flow.mjs`), `--check KeysPlayTheMenus`, `dev/hud.tscn -- --check` (no allocations in eight states):
   - `Ui_Flow` and `KeysPlayTheMenus` passed; the first run of `KeysPlayTheMenus` ran into its limit of 20 s for the first line, which is now 180 s because software rendering is slow. `dev/hud.tscn -- --check` passed, 0 bytes in 600 frames in all eight states; it ran before the last small change to the pips.
   - `SessionsComeAndGo` as committed (30 s) FAILS here: the ground is not loaded in time, and the sessions then stop at different points, so its memory comparison ("99 MB left behind") says nothing. With 150 s, not committed, it passed: 483 MB after session 1, 484 MB after session 3.
-- `godot/cloud/check.sh`: "All passed.", 729 unit tests and 16 engine checks, both of the interface among them.
+- `apps/godot/cloud/check.sh`: "All passed.", 729 unit tests and 16 engine checks, both of the interface among them.
 - Pictures (software rendering): menus, map, logbook, radio, photo mode, credits, last page, loading screen, choice, and the hud in flight, landing, suit, cruise, dive, prospector fight and ice compared with the browser version side by side at 1280×720 in German. Warnings, title and the test page of the markers were only looked at, not compared. Nearly all states looked at in English, twelve also at 2560×1080 in English. 1920×1080 was only measured by `Ui_AllTextsFit`, not looked at.
 
 **Decisions and deviations**
@@ -640,7 +640,7 @@ Nobody has listened to it on loudspeakers yet.
 **Built**
 - `core/Audio/`: nodes (`Dsp`, `Param`, `Biquad`, `Panner`, `Limiter`, `Fft`, `Convolver`, `Spaces`, `Clip`, `SampleSource`, `MusicStream`, `Player`), graph (`Mixer`, `MediumPaths`), `AudioEngine` behind the interface `IAudioEngine`, `AudioManifest`, `AudioFiles`, and for E3 `Loudness` (LUFS after BS.1770, dBTP, clicks; the measuring part of `tests/audio_check.ts`). Until E3 the system "sound" is `PlainSound`: speech, volumes and pause.
 - `game/AudioOut/MixerOutput.cs` replaces `VoicePlayer.cs`: own thread, `AudioStreamGenerator`. Check `SoundPlays` (headless): real files through threads, streams, output and shutdown.
-- Exporter `godot/tools/audioweb.mjs`; goldens `webaudio.json.gz`, `audioengine.json.gz`, `loudness.json`. Package NVorbis 0.10.5 in Core.
+- Exporter `apps/godot/tools/audioweb.mjs`; goldens `webaudio.json.gz`, `audioengine.json.gz`, `loudness.json`. Package NVorbis 0.10.5 in Core.
 - Shared files changed: `GameCore.cs` (`RealDt`), `GameSession.cs`, `Main.cs` (quitting waits for `Assets.AllEnded`), `Render/Assets.cs` (lasting threads), `project.godot` (mix rate 48000), `KeysPlayTheMenus.cs`, `check.sh` (leaves out `Under2ms`, runs `SoundPlays` alone at the end), `tools/review.sh`, both README files.
 
 **Tests** (30 new cases, all pass)
@@ -665,7 +665,7 @@ Nobody has listened to it on loudspeakers yet.
 - `--check KeysPlayTheMenus`, `--check SessionsComeAndGo`, `tools/quit.sh` (a session needs the graphics device).
 - `--check SoundPlays`: listen for clicks, and for the jump back of `cruise` after about 5 s. Pull out headphones or switch the device while it plays.
 - In the game: speech, pause in the middle of a line, volume.
-- `dotnet test godot/tests --filter FullyQualifiedName~Under2ms` on the slowest computer.
+- `dotnet test apps/godot/tests --filter FullyQualifiedName~Under2ms` on the slowest computer.
 
 **Review**
 

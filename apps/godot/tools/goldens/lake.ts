@@ -1,17 +1,17 @@
 // lake.json.gz: everything the picture of the dive is made of: bent tiles of ice, shaft, lake bed, chimneys, blocks, reef, booms of
 // the capsule, snow, choir, meshes of the singers, the flock of grazers, and what the two screens of the cabin draw.
 import { Group, Matrix4, Texture, Vector3, type BufferGeometry, type InstancedMesh, type Mesh } from 'three';
-import { LANG } from '../../../src/core/i18n';
-import { pulse, beatPhase } from '../../../src/entities/creatures/rhythm';
-import { EurGrazer } from '../../../src/entities/creatures/eur_grazer';
-import { EurSinger } from '../../../src/entities/creatures/eur_singer';
-import { Cabin, type PanelData } from '../../../src/entities/dive/cabin';
-import { Ceiling, Shaft } from '../../../src/entities/dive/ceiling';
-import { Floor } from '../../../src/entities/dive/floor';
-import { A } from '../../../src/entities/dive/layout';
-import { Nereus } from '../../../src/entities/dive/nereus';
-import { Choir } from '../../../src/entities/dive/singers';
-import { Snow } from '../../../src/entities/dive/snow';
+import { LANG } from '../../../web/src/core/i18n';
+import { pulse, beatPhase } from '../../../web/src/entities/creatures/rhythm';
+import { EurGrazer } from '../../../web/src/entities/creatures/eur_grazer';
+import { EurSinger } from '../../../web/src/entities/creatures/eur_singer';
+import { Cabin, type PanelData } from '../../../web/src/entities/dive/cabin';
+import { Ceiling, Shaft } from '../../../web/src/entities/dive/ceiling';
+import { Floor } from '../../../web/src/entities/dive/floor';
+import { A } from '../../../web/src/entities/dive/layout';
+import { Nereus } from '../../../web/src/entities/dive/nereus';
+import { Choir } from '../../../web/src/entities/dive/singers';
+import { Snow } from '../../../web/src/entities/dive/snow';
 import { m16, v3, type Context, type Instance } from './common';
 import { Listener } from './listener';
 import { loadModel } from './sitekit';

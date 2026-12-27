@@ -1,8 +1,8 @@
 // Records the Daedalus station and the figure of the browser version, as a reference for game/Entities (plan tasks B6, B7).
 //
-//   SIZE=1400x900 godot/tools/gpu-lock.sh godot/tools/offscreen.sh node godot/tools/siteweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-site/web]
+//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/siteweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-site/web]
 //
-//   --numbers  writes godot/goldens/site-daedalus.json.gz: place, anchors, meshes, obstacles, circles without rocks, walks against the station
+//   --numbers  writes apps/godot/goldens/site-daedalus.json.gz: place, anchors, meshes, obstacles, circles without rocks, walks against the station
 //   --views    pictures of the scenes in site_scenes.json: <name>.png, and <name>.json with the state of the game and what the picture costs
 //
 // Without options it does both. The page is driven by hand, see webscene.mjs.
@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf('--' + name); return i < 0 ? fallback : args[i + 1]; };
 const out = option('out', '/tmp/echolot-site/web');
 const both = !args.includes('--numbers') && !args.includes('--views');
-const { scenes } = JSON.parse(fs.readFileSync(ROOT + '/godot/tools/site_scenes.json', 'utf8'));
+const { scenes } = JSON.parse(fs.readFileSync(ROOT + '/apps/godot/tools/site_scenes.json', 'utf8'));
 fs.mkdirSync(out, { recursive: true });
 
 /** Runs in the page: builds a scene, plays its frames, returns the last one. */
@@ -132,7 +132,7 @@ async function inOwnPage(name, work) {
 }
 if (both || args.includes('--numbers')) {
   await inOwnPage('numbers', async (page) => {
-    const data = await page.evaluate(numbers), file = ROOT + '/godot/goldens/site-daedalus.json.gz';
+    const data = await page.evaluate(numbers), file = ROOT + '/apps/godot/goldens/site-daedalus.json.gz';
     fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(data), { level: 9 }));
     console.log(`numbers: ${data.walks.length} walks, ${data.colliders.length} obstacles, ${Object.keys(data.meshes).length} meshes, ${fs.statSync(file).size} bytes, walk to the rack ${JSON.stringify(data.goTo)}`);
   });

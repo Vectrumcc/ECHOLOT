@@ -20,12 +20,12 @@ public sealed partial class MissionsInnerTests(ITestOutputHelper output) : IDisp
 
     public static TheoryData<string> Missions => ["m0", "m1", "m2", "m3", "m4", "m5"];
 
-    private static string Original(string mission) => File.ReadAllText(Path.Combine(Golden.Root, "src", "story", "crew", mission + ".ts"));
+    private static string Original(string mission) => File.ReadAllText(Path.Combine(Golden.Web, "src", "story", "crew", mission + ".ts"));
 
     /// <summary>The port, all partial files, without line breaks inside a call.</summary>
     private static string Port(string mission)
     {
-        var folder = Path.Combine(Golden.Root, "godot", "core", "Story", "Coop");
+        var folder = Golden.PathOf("core", "Story", "Coop");
         var name = mission.ToUpperInvariant();
         var files = Directory.GetFiles(folder, name + "*.cs").Where(f => Path.GetFileName(f).Split('.')[0] == name).Order();
         return Breaks().Replace(string.Join("\n", files.Select(File.ReadAllText)), " ");

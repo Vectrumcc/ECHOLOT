@@ -11,7 +11,7 @@ using Echolot.Core.World;
 namespace Echolot.Tests;
 
 /// <summary>
-/// Rebuild of tests/storysim.ts as godot/tools/goldens/story.ts uses it: the real game systems on gentle waves instead of
+/// Rebuild of tests/storysim.ts as apps/godot/tools/goldens/story.ts uses it: the real game systems on gentle waves instead of
 /// terrain, a display that records everything, 30 frames per second.
 /// </summary>
 internal sealed class StoryBench
@@ -45,7 +45,7 @@ internal sealed class StoryBench
 
     /// <param name="storage">Holds the save game; null = empty.</param>
     /// <param name="without">Names of systems to leave out.</param>
-    /// <param name="sound">Makes the sound; it runs in front of "interact" but hears every event last (godot/tools/goldens/score.ts).</param>
+    /// <param name="sound">Makes the sound; it runs in front of "interact" but hears every event last (apps/godot/tools/goldens/score.ts).</param>
     /// <param name="record">Keeps every event and lands like the browser version, to compare with its recordings; without it a long game of a crew needs far less memory.</param>
     /// <param name="deep">The dive counts from the centre of Europa, as the game does.</param>
     public StoryBench(
@@ -300,7 +300,7 @@ internal sealed class StoryBench
 
     /// <summary>
     /// The world below the ice as in tests/storysim.ts: axes of its own, y = 0 is the lower side of the ice. With the
-    /// autopilot that godot/tools/goldens/story.ts adds (about.diveAutopilot).
+    /// autopilot that apps/godot/tools/goldens/story.ts adds (about.diveAutopilot).
     /// </summary>
     public sealed class FakeDive(GameCore g) : IDive
     {

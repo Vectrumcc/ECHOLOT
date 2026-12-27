@@ -20,12 +20,21 @@ Headphones and full screen (F11) are worth it. If it stutters, choose **Settings
 
 ### From this repository
 
-The repository contains all the game data in `public/`, but no ready-built `dist/`. Build it once yourself:
+The repository contains all the game data in `apps/web/public/`, but no ready-built `dist/`. Build it once yourself, in the main folder:
 
 ```bash
 npm install && npm run build
-node start.mjs
+npm start
 ```
+
+This is how it is divided:
+
+| Folder | Content |
+|---|---|
+| `apps/web/` | the game in the browser (TypeScript, three.js), which this page is about |
+| `apps/godot/` | the same game as a program for the computer (Godot 4.8, C#), see its [README](apps/godot/README.md) |
+| `server/relay/` | the relay through which crews of the Godot version meet on the internet, see its [README](server/relay/README.md) |
+| `docs/` | contracts, plans and pictures; paths such as `src/` in them start at `apps/web/` |
 
 ### "The game failed to start" with `[object Event]`
 
@@ -62,7 +71,7 @@ Good to know:
 
 ## On a server
 
-The `Dockerfile` builds the game and runs `start.mjs` on port 4280. Put a proxy in front of it that handles https and lets WebSockets through.
+The `Dockerfile` in the main folder builds the browser version and runs `start.mjs` on port 4280. Put a proxy in front of it that handles https and lets WebSockets through.
 
 | Setting | Meaning |
 |---|---|
@@ -190,4 +199,4 @@ Current pictures from the game are in `docs/screenshots/`: `auswahl` (selection 
 
 All maps, photos, sounds, fonts and programs used are listed with origin and licence in `CREDITS.md` and in the game under **Sources and thanks**.
 
-Building it yourself: `npm install && npm run build`. For platforms with a limited number of files, `node tools/hosted.mjs` then packs the voices into one file per language and shrinks the height maps without loss. The plan with the history of the work is in `PLAN.md` (German).
+Building it yourself: `npm install && npm run build`. For platforms with a limited number of files, `node apps/web/tools/hosted.mjs` then packs the voices into one file per language and shrinks the height maps without loss. The plan with the history of the work is in `PLAN.md` (German).

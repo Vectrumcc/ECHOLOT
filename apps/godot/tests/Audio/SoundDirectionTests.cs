@@ -14,7 +14,7 @@ public class SoundDirectionTests(ITestOutputHelper output)
         public override string ToString() => $"{What}({string.Join(", ", Values.Concat((Options ?? []).Select(o => (object?)$"{o.Item1}={o.Item2}")))})";
     }
 
-    /// <summary>The silent engine of godot/tools/goldens/sound.ts.</summary>
+    /// <summary>The silent engine of apps/godot/tools/goldens/sound.ts.</summary>
     private sealed class TapeEngine(GameCore g) : SilentEngine(g)
     {
         public readonly Queue<Call> Calls = new();

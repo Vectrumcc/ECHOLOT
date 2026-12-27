@@ -1,12 +1,12 @@
 // plumes.json.gz: the processor side of render/plumes.ts (density, sources, single jets, exposure over bright moons, what the
 // shaders get) and of render/flurry.ts, which it drives
 import { Quaternion, Vector3 } from 'three';
-import { latLonToDir } from '../../../src/core/math';
-import { Flurry } from '../../../src/render/flurry';
-import { IO_PLUMES, Plumes, STRIPES, TRITON_GEYSERS } from '../../../src/render/plumes';
-import { U } from '../../../src/render/shared';
-import { BODY } from '../../../src/world/bodies';
-import { World } from '../../../src/world/world';
+import { latLonToDir } from '../../../web/src/core/math';
+import { Flurry } from '../../../web/src/render/flurry';
+import { IO_PLUMES, Plumes, STRIPES, TRITON_GEYSERS } from '../../../web/src/render/plumes';
+import { U } from '../../../web/src/render/shared';
+import { BODY } from '../../../web/src/world/bodies';
+import { World } from '../../../web/src/world/world';
 import { v3, type Context, type Instance } from './common';
 
 const DAYS = [0, 0.6, 3.3];

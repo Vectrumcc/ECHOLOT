@@ -1,10 +1,10 @@
 // tiles.json.gz: terrain tiles, rock cells and far shadow maps, made by the message handler of the terrain worker
 import fs from 'node:fs';
-import { eastNorth, latLonToDir } from '../../../src/core/math';
-import { cubeDir, dirToCube, HeightField, ROCK_CLASSES, ROCK_STRIDE, type HeightInit } from '../../../src/world/height';
-import { LOOKS } from '../../../src/world/looks';
-import { PLACES } from '../../../src/world/places';
-import { NRM_N, POS_N, TILE_Q } from '../../../src/world/terrain.worker';
+import { eastNorth, latLonToDir } from '../../../web/src/core/math';
+import { cubeDir, dirToCube, HeightField, ROCK_CLASSES, ROCK_STRIDE, type HeightInit } from '../../../web/src/world/height';
+import { LOOKS } from '../../../web/src/world/looks';
+import { PLACES } from '../../../web/src/world/places';
+import { NRM_N, POS_N, TILE_Q } from '../../../web/src/world/terrain.worker';
 import { describeInit, heightInit, LANDABLE, v3, type Context, type Instance } from './common';
 
 const LOWEST_SPACING = 0.3;

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Fills godot/game/assets from public/assets, keeping the relative paths.
+ * Fills apps/godot/game/assets from public/assets, keeping the relative paths.
  *
- *   node godot/tools/assets.mjs            convert what is missing or changed
- *   node godot/tools/assets.mjs --check    write nothing, compare every output with its source, exit 1 on any difference
+ *   node apps/godot/tools/assets.mjs            convert what is missing or changed
+ *   node apps/godot/tools/assets.mjs --check    write nothing, compare every output with its source, exit 1 on any difference
  *
  * WHAT HAPPENS TO WHICH FILE (rules: assets/plan.mjs)
  *   .glb                  meshopt unpacked, attributes as floats, _AFAN/_ARIG → TEXCOORD_2 (xy) + TEXCOORD_3 (zw).
@@ -55,8 +55,8 @@ import { eachClip, makePlan, readJson } from './assets/plan.mjs';
 const VERSION = { copy: 1, gunzip: 1, ktx2: 2, glb: 2, geometry: 1, audio: 1 };
 const PARALLEL = 3;
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const OUT = join(REPO, 'godot/game/assets');
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const OUT = join(REPO, 'apps/godot/game/assets');
 const STATE = join(OUT, '.converted.json');
 
 const KEEP = '[remap]\n\nimporter="keep"\n';

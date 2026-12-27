@@ -9,7 +9,7 @@
 
 **Tech stack:** Godot 4.8 (.NET build, Forward+), .NET 10 / C# 14, xUnit, NVorbis (MIT). Node and the existing `node_modules` for asset conversion and reference data.
 
-**Status:** approved; phases A to E and G are built (C to E and G without a graphics card; reviewed on pc afterwards, see section 10; details in `godot/cloud/reports/solo.md` and `coop.md`). Gate 1 is still open. No relay runs on the internet yet. Next: phase F. Facts marked *(spike)* are assumptions that Task A4 must prove first.
+**Status:** approved; phases A to E and G are built (C to E and G without a graphics card; reviewed on pc afterwards, see section 10; details in `apps/godot/cloud/reports/solo.md` and `coop.md`). Gate 1 is still open. The relay runs on the internet (`echolot-relay.vectrum.cc`). Next: phase F. Facts marked *(spike)* are assumptions that Task A4 must prove first.
 
 ---
 
@@ -19,7 +19,7 @@
 |---|---|---|
 | 1 | **Desktop only**: Linux and Windows first, macOS if someone can test it | Godot's documentation says C# projects cannot be exported to the web |
 | 2 | **The browser version stays** and is not changed | It is the reference for every comparison, and still the way to play by link |
-| 3 | **New code lives in `godot/` in this repo**, on branch `godot-port` | Source, assets and reference data stay side by side |
+| 3 | **New code lives in `apps/godot/` in this repo** (until the monorepo of 2026-12-27: `godot/`, on branch `godot-port`) | Source, assets and reference data stay side by side |
 | 4 | **Port, not redesign**: same system names, events, ids, numbers, texts and save fields | Otherwise the old game cannot serve as the test |
 | 5 | **Own `DVec3`/`DQuat` in doubles; official Godot build** | Everything is already drawn relative to the camera, so a custom double-precision engine build gains nothing |
 | 6 | **No Godot physics.** Own triangle BVH | The game only uses `closestPointToPoint`, `raycastFirst` and one `shapecast` |
@@ -56,16 +56,16 @@ About 285 KB of this is GLSL: 63 `ShaderMaterial`s and 23 mentions of `onBeforeC
 ## 3. Architecture
 
 ```
-godot/
+apps/godot/
   Echolot.sln
   core/     Echolot.Core.csproj    no Godot reference. Namespaces: Maths World Game Story Crew Audio
   tests/    Echolot.Tests.csproj   xUnit, reads ../goldens
-  relay/    Echolot.Relay.csproj   console program around Core's relay, Dockerfile
   game/     project.godot, Echolot.Game.csproj    Render Entities Ui Input AudioOut
             shaders/*.gdshader(inc), shaders/post/*.glsl
             assets/                generated, in .gitignore
   goldens/  reference data from the TypeScript game (committed, small)
   tools/    assets.mjs · goldens/*.ts · shots.mjs · compare.py · gpu-lock.sh
+server/relay/  Echolot.Relay.csproj   console program around Core's relay, Dockerfile
 ```
 
 **The seam** is exactly what `tests/storysim.ts` already fakes to run the story without a browser: terrain, UI, sites, dive scene, pipeline state. Those fakes become C# interfaces:
@@ -108,7 +108,7 @@ public sealed class PipelineState { /* fade, hurt, exposureBias, sceneGain, cont
 | Planet positions | 32 bodies at 5 dates | relative error ≤ 1e-9 |
 | Terrain height | 11 bodies, 500 points, spacing 0.3 / 5 / 100 m | ≤ 1e-6 m |
 | Terrain tiles | 2 tiles per body | ≤ 1e-3 m, normals ≤ 0.002 |
-| Whole story | `godot/goldens/story-*.json.gz` (16 runs: both endings, four styles, two languages) | same events in the same order; each stage's duration within 0.5 s |
+| Whole story | `apps/godot/goldens/story-*.json.gz` (16 runs: both endings, four styles, two languages) | same events in the same order; each stage's duration within 0.5 s |
 | Co-op | the suites of `tests/crewunit` and `tests/crewsim` | same assertions as today |
 | Audio | offline render of the real score | loudness within 1 LU per scene, no clicks, no peaks over −1 dBTP |
 | Picture | 40 fixed views from the browser version, 1280×720 | mean luminance within 10 %, then judged side by side by eye |
@@ -151,8 +151,8 @@ This computer has 8 threads, 15 GB of memory and an **Intel UHD 620**. So at mos
 - No allocations per frame in `Update`, `Late` or the audio thread.
 - Every visible text goes through `L(de, en)`. Event names, ids and JSON fields stay unchanged.
 - Quality levels stay `niedrig`, `mittel`, `hoch` with the values from `quality.ts`.
-- Nothing in `src/`, `public/` or `tests/` is changed. New exporters go into `godot/tools/`.
-- One commit per task on `godot-port`, plain messages, no AI attribution. No push without being asked.
+- Nothing in `src/`, `public/` or `tests/` is changed. New exporters go into `apps/godot/tools/`.
+- One commit per task, plain messages, no AI attribution. No push without being asked.
 
 ## 7. Review focus
 
@@ -172,23 +172,23 @@ Every task follows the same cycle: write the named tests, see them fail, port th
 
 Commands used throughout:
 ```bash
-dotnet test godot/tests --filter <Name>                                   # logic
-godot/tools/gpu-lock.sh godot --path godot/game -- --shot <view> <out>    # one picture
-python3 godot/tools/compare.py <web.png> <godot.png>                      # prints luminance ratio, writes side-by-side
+dotnet test apps/godot/tests --filter <Name>                                   # logic
+apps/godot/tools/gpu-lock.sh godot --path apps/godot/game -- --shot <view> <out>    # one picture
+python3 apps/godot/tools/compare.py <web.png> <godot.png>                      # prints luminance ratio, writes side-by-side
 ```
 
 ### Phase A: groundwork
 
 #### A1: Toolchain and empty solution
-**Files:** create `godot/Echolot.sln`, the three `.csproj`, `game/project.godot`, `tools/gpu-lock.sh`; extend `.gitignore` by `godot/game/assets/`, `godot/game/.godot/`, `bin/`, `obj/`.
+**Files:** create `apps/godot/Echolot.sln`, the three `.csproj`, `game/project.godot`, `tools/gpu-lock.sh`; extend `.gitignore` by `apps/godot/game/assets/`, `apps/godot/game/.godot/`, `bin/`, `obj/`.
 
 - [x] Install .NET 10 through mise, and the official Godot 4.8 .NET build with export templates into `~/.local/share/godot`. Neither needs root. (Arch currently packages 4.7.2 without C#.)
 - [x] Project settings: Forward+, tonemap Linear, Godot's glow, fog, SSAO and TAA off, physics tick unused, V-sync on.
 - [x] Test `CoreHasNoGodotReference`: no assembly referenced by `Echolot.Core` starts with `Godot`.
-- [x] `dotnet test godot/tests` passes; `godot --headless --path godot/game --quit` exits with 0.
+- [x] `dotnet test apps/godot/tests` passes; `godot --headless --path apps/godot/game --quit` exits with 0.
 
 #### A2: Asset conversion
-**Files:** create `godot/tools/assets.mjs`. **Produces:** `game/assets/**` with the old relative paths.
+**Files:** create `apps/godot/tools/assets.mjs`. **Produces:** `game/assets/**` with the old relative paths.
 
 - [x] GLB: read with `@gltf-transform/core` and `MeshoptDecoder`, remove meshopt, `dequantize()`, rename `_AFAN`/`_ARIG` to `TEXCOORD_2` (plus `TEXCOORD_3` for components 3–4), write.
 - [x] Audio: `ffmpeg` to Ogg Vorbis q6, 48 kHz, cut to `start`/`end`; voices likewise. Rewrite `manifest.json` with `start: 0`.
@@ -196,7 +196,7 @@ python3 godot/tools/compare.py <web.png> <godot.png>                      # prin
 - [x] Check: the script counts inputs and outputs per type and fails on any difference. A second run changes nothing.
 
 #### A3: Reference data
-**Files:** create `godot/tools/goldens/{ephemeris,height,tiles,atmosphere,flight,eva,story,wire,score}.ts`, `godot/tools/shots.mjs`; output in `godot/goldens/`.
+**Files:** create `apps/godot/tools/goldens/{ephemeris,height,tiles,atmosphere,flight,eva,story,wire,score}.ts`, `apps/godot/tools/shots.mjs`; output in `apps/godot/goldens/`.
 
 - [x] One JSON per area as in §4. `story` reuses `tests/storysim.ts` with seed 12345 and writes readable values: both endings; styles `normal`, `auto`, `ruhig`, `eilig`; de and en; ship and figure position every 10 s.
 - [x] 40 views from the browser version at 1280×720, "mittel", film grain off, dynamic resolution off: 4 orbit, 11 surfaces × 2, 7 sites, 3 cloud, 2 dive, 2 cockpit. Each with its settings in `views.json`, so Godot can recreate it.
@@ -204,7 +204,7 @@ python3 godot/tools/compare.py <web.png> <godot.png>                      # prin
 - [x] Check: two runs of the logic exporters give identical files.
 
 #### A4: Six risks, tested before anything is built on them
-**Files:** `godot/game/spikes/` (deleted after Gate 1); results into section 10 of this file. Each spike ends in *works* or *fallback*.
+**Files:** `apps/godot/game/spikes/` (deleted after Gate 1); results into section 10 of this file. Each spike ends in *works* or *fallback*.
 
 | # | Question | Works when | Fallback |
 |---|---|---|---|
@@ -339,7 +339,7 @@ Each task ends with its views within 10 % luminance and a side-by-side sheet for
 - [x] `Solo_Unchanged`: `Story_Full_MatchesWeb` still passes.
 
 #### G2: Network
-**Port:** the relay from `start.mjs` and `net/lan.ts` → `core/Crew/Net/{Relay,RelayLink}.cs`. One relay class, used twice: inside the host's game (home network) and as `godot/relay/` on the VPS.
+**Port:** the relay from `start.mjs` and `net/lan.ts` → `core/Crew/Net/{Relay,RelayLink}.cs`. One relay class, used twice: inside the host's game (home network) and as `server/relay/` on the VPS.
 **Produces:** `Relay(RelayOptions)`, `RelayLink : ILink`, `openNet(Online | Home)`.
 
 - [x] **Online (default):** the player types only the five-letter code. The relay address is built in as `wss://<name>/__crew` and can be changed in the settings, so a new address needs no new build.
@@ -351,7 +351,7 @@ Each task ends with its views within 10 % luminance and a side-by-side sheet for
 - [x] Tests: port `tests/relay.mjs`; `Relay_RejectsCodeGuessing`; `Relay_Restart_PlayersReturn` (same seats within 15 s); the C# client also works against the old `start.mjs`.
 
 #### G2b: Relay on the VPS
-**Files:** `godot/relay/{Program.cs,Dockerfile}`, a short guide in `godot/relay/README.md`.
+**Files:** `server/relay/{Program.cs,Dockerfile}`, a short guide in `server/relay/README.md`.
 - [x] Container listens on one local port; the existing reverse proxy ends https and forwards WebSockets. Memory limit 128 MB, since the server has little to spare; `restart: unless-stopped`; health check at `/healthz`.
 - [x] Load test before deployment: 16 crews of four at full rate stay under 128 MB and a quarter of one core.
 - [x] **Deploying needs the user's go-ahead and a subdomain.** Until then everything is tested against a local container.
@@ -405,13 +405,13 @@ Built on "pc" (GTX 1080, i7 X 980, 12 threads, no AVX, 24 GB). "This computer" a
 - **B6:** Feet may slide up to 2.3 cm in two of twelve test walks (Mars uneven, Titan running), exactly as in the browser version. Two small faults of the browser version are not copied: the lost downhill vector near obstacles, and the golden visor that stays invisible in third person.
 - **B5:** After a crash the ship stands on the ground at once; the browser version leaves it 2.5 m deep for one frame.
 - **B5:** Free look is on the right mouse button, as the in-game help says. The browser version tests for the middle button by mistake.
-- **A4:** The measured results and code patterns are in `godot/game/spikes/RESULTS.md`. S1 to S4 work. Rules 6 to 9 in section 3 follow from them.
+- **A4:** The measured results and code patterns are in `apps/godot/game/spikes/RESULTS.md`. S1 to S4 work. Rules 6 to 9 in section 3 follow from them.
 - **S6:** Open until Gate 1. Rough estimate from raw computing power: about 11 ms on the UHD 620 at "niedrig", over the limit of 6 ms. So every full-screen pass is kept lean from the start, and the exposure meter becomes a compute pass (it alone takes 1.0 of 1.7 ms on pc). S2 works, so the rule "stop if S2 and S6 both fail" does not apply.
 - **A4:** Godot rarely hung while quitting in early spike runs. Cause unknown; watch for it in the real game.
 - **A4:** The Mobile renderer is no way out for the UHD 620: its depth has only 24 bits, which is zero at planetary distances.
 - **B3:** The light at the camera (sun, sky, ground, planetshine) agrees with the browser version within 1e-9 in all 35 comparable views.
 - **B3:** Checks that need the engine run with `--check <Name>`. Any engine error during a check counts as a failure.
-- **B3:** After changes to shaders import with `godot/tools/import.sh`. `godot --import` does not notice changed `.glslinc` files and keeps the old shader without an error.
+- **B3:** After changes to shaders import with `apps/godot/tools/import.sh`. `godot --import` does not notice changed `.glslinc` files and keeps the old shader without an error.
 - **B3:** The whole picture chain takes 0.34 to 0.63 ms at "mittel" and 0.17 to 0.19 ms at "niedrig" on pc. The resolution is changed with Godot's `Scaling3DScale`.
 - **B4:** Shadow casters are up to three times coarser than in the browser version, because Godot redraws every split in every frame. At most 0.11 % of the pixels change visibly.
 - **B4:** Uploads and running jobs follow the frame time instead of a fixed number per frame, so the ground keeps up at 10 fps too.
@@ -434,7 +434,7 @@ Built on "pc" (GTX 1080, i7 X 980, 12 threads, no AVX, 24 GB). "This computer" a
 - **Export:** The very first start compiles shaders and pauses once for 1.6 s on pc when the picture first appears. The second start has no frame over 100 ms up to the first task. F3 deals with the rest.
 - Agents work in checkouts of their own; every branch is merged after a review.
 
-- **From phase C on:** The code is written in cloud sessions, one branch `cloud/<task>` per task, at most four at once. Order, rules and environment are in `godot/cloud/README.md`. Cloud machines have no graphics card, so engine checks, pictures, speed (F1 to F3), both gates and the release are done on pc and the laptop, with `godot/tools/review.sh` before every merge.
+- **From phase C on:** The code is written in cloud sessions, one branch `cloud/<task>` per task, at most four at once. Order, rules and environment are in `apps/godot/cloud/README.md`. Cloud machines have no graphics card, so engine checks, pictures, speed (F1 to F3), both gates and the release are done on pc and the laptop, with `apps/godot/tools/review.sh` before every merge.
 - Shaders are checked without a display by `ShadersCompile` and `PostShadersCompile`; the import itself is silent about mistakes in `.glsl` files.
 
 - **Threads:** Shaders and fonts of the project are loaded with `Assets.Keep` and never let go. Loaded again just while .NET released them, they made every seventh run of `SessionsComeAndGo` fail ("Handle is not initialized").
@@ -474,7 +474,7 @@ The four scenes of Gate 1 take 0.1 to 0.3 ms longer than then at "mittel". The l
 - Three windows and two test suites together need more than 12 GB of memory. One after the other.
 - The relay runs on the internet (`echolot-relay.vectrum.cc`, deployed with ServerOS). m0 to m1 with three real games over it passed: `tools/crewgame.py start --relay wss://echolot-relay.vectrum.cc/__crew`. All three ran on one computer.
 - Not done: sound, co-op with people, two computers, frame time with three friends in view on the laptop.
-- Decisions of the session are in `godot/cloud/reports/coop.md`.
+- Decisions of the session are in `apps/godot/cloud/reports/coop.md`.
 
 ### Gate 1: frame times on pc
 

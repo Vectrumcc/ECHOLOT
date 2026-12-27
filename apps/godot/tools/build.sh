@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds a program to give away:  godot/tools/build.sh [Linux|Windows]
-# Result: godot/build/echolot-linux/ and echolot-linux.tar.zst (or -windows and .zip). Needs the export templates.
+# Builds a program to give away:  apps/godot/tools/build.sh [Linux|Windows]
+# Result: apps/godot/build/echolot-linux/ and echolot-linux.tar.zst (or -windows and .zip). Needs the export templates.
 set -e
 cd "$(dirname "$0")/.."
 kind=${1:-Linux}; name=echolot-${kind,,}; out=$PWD/build/$name

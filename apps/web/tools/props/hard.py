@@ -2,8 +2,8 @@
 from lib import *
 from PIL import Image, ImageDraw, ImageFont
 import glob as _g
-FB = _g.glob(ROOT + '/node_modules/@fontsource/barlow-condensed/files/*latin-600-normal.woff2')[0]
-FM = _g.glob(ROOT + '/node_modules/@fontsource/b612-mono/files/*latin-400-normal.woff2')[0]
+FB = _g.glob(ROOT + '/../../node_modules/@fontsource/barlow-condensed/files/*latin-600-normal.woff2')[0]
+FM = _g.glob(ROOT + '/../../node_modules/@fontsource/b612-mono/files/*latin-400-normal.woff2')[0]
 def label_sheet(path, rows, W=1024, H=1024, bg=(0, 0, 0, 0)):
     """rows: {key: dict(rect=(x,y,w,h), text=[(txt,size,x,y,font,col)], fill, border)} -> image + uv rects"""
     im = Image.new('RGBA', (W, H), bg); d = ImageDraw.Draw(im); uv = {}

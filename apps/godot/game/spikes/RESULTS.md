@@ -150,7 +150,7 @@ Right: largest difference 1/255 over 9216 values (1100 of them differ by 1). `to
 | export (A2 measured 789 MB) | 789 MB | about 480 MB (calculated) |
 | import time | – | 27 s |
 
-In `godot/tools/assets.mjs`, `SCENE_PARAMS`: `'import_script/path': '"res://…/bc_import.gd"'`. Move the script out of `spikes/` first, since that folder goes after Gate 1.
+In `apps/godot/tools/assets.mjs`, `SCENE_PARAMS`: `'import_script/path': '"res://…/bc_import.gd"'`. Move the script out of `spikes/` first, since that folder goes after Gate 1.
 
 **The ways compared**, six models, i7 X 980, one thread, single runs:
 
@@ -185,7 +185,7 @@ Fix for the converter: set the transfer byte (offset `dfdByteOffset + 14`) from 
 
 ### Measuring on the laptop
 ```bash
-godot/game/spikes/laptop.sh <folder>    # builds a stand-alone program, 159 MB
+apps/godot/game/spikes/laptop.sh <folder>    # builds a stand-alone program, 159 MB
 <folder>/measure.sh                     # on the laptop: charger in, browser closed, about 3 minutes
 ```
 It opens a 1280×720 window and writes `report-*.md` with all set-ups below. Tried here with the release build: it ran through and wrote its report.
@@ -231,6 +231,6 @@ Differences below about 0.05 ms are noise. Worth setting: cluster elements 32, a
 
 ## Running the spikes
 ```bash
-R=godot/tools; $R/gpu-lock.sh $R/offscreen.sh godot --display-driver wayland --path godot/game res://spikes/s2.tscn -- --msaa 4 --out /tmp/s2.png
+R=apps/godot/tools; $R/gpu-lock.sh $R/offscreen.sh godot --display-driver wayland --path apps/godot/game res://spikes/s2.tscn -- --msaa 4 --out /tmp/s2.png
 ```
 `s1` … `s5`, `extras` (b, c, d), `msaa` (e), `bench` (S6, a). Exit code 0 means all checks passed. `s5` needs `s5_prepare.sh` first.

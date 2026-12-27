@@ -1,19 +1,19 @@
 # ECHOLOT in Godot: working notes
 
 The plan is `docs/PLAN_GODOT.md`; axes, units and system behaviour are fixed by `PLAN.md` §3 and `docs/ENGINE.md`.
-`src/`, `public/` and `tests/` are the reference and are never changed.
+`src/`, `public/` and `tests/` (in `apps/web/`) are the reference and are never changed.
 
 ## Layout
-`core/` simulation without Godot · `tests/` xUnit · `game/` the Godot project · `goldens/` reference data from the browser version · `tools/` scripts
+`core/` simulation without Godot · `tests/` xUnit · `game/` the Godot project · `goldens/` reference data from the browser version · `tools/` scripts. The relay as a program of its own is in `server/relay/`.
 
 ## Commands (from the repository root)
 ```bash
-dotnet test godot/tests --filter <Name>             # logic
-dotnet build godot/Echolot.sln                      # everything
-node godot/tools/assets.mjs                         # fills godot/game/assets (needed once, and after asset changes)
-godot/tools/import.sh                               # import after new assets or changed .glsl/.glslinc files
-godot/tools/gpu-lock.sh godot/tools/offscreen.sh godot --display-driver wayland --path godot/game -- --shot <view> <out.png>
-godot/tools/gpu-lock.sh godot/tools/offscreen.sh godot --display-driver wayland --path godot/game -- --check <Name>
+dotnet test apps/godot/tests --filter <Name>             # logic
+dotnet build apps/godot/Echolot.sln                      # everything
+node apps/godot/tools/assets.mjs                         # fills apps/godot/game/assets (needed once, and after asset changes)
+apps/godot/tools/import.sh                               # import after new assets or changed .glsl/.glslinc files
+apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --shot <view> <out.png>
+apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --check <Name>
 ```
 - `gpu-lock.sh` lets only one Godot or browser window render at a time. Hold it only while rendering, never while building.
 - `offscreen.sh` gives the window an invisible display on the real GPU. Frame times for the gates are measured in a visible window instead.
@@ -56,8 +56,8 @@ godot/tools/gpu-lock.sh godot/tools/offscreen.sh godot --display-driver wayland 
 - Texts are never kept in static fields: the language can change while the program runs, and only the interface is built anew.
 - Places of the story: `Entities/Sites`. What is calculated from the ground (`core/World/Sites`, on a thread) is separate from what is drawn; how to add one is described at `SiteBase`.
 - Systems that belong to the picture are added in `Main.AddPictureSystems`. `dev/site.tscn` rebuilds the scenes of `tools/site_scenes.json` that `tools/siteweb.mjs` has taken in the browser version.
-- `godot/cloud/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). How cloud sessions work: `godot/cloud/README.md`.
-- `godot/cloud/crew.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew.sh kampf eis` runs only these.
+- `apps/godot/cloud/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). How cloud sessions work: `apps/godot/cloud/README.md`.
+- `apps/godot/cloud/crew.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew.sh kampf eis` runs only these.
 - Measured patterns and traps: `game/spikes/RESULTS.md`.
 
 ## Rules for code

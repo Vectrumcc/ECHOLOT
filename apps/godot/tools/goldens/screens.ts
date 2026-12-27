@@ -1,22 +1,22 @@
 // screens.json.gz: contents of the map, logbook, menus, credits and photo mode, taken from the classes of src/ui themselves
 import { Quaternion, Vector3 } from 'three';
-import { latLonToDir, lookQuat } from '../../../src/core/math';
-import { Events } from '../../../src/core/events';
-import { loadSettings } from '../../../src/core/settings';
-import { Cruise } from '../../../src/game/cruise';
-import { ShipState } from '../../../src/game/shipState';
-import LINES from '../../../src/story/lines';
-import LOG from '../../../src/story/log';
-import { runCredits, sourcesPane, endScreen } from '../../../src/ui/credits';
-import { ABOUT, dayLength, kindOf, landText } from '../../../src/ui/facts';
-import * as F from '../../../src/ui/fmt';
-import { openLogbook } from '../../../src/ui/logbook';
-import { MapScreen } from '../../../src/ui/map';
-import { Menus } from '../../../src/ui/menus';
-import { PhotoMode } from '../../../src/ui/photo';
-import { Shell } from '../../../src/ui/shell';
-import { BODIES, BODY } from '../../../src/world/bodies';
-import { World } from '../../../src/world/world';
+import { latLonToDir, lookQuat } from '../../../web/src/core/math';
+import { Events } from '../../../web/src/core/events';
+import { loadSettings } from '../../../web/src/core/settings';
+import { Cruise } from '../../../web/src/game/cruise';
+import { ShipState } from '../../../web/src/game/shipState';
+import LINES from '../../../web/src/story/lines';
+import LOG from '../../../web/src/story/log';
+import { runCredits, sourcesPane, endScreen } from '../../../web/src/ui/credits';
+import { ABOUT, dayLength, kindOf, landText } from '../../../web/src/ui/facts';
+import * as F from '../../../web/src/ui/fmt';
+import { openLogbook } from '../../../web/src/ui/logbook';
+import { MapScreen } from '../../../web/src/ui/map';
+import { Menus } from '../../../web/src/ui/menus';
+import { PhotoMode } from '../../../web/src/ui/photo';
+import { Shell } from '../../../web/src/ui/shell';
+import { BODIES, BODY } from '../../../web/src/world/bodies';
+import { World } from '../../../web/src/world/world';
 import { q4, v3, type Context, type Instance } from './common';
 
 export default async function (c: Context) {

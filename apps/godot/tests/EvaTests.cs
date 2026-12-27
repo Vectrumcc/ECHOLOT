@@ -154,7 +154,7 @@ public class EvaTests(ITestOutputHelper output)
     internal static readonly Lazy<FigureModel> Model = new(() =>
     {
         var folder = PathOf("game", "assets", "astronaut");
-        Assert.True(File.Exists(Path.Combine(folder, "astronaut.glb")), "godot/game/assets is missing, run node godot/tools/assets.mjs");
+        Assert.True(File.Exists(Path.Combine(folder, "astronaut.glb")), "apps/godot/game/assets is missing, run node apps/godot/tools/assets.mjs");
         return new FigureModel(File.ReadAllBytes(Path.Combine(folder, "astronaut.glb")), File.ReadAllBytes(Path.Combine(folder, "clips.json")));
     });
 

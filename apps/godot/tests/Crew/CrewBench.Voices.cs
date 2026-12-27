@@ -18,7 +18,7 @@ internal sealed class Voices(GameCore g) : ISound
     private sealed record Waiting(string Id, double T, GameTask<double> Started);
 
     private static readonly Dictionary<string, double[]> Lengths =
-        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllBytes(Path.Combine(Golden.Root, "src", "story", "durations.json")))!
+        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllBytes(Path.Combine(Golden.Web, "src", "story", "durations.json")))!
             .Where(x => x.Value.ValueKind == JsonValueKind.Array)
             .ToDictionary(x => x.Key, x => x.Value.EnumerateArray().Select(v => v.GetDouble()).ToArray());
 

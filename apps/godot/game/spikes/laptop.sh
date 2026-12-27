@@ -1,8 +1,8 @@
 #!/bin/bash
-# Packs the measuring mode of spike S6 as a stand-alone Linux program for the laptop:  godot/game/spikes/laptop.sh <target folder>
+# Packs the measuring mode of spike S6 as a stand-alone Linux program for the laptop:  apps/godot/game/spikes/laptop.sh <target folder>
 # Works on a copy of the project; nothing in the repository changes. Needs the export templates.
 set -e
-here=$(cd "$(dirname "$0")" && pwd); src=$(cd "$here/../.." && pwd); out=$(mkdir -p "$1" && cd "$1" && pwd); top=$(mktemp -d); tmp=$top/godot; mkdir "$tmp"; ln -s "$src/../src" "$top/src"; trap 'rm -rf "$top"' EXIT
+here=$(cd "$(dirname "$0")" && pwd); src=$(cd "$here/../.." && pwd); out=$(mkdir -p "$1" && cd "$1" && pwd); top=$(mktemp -d); tmp=$top/godot; mkdir "$tmp"; ln -s "$src/../web" "$top/web"; trap 'rm -rf "$top"' EXIT
 rsync -a --exclude bin --exclude obj --exclude .godot --exclude assets --exclude s5 --exclude tests --exclude goldens "$src/" "$tmp/"
 sed -i 's|^run/main_scene=.*|run/main_scene="res://spikes/launcher.tscn"|' "$tmp/game/project.godot"
 rm -f "$tmp/game/spikes/.gdignore" "$tmp/game/spikes/bc_import.gd"

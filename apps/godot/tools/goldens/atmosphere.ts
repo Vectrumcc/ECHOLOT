@@ -1,8 +1,8 @@
 // atmosphere.json: the processor side of render/atmosphere.ts · agx.json: the end of the picture pipeline (tone curve) in doubles
 import { Color } from 'three';
-import { Atmosphere } from '../../../src/render/atmosphere';
-import { BODIES } from '../../../src/world/bodies';
-import pipelineSource from '../../../src/render/pipeline.ts?raw';
+import { Atmosphere } from '../../../web/src/render/atmosphere';
+import { BODIES } from '../../../web/src/world/bodies';
+import pipelineSource from '../../../web/src/render/pipeline.ts?raw';
 import type { Context, Instance } from './common';
 
 type Rgb = [number, number, number];

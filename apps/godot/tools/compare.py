@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares a picture from the browser version with one from Godot.
 
-    python3 godot/tools/compare.py <web> <godot> [--out side.png] [--json] [--limit 0.10]
+    python3 apps/godot/tools/compare.py <web> <godot> [--out side.png] [--json] [--limit 0.10]
 
 Prints numbers and, with --out, writes a sheet: web, Godot, difference. Exit code 1 if the mean linear
 luminance differs by more than the limit (10 % by default), 2 if the pictures cannot be compared.

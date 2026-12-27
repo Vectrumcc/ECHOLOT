@@ -1,6 +1,6 @@
 // conamaracrew.json.gz: Conamara Chaos as the browser version builds it for a crew: the further capsules with anchors, obstacles,
 // seats and circles without rocks, and how each of them closes its dome.
-import Conamara from '../../../src/entities/sites/conamara';
+import Conamara from '../../../web/src/entities/sites/conamara';
 import { v3, type Context, type Instance } from './common';
 import { build, describePlace, makeGame, measure } from './sitekit';
 

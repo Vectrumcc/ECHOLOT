@@ -1,5 +1,5 @@
 // Records how three.js lights spheres with the environment of src/render/env.ts, for the check EnvMatchesThree.
-//   SIZE=1400x900 godot/tools/gpu-lock.sh godot/tools/offscreen.sh node godot/tools/envref.mjs     writes godot/goldens/env.json
+//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/envref.mjs     writes apps/godot/goldens/env.json
 import fs from 'node:fs';
 import { ensureServer, launch, openGame, ROOT } from './webscene.mjs';
 
@@ -37,6 +37,6 @@ const data = await game.page.evaluate(async () => {
   }
   return out;
 });
-fs.writeFileSync(ROOT + '/godot/goldens/env.json', JSON.stringify({ about: 'godot/tools/envref.mjs: light from the surroundings on white spheres, values[material][point] = linear rgb. Pixel centres of a 64 x 64 picture, sphere fills it, camera at +Z', ...data }) + '\n');
+fs.writeFileSync(ROOT + '/apps/godot/goldens/env.json', JSON.stringify({ about: 'apps/godot/tools/envref.mjs: light from the surroundings on white spheres, values[material][point] = linear rgb. Pixel centres of a 64 x 64 picture, sphere fills it, camera at +Z', ...data }) + '\n');
 if (game.errors.size) console.log([...game.errors]);
 await game.close(); await browser.close(); stop();

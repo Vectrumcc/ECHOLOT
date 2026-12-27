@@ -1,6 +1,6 @@
 # ECHOLOT relay
 
-Passes the state of every player on to the others of the same crew, so that people can play together over the internet by typing nothing but a five-letter code. It is the same class the game uses at home (`godot/core/Crew/Net/Relay.cs`), in a program of its own.
+Passes the state of every player on to the others of the same crew, so that people can play together over the internet by typing nothing but a five-letter code. It is the same class the game uses at home (`apps/godot/core/Crew/Net/Relay.cs`), in a program of its own.
 
 It keeps the newest state of everybody who is there, in memory only. It stores nothing and logs neither names nor codes nor addresses nor messages.
 
@@ -13,8 +13,8 @@ All names below are placeholders: put your own in place of `relay.example.com`.
 
 ## Setup
 
-1. Copy the repository to the server, or only `godot/Directory.Build.props`, `godot/relay/` and `godot/core/Crew/Net/`.
-2. In `godot/relay/` write the file `.env`:
+1. Copy the repository to the server, or only `server/relay/`, `apps/godot/Directory.Build.props` and `apps/godot/core/Crew/Net/`, in the same folders.
+2. In `server/relay/` write the file `.env`:
 
    ```
    PUBLIC_URL=https://relay.example.com
@@ -60,7 +60,7 @@ All names below are placeholders: put your own in place of `relay.example.com`.
 
    The answer is `ok`.
 
-6. If it is not the relay the game already knows, tell the game: in the settings under "Relay", or for everybody in the constant `Nets.BuiltInRelay` (`godot/core/Crew/Net/Nets.cs`): `wss://relay.example.com/__crew`.
+6. If it is not the relay the game already knows, tell the game: in the settings under "Relay", or for everybody in the constant `Nets.BuiltInRelay` (`apps/godot/core/Crew/Net/Nets.cs`): `wss://relay.example.com/__crew`.
 
 If the proxy itself runs in a container, put it into the same Docker network, forward to `relay:8080` and set `TRUSTED_PROXY` to the address or the network of the proxy.
 
@@ -70,10 +70,10 @@ If the proxy itself runs in a container, put it into the same Docker network, fo
 
 1. Point the subdomain's DNS (A record) at the server.
 2. On the machine's page: **Deploy service → Your own code**, enter the address of this repository, **Continue**.
-3. Press **Change** next to the branch and choose the one with the folder `godot`; press **Change** next to the folder and enter `godot`.
+3. The branch is `main`. The folder stays the main folder of the repository, because the relay shares its code with the game.
 4. Under **Address** choose **Your domain** and enter the subdomain.
 5. Under **Settings** add `PUBLIC_URL=https://relay.example.com` and `TRUSTED_PROXY=172.16.0.0/12` (Docker's own networks; the port is only open on the server itself).
-6. Under **Advanced**: **Build with** *Its Dockerfile*, **Dockerfile** `relay/Dockerfile`, **Port your app listens on** `8080`, **Health check** path `/healthz`.
+6. Under **Advanced**: **Build with** *Its Dockerfile*, **Dockerfile** `server/relay/Dockerfile`, **Port your app listens on** `8080`, **Health check** path `/healthz`.
 7. **Deploy**, then check as in step 5 above.
 
 Run only one instance: crews live in its memory. A new version interrupts the line for a moment; players come back to their seats by themselves.
@@ -100,4 +100,4 @@ PUBLIC_URL=http://127.0.0.1:8080 docker compose up -d --build
 node load.mjs --pid $(docker inspect -f '{{.State.Pid}}' $(docker compose ps -q))
 ```
 
-Do this on a test computer, not on the server while people play. The measured numbers are in `godot/cloud/reports/coop.md`.
+Do this on a test computer, not on the server while people play. The measured numbers are in `apps/godot/cloud/reports/coop.md`.

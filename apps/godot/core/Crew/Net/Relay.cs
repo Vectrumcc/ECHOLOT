@@ -7,7 +7,7 @@ namespace Echolot.Core.Crew.Net;
 
 /// <summary>
 /// Port of the relay in start.mjs (CREW.md 3.7): passes the state of every player on to the others in the same room. Used inside the
-/// game of whoever opens a ship at home, and as a program of its own on a server (godot/relay). It keeps only the newest state of
+/// game of whoever opens a ship at home, and as a program of its own on a server (server/relay). It keeps only the newest state of
 /// everybody who is there, in memory, and writes no log.
 /// </summary>
 /// <remarks>

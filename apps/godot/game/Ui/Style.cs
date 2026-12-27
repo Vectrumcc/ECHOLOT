@@ -33,7 +33,7 @@ public static class Style
             font.SubpixelPositioning = TextServer.SubpixelPositioning.OneQuarter;
             return font;
         }
-        GD.PushError($"Font missing: {path}. Run godot/tools/assets.mjs and import the project.");
+        GD.PushError($"Font missing: {path}. Run apps/godot/tools/assets.mjs and import the project.");
         return ThemeDB.FallbackFont;
     }
 }

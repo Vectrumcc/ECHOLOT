@@ -2,8 +2,8 @@
 services:
   relay:
     build:
-      context: ..
-      dockerfile: relay/Dockerfile
+      context: ../..
+      dockerfile: server/relay/Dockerfile
     image: echolot-relay
     restart: unless-stopped
     # Only for the reverse proxy on the same computer, never for the internet.

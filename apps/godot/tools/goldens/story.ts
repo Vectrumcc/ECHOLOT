@@ -1,6 +1,6 @@
 // story-<style>-<ending>-<lang>.json.gz: the whole story played by the bot · story-m0-m1.json.gz: only the first two missions
-import { init, makeGame } from '../../../tests/storysim.ts';
-import { clamp, lookQuat } from '../../../src/core/math';
+import { init, makeGame } from '../../../web/tests/storysim.ts';
+import { clamp, lookQuat } from '../../../web/src/core/math';
 import { Vector3 } from 'three';
 import type { Context, Instance } from './common';
 

@@ -1,9 +1,9 @@
 // flight.json: ship physics on the real Moon terrain (scripted input, autoland) and the cruise from the Earth to the Moon
-import { Terrain } from '../../../src/render/terrain';
-import { HeightField } from '../../../src/world/height';
-import { PLACE } from '../../../src/world/places';
-import { latLonToDir } from '../../../src/core/math';
-import { makeGame } from '../../../tests/storysim.ts';
+import { Terrain } from '../../../web/src/render/terrain';
+import { HeightField } from '../../../web/src/world/height';
+import { PLACE } from '../../../web/src/world/places';
+import { latLonToDir } from '../../../web/src/core/math';
+import { makeGame } from '../../../web/tests/storysim.ts';
 import { heightInit, q4, v3, type Context, type Instance } from './common';
 
 const DT = 1 / 60;

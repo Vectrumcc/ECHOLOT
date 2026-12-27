@@ -4,7 +4,7 @@ using Echolot.Core.Game;
 namespace Echolot.Tests.Audio;
 
 /// <summary>
-/// The silent engine of godot/tools/goldens/score.ts and sound.ts: its time is the time of the game, a one-shot lasts as long as
+/// The silent engine of apps/godot/tools/goldens/score.ts and sound.ts: its time is the time of the game, a one-shot lasts as long as
 /// its bars say, no line has a recording. Whoever wants to know what is asked of it derives from it.
 /// </summary>
 internal class SilentEngine(GameCore g) : IAudioEngine

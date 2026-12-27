@@ -325,7 +325,7 @@ internal sealed class OldRelay : IDisposable
         At = new IPEndPoint(IPAddress.Loopback, port);
         Directory.CreateDirectory(Path.Combine(_folder, "dist"));
         File.WriteAllText(Path.Combine(_folder, "dist/index.html"), "<!doctype html><html><head></head><body></body></html>");
-        File.Copy(Path.Combine(Golden.Root, "start.mjs"), Path.Combine(_folder, "start.mjs"));
+        File.Copy(Path.Combine(Golden.Web, "start.mjs"), Path.Combine(_folder, "start.mjs"));
         _node = Process.Start(new ProcessStartInfo("node", ["start.mjs", "--no-open"])
         {
             WorkingDirectory = _folder, Environment = { ["PORT"] = port.ToString() }, RedirectStandardOutput = true,

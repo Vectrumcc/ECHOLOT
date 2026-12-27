@@ -1,13 +1,13 @@
 // wire-<scene>.json.gz: packets of three simulated players, as sent and as decoded by the receiver's check
 // wire-records.json.gz: single records of the binary formats, encoded and decoded
-import { LoopHub } from '../../../src/crew/net/loop';
-import * as WIRE from '../../../src/crew/wire';
-import { check, cleanName, contentHash } from '../../../src/crew/check';
-import { markOf, sha } from '../../../src/crew/hash';
-import { PHASES } from '../../../src/crew/types';
+import { LoopHub } from '../../../web/src/crew/net/loop';
+import * as WIRE from '../../../web/src/crew/wire';
+import { check, cleanName, contentHash } from '../../../web/src/crew/check';
+import { markOf, sha } from '../../../web/src/crew/hash';
+import { PHASES } from '../../../web/src/crew/types';
 import { Quaternion, Vector3 } from 'three';
 import type { Context, Instance } from './common';
-export { bot, join } from '../../../tests/crewsim.ts';
+export { bot, join } from '../../../web/tests/crewsim.ts';
 
 const DT = 1 / 30;
 const SAVE_KEY = 'echolot.save.v1';
@@ -73,7 +73,7 @@ async function saveAt(c: Context, stage: string) {
   if (!save) throw new Error('no save at ' + stage);
   return save as string;
 }
-export { init, makeGame } from '../../../tests/storysim.ts';
+export { init, makeGame } from '../../../web/tests/storysim.ts';
 
 async function scene(c: Context, s: (typeof SCENES)[string]) {
   const save = s.from ? await saveAt(c, s.from) : null, code = 'ABCDEFGH', hub = new LoopHub({ seed: 1 }), players: any[] = [], packets: any[] = [];

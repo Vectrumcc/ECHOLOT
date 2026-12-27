@@ -3,7 +3,7 @@ using Echolot.Core.Crew;
 
 namespace Echolot.Tests.Crew;
 
-/// <summary>Reference data of the co-op part (godot/tools/goldens/crew.ts and wire.ts).</summary>
+/// <summary>Reference data of the co-op part (apps/godot/tools/goldens/crew.ts and wire.ts).</summary>
 internal static class CrewGolden
 {
     private static readonly Lazy<JsonElement> File = new(() => Golden.Load("crew"));

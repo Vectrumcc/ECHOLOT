@@ -26,13 +26,13 @@ public sealed partial class MissionsOuterTests(Xunit.Abstractions.ITestOutputHel
 
     // ---------- Against the source of the browser version ----------
 
-    private static string Browser(string mission) => File.ReadAllText(Path.Combine(Golden.Root, "src", "story", "crew", mission + ".ts"));
+    private static string Browser(string mission) => File.ReadAllText(Path.Combine(Golden.Web, "src", "story", "crew", mission + ".ts"));
 
     /// <summary>All parts of the ported mission, for example M7.cs and M7.Storm.cs.</summary>
     private static string Ported(string mission)
     {
         var name = mission.ToUpperInvariant();
-        var files = Directory.GetFiles(Path.Combine(Golden.Root, "godot", "core", "Story", "Coop"), name + "*.cs");
+        var files = Directory.GetFiles(Golden.PathOf("core", "Story", "Coop"), name + "*.cs");
         return string.Join("\n", files.Where(f => Path.GetFileName(f).StartsWith(name + ".")).Order(StringComparer.Ordinal).Select(File.ReadAllText));
     }
 

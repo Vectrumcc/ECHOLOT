@@ -1,6 +1,7 @@
-# Only what the relay needs; the game would be hundreds of MB.
+# Only what the relay needs; the games would be hundreds of MB.
 *
-!Directory.Build.props
-!relay/Echolot.Relay.csproj
-!relay/Program.cs
-!core/Crew/Net/*.cs
+!apps/godot/Directory.Build.props
+!apps/godot/core/Crew/Net/*.cs
+!server/relay/Directory.Build.props
+!server/relay/Echolot.Relay.csproj
+!server/relay/Program.cs

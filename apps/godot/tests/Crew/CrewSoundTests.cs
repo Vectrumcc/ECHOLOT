@@ -27,7 +27,7 @@ public sealed class CrewSoundTests(ITestOutputHelper output) : IDisposable
         public override string ToString() => $"{What} {Id} [{string.Join(", ", Values)}] {string.Join(", ", (Options ?? []).Select(o => $"{o.Item1}={o.Item2}"))}";
     }
 
-    /// <summary>The silent engine of godot/tools/goldens/crewsound.ts.</summary>
+    /// <summary>The silent engine of apps/godot/tools/goldens/crewsound.ts.</summary>
     private sealed class TapeEngine(GameCore g) : SilentEngine(g)
     {
         public readonly Queue<Asked> Calls = new();

@@ -2,18 +2,18 @@
 //
 // On your own computer, in a normal window (about a minute per scene on the build machine, longer on a slow one):
 //
-//   node godot/tools/webperf.mjs --visible --scenes cockpit,landing,moon,station --out ~/web-perf.json
+//   node apps/godot/tools/webperf.mjs --visible --scenes cockpit,landing,moon,station --out ~/web-perf.json
 //
 // Plug the laptop in, close other programs, and leave the window in front until the numbers appear.
 // Needed once: npm install && npm install --no-save playwright && npx playwright install chromium
 //
 // On the build machine, without a window:
-//   SIZE=1400x900 godot/tools/gpu-lock.sh godot/tools/offscreen.sh node godot/tools/webperf.mjs
+//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/webperf.mjs
 //
 //   --scenes a,b   some of: cockpit landing moon station cave jupiter dive triton (default: all)
 //   --seconds 20   measuring time per scene
 //   --quality      niedrig, mittel (default) or hoch
-//   --out file     default godot/goldens/web-perf.json. Scenes measured earlier on the same computer are kept
+//   --out file     default apps/godot/goldens/web-perf.json. Scenes measured earlier on the same computer are kept
 //   --note text    stored with the numbers
 //   --provisional  marks the numbers as provisional
 //   --pictures dir saves what the scene shows at the start and at the end
@@ -93,7 +93,7 @@ const option = (name, fallback) => {
 function fail(text) { console.error(text); process.exit(2); }
 const visible = flag('visible'), check = flag('check'), provisional = flag('provisional');
 const names = option('scenes', Object.keys(SCENES).join()).split(','), seconds = +option('seconds', 20), quality = option('quality', 'mittel');
-const out = path.resolve(option('out', ROOT + '/godot/goldens/web-perf.json')), note = option('note', null), pictures = option('pictures', null);
+const out = path.resolve(option('out', ROOT + '/apps/godot/goldens/web-perf.json')), note = option('note', null), pictures = option('pictures', null);
 if (args.length) fail('Unknown: ' + args.join(' '));
 for (const n of names) if (!SCENES[n]) fail(`Unknown scene "${n}". There are: ${Object.keys(SCENES).join(' ')}`);
 if (!['niedrig', 'mittel', 'hoch'].includes(quality)) fail('Quality is niedrig, mittel or hoch');
@@ -234,7 +234,7 @@ if (Object.keys(scenes).length) {
   const same = old && old.machine?.name === machine.name && old.gpu === gpu && old.quality === quality;
   const all = { ...(same ? old.scenes : {}), ...scenes }, sorted = Object.fromEntries(Object.keys(SCENES).filter((n) => all[n]).map((n) => [n, all[n]]));
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify({ about: 'Frame times in milliseconds. Method: godot/tools/webperf.mjs', machine, gpu, resolution: [1280, 720], quality, window: visible ? 'visible' : 'offscreen', scenes: sorted }, null, 1) + '\n');
+  fs.writeFileSync(out, JSON.stringify({ about: 'Frame times in milliseconds. Method: apps/godot/tools/webperf.mjs', machine, gpu, resolution: [1280, 720], quality, window: visible ? 'visible' : 'offscreen', scenes: sorted }, null, 1) + '\n');
   console.log(`\n${gpu}\n1280x720, quality "${quality}", ${machine.cpu}\nSaved: ${out}`);
 }
 process.exit(failed ? 1 : 0);

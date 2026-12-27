@@ -1,8 +1,8 @@
 // Runs in the browser, started by ../audioweb.mjs: reference data from the real WebAudio and the real AudioEngine.
 // Sounds are calculated (see `sound`), so that the port can make the same ones and compare sample by sample.
-import { AudioEngine } from '../../../src/audio/AudioEngine';
-import manifest from '../../../src/audio/manifest.json';
-import { impulse, type SpaceId } from '../../../src/audio/spaces';
+import { AudioEngine } from '../../../web/src/audio/AudioEngine';
+import manifest from '../../../web/src/audio/manifest.json';
+import { impulse, type SpaceId } from '../../../web/src/audio/spaces';
 
 const RATE = 48000;
 

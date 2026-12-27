@@ -1,0 +1,15 @@
+{
+  "name": "echolot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ECHOLOT – ein Weltraum-Erkundungsspiel durch das echte Sonnensystem",
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "start": "node apps/web/start.mjs",
+    "dev": "npm run dev -w apps/web --",
+    "build": "npm run build -w apps/web --",
+    "typecheck": "npm run typecheck -w apps/web --"
+  }
+}

@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Object3D, Quaternion, Vector3 } from 'three';
-import { latLonToDir, lookQuat } from '../../../src/core/math';
-import { MachineFx } from '../../../src/entities/schuerfer';
-import { NUM, Prospector } from '../../../src/game/machines';
-import { Carry } from '../../../src/story/carry';
-import { BODY } from '../../../src/world/bodies';
-import { World } from '../../../src/world/world';
+import { latLonToDir, lookQuat } from '../../../web/src/core/math';
+import { MachineFx } from '../../../web/src/entities/schuerfer';
+import { NUM, Prospector } from '../../../web/src/game/machines';
+import { Carry } from '../../../web/src/story/carry';
+import { BODY } from '../../../web/src/world/bodies';
+import { World } from '../../../web/src/world/world';
 import { q4, v3, type Context, type Instance } from './common';
 
 /** Bumps of a few centimetres, from the direction alone */

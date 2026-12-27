@@ -106,7 +106,7 @@ class Part:
         self.folder.mkdir(parents=True)
         mine.touch()
         env = dict(os.environ, PUBLIC_URL=f'http://127.0.0.1:{port}', PORT=str(port), LISTEN='127.0.0.1')
-        dll = HERE / 'relay/bin/Debug/net10.0/echolot-relay.dll'
+        dll = HERE / '../../server/relay/bin/Debug/net10.0/echolot-relay.dll'
         self.relay = None if address else subprocess.Popen(['dotnet', str(dll)], env=env, stdout=open(self.folder / 'relay.log', 'w'), stderr=subprocess.STDOUT)
         self.games = [Game(self.folder, seat, address or f'ws://127.0.0.1:{port}/__crew', self.start) for seat in range(3)]
 
@@ -221,7 +221,7 @@ def main():
     skip = {option('--folder', None), option('--port', None), option('--relay', None)}
     names = [a for a in sys.argv[1:] if a in PARTS and a not in skip] or list(PARTS)
     folder, port = Path(option('--folder', '/tmp/echolot-crewgame')).resolve(), int(option('--port', '4390'))
-    for project in ('game/Echolot.csproj', 'relay/Echolot.Relay.csproj'):
+    for project in ('game/Echolot.csproj', '../../server/relay/Echolot.Relay.csproj'):
         subprocess.run(['dotnet', 'build', str(HERE / project), '-v', 'q', '--nologo'], check=True, stdout=subprocess.DEVNULL)
     return 0 if all([Part(n, folder, port, option('--relay', None)).run() for n in names]) else 1
 

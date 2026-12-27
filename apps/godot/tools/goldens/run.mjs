@@ -1,5 +1,5 @@
-// Writes the reference data in godot/goldens from the TypeScript game, without a browser.
-//   node godot/tools/goldens/run.mjs [name…]     all exporters, or only the named ones (ephemeris height tiles …)
+// Writes the reference data in apps/godot/goldens from the TypeScript game, without a browser.
+//   node apps/godot/tools/goldens/run.mjs [name…]     all exporters, or only the named ones (ephemeris height tiles …)
 //   story:m0-m1                                  only one part of an exporter that is split (see PARTS)
 //   --out <dir>   other target folder            --twice   run everything two times and compare byte for byte
 // Every exporter (or part) gets its own process and its own copy of the game code. At most three run at the same time.
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
-import { HOME, as, bundle, free, load, macro, makeEnv, rng } from '../../../tests/baseline/env.mjs';
+import { HOME as WEB, as, bundle, free, load, macro, makeEnv, rng } from '../../../web/tests/baseline/env.mjs';
 
 const NAMES = ['ephemeris', 'height', 'tiles', 'atmosphere', 'bodies', 'flight', 'eva', 'evaship', 'story', 'wire', 'crew', 'score', 'sound', 'ui', 'screens', 'looks', 'plumes', 'weather', 'dive', 'displays', 'machinefx', 'shipfx', 'clouds', 'rocksites', 'lake', 'icesites', 'conamaracrew', 'crewparts', 'crewfigures', 'crewsound'];
 // Slow exporters are split into parts that run independently, each writing its own file.
@@ -23,10 +23,11 @@ const option = (name, fallback) => {
   const i = args.indexOf('--' + name);
   return i < 0 ? fallback : args[i + 1];
 };
+const HOME = path.resolve(WEB, '../..'); // of the repository; the game code is in WEB
 const cwd = process.cwd();
-const out = path.resolve(cwd, option('out', path.join(HOME, 'godot/goldens')));
+const out = path.resolve(cwd, option('out', path.join(HOME, 'apps/godot/goldens')));
 const child = option('child', null);
-process.chdir(HOME);
+process.chdir(WEB);
 
 if (child) {
   await exportOne(child);
@@ -87,7 +88,7 @@ async function exportOne(job) {
   const started = Date.now();
   // Node leaves "self" undefined; the terrain worker needs it.
   globalThis.self ??= globalThis;
-  const file = await bundle({ entry: path.join(HOME, 'godot/tools/goldens', name + '.ts'), out: path.join(HOME, 'node_modules/.goldens', `${name}-${process.pid}`) });
+  const file = await bundle({ entry: path.join(HOME, 'apps/godot/tools/goldens', name + '.ts'), out: path.join(HOME, 'node_modules/.goldens', `${name}-${process.pid}`) });
   // The game code draws from its own seeded generator. three.js also calls Math.random (four times per
   // object, for uuids); C# has no such calls, so they must not advance the generator of the game.
   const text = fs.readFileSync(file, 'utf8').replaceAll('Math.random', '__gameRandom');
@@ -95,7 +96,7 @@ async function exportOne(job) {
 
   const instances = [];
   const context = {
-    home: HOME,
+    home: WEB,
     /** Which part of a split exporter this process makes */
     part: part ?? null,
     macro,
@@ -112,7 +113,7 @@ async function exportOne(job) {
         return next();
       };
       env.fetch = async (url) => {
-        const target = path.join(HOME, 'public', String(url).replace(/^\//, ''));
+        const target = path.join(WEB, 'public', String(url).replace(/^\//, ''));
         return fs.existsSync(target) ? new Response(fs.readFileSync(target)) : new Response(null, { status: 404 });
       };
       // Exporters that build a terrain ask nothing of its threads; those that need answers call the worker themselves.

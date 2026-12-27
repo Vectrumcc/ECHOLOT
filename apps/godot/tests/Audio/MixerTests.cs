@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace Echolot.Tests.Audio;
 
-/// <summary>The recordings of the game, unpacked from godot/game/assets.</summary>
+/// <summary>The recordings of the game, unpacked from apps/godot/game/assets.</summary>
 internal static class Recordings
 {
     public static byte[] Read(string path) => File.ReadAllBytes(Golden.PathOf("game", "assets", path));

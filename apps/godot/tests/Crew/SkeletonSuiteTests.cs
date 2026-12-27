@@ -19,7 +19,7 @@ public sealed class SkeletonSuiteTests
     [InlineData("voice-en", 1)]
     public void Recordings_of_all_lines(string folder, int language)
     {
-        var path = Path.Combine(Golden.Root, "public", "assets", folder);
+        var path = Path.Combine(Golden.Web, "public", "assets", folder);
         var recordings = JsonNode.Parse(File.ReadAllText(Path.Combine(path, "index.json")))!.AsObject();
         var lengths = WorldData.Read<Dictionary<string, double[]>>("durations.json");
         var wrong = new List<string>();
@@ -53,7 +53,7 @@ public sealed class SkeletonSuiteTests
         Assert.Null(b.Storage.Get(CoopSaves.NewestKey));
     }
 
-    /// <summary>godot/cloud/crew.sh runs the long tests by their suite: without this trait nobody would run them.</summary>
+    /// <summary>apps/godot/cloud/crew.sh runs the long tests by their suite: without this trait nobody would run them.</summary>
     [Fact]
     public void Every_long_test_belongs_to_a_suite()
     {

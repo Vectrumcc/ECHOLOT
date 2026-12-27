@@ -44,11 +44,11 @@ const files = (dir) => readdirSync(dir, { withFileTypes: true, recursive: true }
  * `out` is relative to game/assets, `src` is absolute.
  */
 export function makePlan(repo) {
-  const root = join(repo, 'public/assets');
+  const root = join(repo, 'apps/web/public/assets');
   const jobs = [];
   const left = { bundle: [], unused: [], fonts: [] };
   const problems = [];
-  const manifest = join(repo, 'src/audio/manifest.json');
+  const manifest = join(repo, 'apps/web/src/audio/manifest.json');
   const clips = readClips(manifest);
   const voices = { voice: readVoices(root, 'voice'), 'voice-en': readVoices(root, 'voice-en') };
   const seen = new Set();
@@ -83,14 +83,14 @@ export function makePlan(repo) {
   for (const rel of Object.keys(UNUSED)) if (!seen.has(rel)) problems.push(`${rel}: listed as unused but not on disk`);
 
   // Pictures of the interface: vite takes them from src/, the hashed copies in public/assets are left out above.
-  for (const file of files(join(repo, 'src/ui/thumbs'))) {
-    jobs.push({ out: `ui/thumbs/${file}`, kind: 'copy', src: join(repo, 'src/ui/thumbs', file) });
+  for (const file of files(join(repo, 'apps/web/src/ui/thumbs'))) {
+    jobs.push({ out: `ui/thumbs/${file}`, kind: 'copy', src: join(repo, 'apps/web/src/ui/thumbs', file) });
   }
-  jobs.push({ out: 'ui/cockpit.webp', kind: 'copy', src: join(repo, 'src/crew/ui/cockpit.webp') });
+  jobs.push({ out: 'ui/cockpit.webp', kind: 'copy', src: join(repo, 'apps/web/src/crew/ui/cockpit.webp') });
 
   // Baked light of the caves (tools/sites/bake_occ.mjs), next to the code of the places.
-  for (const file of files(join(repo, 'src/entities/sites/data')).filter((f) => f.endsWith('.bin'))) {
-    jobs.push({ out: `sites/${file}`, kind: 'gunzip', src: join(repo, 'src/entities/sites/data', file) });
+  for (const file of files(join(repo, 'apps/web/src/entities/sites/data')).filter((f) => f.endsWith('.bin'))) {
+    jobs.push({ out: `sites/${file}`, kind: 'gunzip', src: join(repo, 'apps/web/src/entities/sites/data', file) });
   }
 
   for (const [family, weights] of Object.entries(FONTS)) {

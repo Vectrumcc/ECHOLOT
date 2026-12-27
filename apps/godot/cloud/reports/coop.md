@@ -66,7 +66,7 @@
 
 ## G2: network
 
-**Built:** `core/Crew/Net/{Relay,Relay.Client,RelayOptions,HttpRequest,RelayLink,Nets}.cs`. One class `Relay`, used inside the game of whoever opens a ship at home and in `godot/relay`.
+**Built:** `core/Crew/Net/{Relay,Relay.Client,RelayOptions,HttpRequest,RelayLink,Nets}.cs`. One class `Relay`, used inside the game of whoever opens a ship at home and in `server/relay`.
 
 **Tests:** 64 of 64 (`tests/Crew/{Relay,RelayLink,RelayHarsh,Boarding}Tests.cs`), run over real sockets on this one computer:
 - the checks of `tests/relay.mjs` without browser tabs and claude.ai rooms, `Relay_RejectsCodeGuessing`, `Relay_Restart_PlayersReturn` (same seats within 15 s), all limits of CREW.md 3.7, trust in the proxy header,
@@ -96,7 +96,7 @@ Some tests of "at home" need a private address on the computer (192.168.x.x or s
 
 ## G2b: relay as a container
 
-**Built:** `godot/relay/{Echolot.Relay.csproj,Program.cs,Dockerfile,Dockerfile.dockerignore,compose.yaml,README.md,load.mjs}`. Nothing was deployed.
+**Built:** `server/relay/{Echolot.Relay.csproj,Program.cs,Dockerfile,Dockerfile.dockerignore,compose.yaml,README.md,load.mjs}`. Nothing was deployed.
 
 **Tests:** Docker works in the cloud machine once the daemon has been started by hand. The image was built (147 MB) and run with the settings of `compose.yaml` (user 1654, health check "healthy"). After the last change of the relay both were built and measured again. Load test (`relay/load.mjs`) with 16 crews of four, everybody 10 states a second of 3900 bytes, the largest the game sends, 45 s:
 

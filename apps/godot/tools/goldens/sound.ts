@@ -3,11 +3,11 @@
 // The engine is silent: Node has no WebAudio.
 import fs from 'node:fs';
 import path from 'node:path';
-import '../../../tests/audio_check.ts';
-import { AudioEngine, trackBars } from '../../../src/audio/AudioEngine';
-import { Sound } from '../../../src/audio/director';
-import { Score } from '../../../src/audio/score';
-import { sync } from '../../../src/entities/creatures/rhythm';
+import '../../../web/tests/audio_check.ts';
+import { AudioEngine, trackBars } from '../../../web/src/audio/AudioEngine';
+import { Sound } from '../../../web/src/audio/director';
+import { Score } from '../../../web/src/audio/score';
+import { sync } from '../../../web/src/entities/creatures/rhythm';
 import type { Context, Instance } from './common';
 import { everythingElse } from './soundrest';
 

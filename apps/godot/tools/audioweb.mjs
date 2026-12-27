@@ -1,6 +1,6 @@
 // Records reference data for the sound (plan tasks E2 and E3) from the real WebAudio. Needs a browser, but no graphics card.
 //
-//   node godot/tools/audioweb.mjs [nodes] [engine] [loudness]      without a name: all three
+//   node apps/godot/tools/audioweb.mjs [nodes] [engine] [loudness]      without a name: all three
 //   --twice                                                        records nodes and engine two times and compares
 //
 //   nodes      goldens/webaudio.json.gz       filters, ramps, panner, sources, limiter and rooms one by one
@@ -12,17 +12,17 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createServer } from 'vite';
-import { playwright, ROOT } from './webscene.mjs';
+import { playwright, ROOT, WEB } from './webscene.mjs';
 
 const args = process.argv.slice(2);
 const names = args.filter((a) => !a.startsWith('--'));
 const wanted = (name) => !names.length || names.includes(name);
-const GOLDENS = path.join(ROOT, 'godot/goldens');
+const GOLDENS = path.join(ROOT, 'apps/godot/goldens');
 
 const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'echolot-vite-'));
 const server = await createServer({
-  root: ROOT, logLevel: 'error', cacheDir: cache, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
-  optimizeDeps: { entries: ['godot/tools/audioweb/index.html', 'tests/audio_check.html'] },
+  root: WEB, logLevel: 'error', cacheDir: cache, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null },
+  optimizeDeps: { entries: ['../godot/tools/audioweb/index.html', 'tests/audio_check.html'] },
 });
 await server.listen();
 const url = `http://127.0.0.1:${server.httpServer.address().port}`;
@@ -43,7 +43,7 @@ async function open(at, before) {
 
 async function record(name, file) {
   const once = async () => {
-    const page = await open('/godot/tools/audioweb/index.html');
+    const page = await open('/@fs' + path.join(ROOT, 'apps/godot/tools/audioweb/index.html'));
     const text = JSON.stringify(await page.evaluate(`window.${name}()`)) + '\n';
     await page.close();
     return text;

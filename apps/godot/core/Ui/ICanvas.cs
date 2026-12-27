@@ -22,7 +22,7 @@ public readonly record struct Rgba(float R, float G, float B, float A = 1)
 
 /// <summary>
 /// Drawing with the methods of the browser's CanvasRenderingContext2D, so that pages written for it can be ported line by
-/// line and tested without a picture. The game draws them with Canvas2D (godot/game/Render), which also begins and ends a page.
+/// line and tested without a picture. The game draws them with Canvas2D (apps/godot/game/Render), which also begins and ends a page.
 /// </summary>
 /// <remarks>
 /// Instead of gradients as a style there are three shapes that carry their colours. A clip ends with Restore. Angles and

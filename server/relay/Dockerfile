@@ -1,11 +1,11 @@
-# Relay for playing ECHOLOT together over the internet. Build it from the folder "godot":
-#   docker build -f relay/Dockerfile -t echolot-relay .
+# Relay for playing ECHOLOT together over the internet. Build it from the main folder of the repository:
+#   docker build -f server/relay/Dockerfile -t echolot-relay .
 FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
-COPY Directory.Build.props ./
-COPY relay/Echolot.Relay.csproj relay/Program.cs relay/
-COPY core/Crew/Net/ core/Crew/Net/
-RUN dotnet publish relay -c ExportRelease -o /app
+COPY apps/godot/Directory.Build.props apps/godot/
+COPY apps/godot/core/Crew/Net/ apps/godot/core/Crew/Net/
+COPY server/relay/Directory.Build.props server/relay/Echolot.Relay.csproj server/relay/Program.cs server/relay/
+RUN dotnet publish server/relay -c ExportRelease -o /app
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0-alpine
 WORKDIR /app

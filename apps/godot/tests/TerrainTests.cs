@@ -18,7 +18,7 @@ public class TerrainTests(ITestOutputHelper output)
 
     private static byte[] Open(string path)
     {
-        var bytes = File.ReadAllBytes(Path.Combine(Root, "public", "assets", path));
+        var bytes = File.ReadAllBytes(Path.Combine(Web, "public", "assets", path));
         if (bytes is not [0x1f, 0x8b, ..]) return bytes;
         using var unpacked = new MemoryStream();
         using (var zipped = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress)) zipped.CopyTo(unpacked);

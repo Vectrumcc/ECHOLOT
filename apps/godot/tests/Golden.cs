@@ -4,16 +4,20 @@ using Echolot.Core.Maths;
 
 namespace Echolot.Tests;
 
-/// <summary>Reads reference data recorded from the browser version (godot/goldens).</summary>
+/// <summary>Reads reference data recorded from the browser version (apps/godot/goldens).</summary>
 public static class Golden
 {
+    /// <summary>The whole repository.</summary>
     public static readonly string Root = FindRoot();
+
+    /// <summary>The browser version.</summary>
+    public static readonly string Web = Path.Combine(Root, "apps", "web");
 
     /// <summary>From the place of this source file, so it also works with --artifacts-path outside the repository.</summary>
     private static string FindRoot([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", ".."));
 
-    public static string PathOf(params string[] parts) => Path.Combine([Root, "godot", .. parts]);
+    public static string PathOf(params string[] parts) => Path.Combine([Root, "apps", "godot", .. parts]);
 
     /// <summary>Loads name.json or name.json.gz.</summary>
     public static JsonElement Load(string name)

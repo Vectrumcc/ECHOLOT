@@ -414,7 +414,7 @@ public sealed class StoryTests(ITestOutputHelper output) : IDisposable
     public void Texts_AreCompleteInBothLanguages()
     {
         // Counted in the sources of the browser version themselves.
-        var root = Path.Combine(Golden.Root, "src", "story");
+        var root = Path.Combine(Golden.Web, "src", "story");
         var lines = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "lines.json")))!.AsArray().Where(l => l!["crew"] is null).ToList();
         var entries = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "log.json")))!.AsArray();
         Assert.Equal(lines.Select(l => (string)l!["id"]!), Lines.All.Select(l => l.Id));

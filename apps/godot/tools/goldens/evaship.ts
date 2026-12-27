@@ -1,8 +1,8 @@
 // evaship.json.gz: what eva.json does not cover: the hull of the ship, camera, lamps, getting out and in, footprints
 import { Matrix4, Vector3 } from 'three';
-import { Astronaut } from '../../../src/entities/astronaut';
-import { Footprints } from '../../../src/entities/footprints';
-import { U } from '../../../src/render/shared';
+import { Astronaut } from '../../../web/src/entities/astronaut';
+import { Footprints } from '../../../web/src/entities/footprints';
+import { U } from '../../../web/src/render/shared';
 import { q4, v3, type Context, type Instance } from './common';
 import { figureData, world } from './eva';
 

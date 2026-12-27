@@ -2,14 +2,14 @@
 // the sensor heads see past the hull, and a script of 700 frames at them; capsules: arc and light under the ice of Europa;
 // cabin: who sits where; mark: verdicts about landing places; pings: way of a look to the ground.
 import { Quaternion, Vector3 } from 'three';
-import { CabinCrew } from '../../../src/crew/cabincrew';
-import { Capsules } from '../../../src/crew/capsules';
-import { dirOf, Heads, PORTS } from '../../../src/crew/heads';
-import { Mark } from '../../../src/crew/mark';
-import { Pings } from '../../../src/crew/pings';
-import { DEG } from '../../../src/core/math';
-import { RY, STAGE } from '../../../src/entities/dive/layout';
-import { World } from '../../../src/world/world';
+import { CabinCrew } from '../../../web/src/crew/cabincrew';
+import { Capsules } from '../../../web/src/crew/capsules';
+import { dirOf, Heads, PORTS } from '../../../web/src/crew/heads';
+import { Mark } from '../../../web/src/crew/mark';
+import { Pings } from '../../../web/src/crew/pings';
+import { DEG } from '../../../web/src/core/math';
+import { RY, STAGE } from '../../../web/src/entities/dive/layout';
+import { World } from '../../../web/src/world/world';
 import { q4, v3, type Context, type Instance } from './common';
 
 const DT = 1 / 30, HEADS = ['mast', 'belly', 'stern'] as const, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);

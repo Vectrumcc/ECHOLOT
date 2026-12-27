@@ -1,5 +1,5 @@
 // Load test of the relay: 16 crews of four, everybody sends 10 whole states a second of 3900 bytes, the largest the game sends (CREW.md 3.2).
-//   node relay/load.mjs --pid <process of the relay> [--url ws://127.0.0.1:8080/__crew] [--seconds 45]
+//   node server/relay/load.mjs --pid <process of the relay> [--url ws://127.0.0.1:8080/__crew] [--seconds 45]
 // Needs Node 22. Start the relay with PUBLIC_URL=http://127.0.0.1:8080 and TRUSTED_PROXY=127.0.0.1 (for the container the gateway of its
 // network): this test stands in for the proxy, and every player comes from an address of their own. Exit code 1 if the relay needs more than 128 MB or a quarter of one core, loses somebody or delivers late.
 import fs from 'node:fs';

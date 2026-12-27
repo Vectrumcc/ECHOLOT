@@ -1,11 +1,11 @@
 // looks.json: what the ground of every body one can land on hands to its shaders, by the classes of the game itself:
 // all numbers of the material of the terrain, the look from a height, the tone of the picture and the set of rocks; and a small volume of cave light, whose data are made up
 import { Matrix4, PerspectiveCamera, Quaternion, Texture, Vector3 } from 'three';
-import { OccVolume } from '../../../src/entities/sites/common';
-import { Assets } from '../../../src/render/assets';
-import { Rocks } from '../../../src/render/rocks';
-import { loadExtras, Terrain } from '../../../src/render/terrain';
-import { LOOKS } from '../../../src/world/looks';
+import { OccVolume } from '../../../web/src/entities/sites/common';
+import { Assets } from '../../../web/src/render/assets';
+import { Rocks } from '../../../web/src/render/rocks';
+import { loadExtras, Terrain } from '../../../web/src/render/terrain';
+import { LOOKS } from '../../../web/src/world/looks';
 import { heightInit, LANDABLE, m16, q4, v3, type Context, type Instance } from './common';
 
 /** Heights above the reference radius, in m or (ending in R) in radii */

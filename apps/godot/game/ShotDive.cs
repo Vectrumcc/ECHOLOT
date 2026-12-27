@@ -25,7 +25,7 @@ internal static class ShotDive
     /// <summary>The recording let the scene run on for so many steps while the exposure settled (FRAMES in tools/shots.mjs).</summary>
     private const int Settling = 120;
 
-    /// <summary>As in godot/tools/views.mjs.</summary>
+    /// <summary>As in apps/godot/tools/views.mjs.</summary>
     private static readonly Dictionary<string, Way> Ways = new()
     {
         ["dive_grazers"] = new("graze", new DVec3(1.5, -3.6, 6.5), 40, 0),

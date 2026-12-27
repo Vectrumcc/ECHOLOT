@@ -4,7 +4,7 @@ from PIL import Image,ImageDraw,ImageFont,ImageFilter
 from scipy.ndimage import gaussian_filter,zoom
 from kit import *
 import kit
-S=4096; PX=1900; SS=2; FD=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../node_modules/@fontsource/')
+S=4096; PX=1900; SS=2; FD=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../../node_modules/@fontsource/')
 FN={'C':'barlow-condensed/files/barlow-condensed-latin-600-normal.woff2','CB':'barlow-condensed/files/barlow-condensed-latin-700-normal.woff2','CM':'barlow-condensed/files/barlow-condensed-latin-500-normal.woff2','M':'b612-mono/files/b612-mono-latin-400-normal.woff2','MB':'b612-mono/files/b612-mono-latin-700-normal.woff2'}
 _f={}
 def font(n,px): 

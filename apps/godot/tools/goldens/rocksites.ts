@@ -4,11 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { type InstancedBufferAttribute, type Mesh, Texture, Vector3 } from 'three';
-import { MarsMat, TitFilm } from '../../../src/entities/creatures';
-import Candor from '../../../src/entities/sites/candor';
-import { OccVolume, type VolOpts } from '../../../src/entities/sites/common';
-import Ligeia from '../../../src/entities/sites/ligeia';
-import { SQ } from '../../../src/render/squall';
+import { MarsMat, TitFilm } from '../../../web/src/entities/creatures';
+import Candor from '../../../web/src/entities/sites/candor';
+import { OccVolume, type VolOpts } from '../../../web/src/entities/sites/common';
+import Ligeia from '../../../web/src/entities/sites/ligeia';
+import { SQ } from '../../../web/src/render/squall';
 import { v3, type Context, type Instance } from './common';
 import { build, describePlace, makeGame, stand, walk, type Stage } from './sitekit';
 

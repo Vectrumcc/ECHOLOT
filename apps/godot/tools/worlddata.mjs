@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const root = path.resolve(import.meta.dirname, '../..');
-const outDir = path.join(root, 'godot/core/World/Data');
+const root = path.resolve(import.meta.dirname, '../../..');
+const outDir = path.join(root, 'apps/godot/core/World/Data');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echolot-worlddata-'));
 const entry = path.join(tmp, 'entry.ts');
-const world = path.join(root, 'src/world');
+const world = path.join(root, 'apps/web/src/world');
 fs.writeFileSync(entry, `export { BODIES } from '${world}/bodies'; export { PLACES } from '${world}/places'; export { LOOKS } from '${world}/looks';`);
 await build({ configFile: false, root, publicDir: false, logLevel: 'error', build: { ssr: entry, outDir: tmp, emptyOutDir: false, minify: false } });
 

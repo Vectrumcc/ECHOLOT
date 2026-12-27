@@ -7,7 +7,7 @@ using Echolot.Core.World;
 
 namespace Echolot.Tests;
 
-/// <summary>Clouds as a volume against src/render/clouds.ts (godot/goldens/clouds.json.gz).</summary>
+/// <summary>Clouds as a volume against src/render/clouds.ts (apps/godot/goldens/clouds.json.gz).</summary>
 public class CloudTests
 {
     internal static readonly JsonElement Data = Golden.Load("clouds");
@@ -41,7 +41,7 @@ public class CloudTests
 
     private static byte[] Noise()
     {
-        using var zipped = new GZipStream(File.OpenRead(Path.Combine(Golden.Root, "public", "assets", "gas", "noise128.bin.gz")), CompressionMode.Decompress);
+        using var zipped = new GZipStream(File.OpenRead(Path.Combine(Golden.Web, "public", "assets", "gas", "noise128.bin.gz")), CompressionMode.Decompress);
         using var raw = new MemoryStream();
         zipped.CopyTo(raw);
         return raw.ToArray();

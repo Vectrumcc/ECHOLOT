@@ -1,12 +1,12 @@
 // crewsound.json.gz: the sounds of the crew from the real classes src/crew/sound.ts and src/audio (director, foley, action) over a
 // silent engine. waves: the calculated sounds, thinned out; scenes: tapes of what the game shows, asks and hears.
 import { Quaternion, Vector3 } from 'three';
-import { Sound } from '../../../src/audio/director';
-import { Events } from '../../../src/core/events';
-import { newBody } from '../../../src/crew/body';
-import { CrewSound } from '../../../src/crew/sound';
-import { ShipState } from '../../../src/game/shipState';
-import { BODY } from '../../../src/world/bodies';
+import { Sound } from '../../../web/src/audio/director';
+import { Events } from '../../../web/src/core/events';
+import { newBody } from '../../../web/src/crew/body';
+import { CrewSound } from '../../../web/src/crew/sound';
+import { ShipState } from '../../../web/src/game/shipState';
+import { BODY } from '../../../web/src/world/bodies';
 import type { Context, Instance } from './common';
 
 const DT = 1 / 30, RATE = 48000;

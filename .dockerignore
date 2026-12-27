@@ -1,5 +1,8 @@
-node_modules
-dist
+# For the browser version. The relay has its own list: server/relay/Dockerfile.dockerignore
+**/node_modules
+**/dist
 .git
 docs
-tests
+apps/godot
+apps/web/tests
+server

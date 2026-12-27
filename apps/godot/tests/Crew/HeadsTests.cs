@@ -56,7 +56,7 @@ public class HeadsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The script of godot/tools/goldens/crewparts.ts, frame by frame.</summary>
+    /// <summary>The script of apps/godot/tools/goldens/crewparts.ts, frame by frame.</summary>
     [Fact]
     public void SameViewAsTheBrowserVersion()
     {

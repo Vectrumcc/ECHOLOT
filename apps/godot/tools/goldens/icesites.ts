@@ -2,13 +2,13 @@
 // classes of the browser version build them, from the true height data and models: anchors, meshes, obstacles, circles without
 // rocks, numbers of the materials, the fans and the choir with their state, how all of it answers the story, and walks of the suit.
 import { AnimationClip, Color, type InstancedMesh, type Mesh, type Points, Texture, Vector3 } from 'three';
-import { EncFan, TriChoir } from '../../../src/entities/creatures';
-import Conamara from '../../../src/entities/sites/conamara';
-import Damascus from '../../../src/entities/sites/damascus';
-import { blocks, fbm, lump, noise, rnd, smooth } from '../../../src/entities/sites/icekit';
-import TritonFeld from '../../../src/entities/sites/triton_feld';
-import Verona from '../../../src/entities/sites/verona';
-import { U } from '../../../src/render/shared';
+import { EncFan, TriChoir } from '../../../web/src/entities/creatures';
+import Conamara from '../../../web/src/entities/sites/conamara';
+import Damascus from '../../../web/src/entities/sites/damascus';
+import { blocks, fbm, lump, noise, rnd, smooth } from '../../../web/src/entities/sites/icekit';
+import TritonFeld from '../../../web/src/entities/sites/triton_feld';
+import Verona from '../../../web/src/entities/sites/verona';
+import { U } from '../../../web/src/render/shared';
 import { v3, type Context, type Instance } from './common';
 import { build, describePlace, loadModel, makeGame, measure, stand, walk, type Stage } from './sitekit';
 
