@@ -112,7 +112,7 @@ public static class MenuTexts
     public static Question QuitGame => new(Loc.L("Spiel beenden?", "Quit the game?"), Loc.L("Du kannst jederzeit wiederkommen.", "You can come back any time."), Quit.Label);
 
     /// <summary>Closing the program while flying together.</summary>
-    public static Question QuitCrew(ICrew crew, bool carries) => CrewPage.Leaving(crew, carries) with { Title = Loc.L("Spiel beenden?", "Quit the game?"), Yes = Quit.Label };
+    public static Question QuitCrew(ICrew crew, bool carries, bool phone = false) => CrewPage.Leaving(crew, carries, phone) with { Title = Loc.L("Spiel beenden?", "Quit the game?"), Yes = Quit.Label };
 
     // ---------- After the credits ----------
 
