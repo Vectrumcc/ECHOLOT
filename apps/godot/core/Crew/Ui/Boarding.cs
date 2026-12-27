@@ -44,7 +44,7 @@ public sealed class Boarding
     {
         g = game;
         _memory = memory;
-        _open = open ?? Nets.OpenNet;
+        _open = open ?? (way => Nets.OpenNet(way));
         _real = real ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         Name = new TextInput(Read(NameKey) ?? "", MaxName);
         Code = new TextInput("", 5, CleanCode, Nets.Alphabet);
@@ -75,7 +75,7 @@ public sealed class Boarding
     public bool CanOpen => !Busy;
     public bool CanJoin => !Busy && Nets.IsCode(Code.Text) && (!AtHome || Address.Text.Length > 0);
     /// <summary>Over the internet it does not work right now: the page offers to try it at home.</summary>
-    public bool OffersHome => !AtHome && Stopped is Stop.NotSetUp or Stop.NoRelay;
+    public bool OffersHome => !AtHome && Stopped is Stop.NotSetUp or Stop.NoRelay or Stop.NoPass;
     /// <summary>Something on the page looks different now.</summary>
     public event Action? Changed;
     /// <summary>The player is in the room: the lobby follows.</summary>
@@ -259,6 +259,7 @@ public sealed class Boarding
             StopAt(e.Why switch
             {
                 JoinFail.NotSetUp => Stop.NotSetUp,
+                JoinFail.NoPass => Stop.NoPass,
                 JoinFail.TooOften => Stop.TooOften,
                 JoinFail.Refused => Stop.Full,
                 _ => way switch { Online => Stop.NoRelay, Home { Address: null } => Stop.NotOpened, _ => Stop.NoShip },
