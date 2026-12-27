@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ECHOLOT
+GenericName=Space game
+GenericName[de]=Weltraumspiel
+Comment=Fly and walk through the solar system, alone or together
+Comment[de]=Allein oder gemeinsam durch das Sonnensystem fliegen und gehen
+Exec=echolot
+Icon=echolot
+Terminal=false
+Categories=Game;Simulation;
+StartupWMClass=ECHOLOT
