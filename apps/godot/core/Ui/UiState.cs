@@ -372,7 +372,7 @@ public sealed partial class UiState
     /// <summary>Without the mouse the ship cannot be steered: ask for a click after a while.</summary>
     private void AskForMouse(double real)
     {
-        var needed = Playing && !MenuOpen && !g.Input.Locked && g.Input.Enabled && g.Input.PadIdle > 4 && g.Get<Story.Bot>("bot") is not { Stopped: false };
+        var needed = Playing && !MenuOpen && g.Input.WantsMouse && !g.Input.Locked && g.Input.Enabled && g.Input.PadIdle > 4 && g.Get<Story.Bot>("bot") is not { Stopped: false };
         _freeTime = needed ? _freeTime + real : 0;
         // With a crew the pause menu does not open by itself when the mouse is lost: this line stands in for it.
         var ask = _freeTime > (g.Crew is null ? 1.6 : 0.25) && WindowFocused && !NeverAskForMouse;

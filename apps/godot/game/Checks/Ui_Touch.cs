@@ -1,0 +1,112 @@
+using Echolot.Core.Ui;
+using Echolot.Game.Ui;
+using Godot;
+
+namespace Echolot.Game.Checks;
+
+/// <summary>What everything about touch stands on: a finger is a finger and no mouse, sizes follow the dpi, and the last device used decides.</summary>
+public sealed class Ui_Touch : Check
+{
+    protected override async Task Run()
+    {
+        foreach (var (width, height, dpi) in UiBench.Phones)
+        {
+            var bench = UiBench.Phone(Root, width, height, dpi, Cutout.Left);
+            Sizes(bench, dpi);
+            bench.Close();
+        }
+        var phone = UiBench.Phone(Root, 2400, 1080, 420, Cutout.Right);
+        NoMouse(phone);
+        Devices(phone);
+        phone.Close();
+        TurnedRound();
+        Computer();
+        await NextFrame();
+    }
+
+    private void Sizes(UiBench bench, int dpi)
+    {
+        bench.Lab.Set("hud");
+        bench.Frames(2);
+        var m = bench.Ui.Metrics;
+        Expect(m.Touch && m.Rem >= 12.5f * m.Dp && m.Font(0.1f) >= 12 * m.Dp, $"{bench.Size} at {dpi} dpi: 1 rem is {m.Rem / m.Dp} dp");
+        Expect(m.Safe.Position.X == Mathf.Round(40 * m.Dp) && Mathf.IsEqualApprox(m.Safe.End.Y, m.Height - 24 * m.Dp) && m.Safe.End.X == m.Width, $"safe area {m.Safe}");
+    }
+
+    /// <summary>The first finger is also a mouse for the engine. The game must not hear of it.</summary>
+    private void NoMouse(UiBench bench)
+    {
+        bench.Lab.Set("lone");
+        bench.Ui.State.NeverAskForMouse = false;
+        var input = bench.Lab.Game.Input;
+        var middle = bench.Size / 2;
+        // Without a display nothing can capture the mouse; as if it had been before the first touch.
+        input.SetLocked(true);
+        Expect(input.OnTouch, "on a phone touch is not the default from the first frame");
+        bench.Lab.Finger(0, middle);
+        Expect(!input.Pressed("scan") && input.Held("scan") == 0, "a finger scans like the left mouse button");
+        bench.Lab.Finger(0, middle + new Vector2(80, 0));
+        Expect(input.MouseDX == 0, "a finger moves the view like a mouse");
+        Expect(input.Touch.Fingers == 1 && input.Active, "nobody notices the finger");
+        bench.Lab.Lift(0);
+        Expect(input.Locked, "a finger lets go of a mouse that is captured");
+        input.SetLocked(false);
+        bench.Frames(150);
+        Expect(!bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "a click into the picture is asked for");
+        bench.Ui.OpenPause();
+        bench.Ui.PopAll();
+        bench.Ui.OpenPause();
+        bench.Ui.Pop(bench.Ui.TopScreen!);
+        Expect(!input.Locked && input.OnTouch, "closing a menu captures the mouse");
+    }
+
+    private void Devices(UiBench bench)
+    {
+        bench.Lab.Set("lone");
+        var input = bench.Lab.Game.Input;
+        bench.Lab.Keys("W");
+        Expect(!input.OnTouch, "after a key touch is still the device in use");
+        bench.Lab.Finger(0, bench.Size / 2);
+        bench.Lab.Lift(0);
+        Expect(input.OnTouch, "a touch does not bring touch back");
+        bench.Lab.Send(new InputEventMouseMotion { Relative = new Vector2(9, 0), ScreenRelative = new Vector2(9, 0) });
+        Expect(!input.OnTouch, "a real mouse is taken for a finger");
+        bench.Frames(3);
+        Expect(bench.Ui.Metrics.Touch, "a keyboard at a phone makes the letters small");
+    }
+
+    private void TurnedRound()
+    {
+        var hole = Cutout.Left;
+        var bench = new UiBench(Root, 2400, 1080, size => ScreenShape.Bench(size.X, size.Y, 420, hole));
+        bench.Lab.Set("hud");
+        bench.Frames(3);
+        Expect(bench.Ui.Metrics.Safe.Position.X > 0, "no hole on the left");
+        hole = Cutout.Right;
+        bench.Frames(30);
+        Expect(bench.Ui.Metrics.Safe.Position.X == 0 && bench.Ui.Metrics.Safe.End.X < 2400, "turning the phone round is not noticed");
+        bench.Close();
+    }
+
+    /// <summary>Without a touchscreen nothing changes; a first finger on a laptop makes everything large enough for it.</summary>
+    private void Computer()
+    {
+        var bench = new UiBench(Root, 1280, 720);
+        bench.Lab.Set("hud");
+        bench.Ui.State.NeverAskForMouse = false;
+        bench.Frames(90);
+        var m = bench.Ui.Metrics;
+        Expect(!m.Touch && m.Rem == (float)HudLayout.Rem(1280, 720) && m.Edge == (float)HudLayout.Edge(1280, m.Rem), "sizes without touch have changed");
+        Expect(m.Safe == new Rect2(0, 0, 1280, 720), $"safe area without touch is {m.Safe}");
+        Expect(bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "without touch nobody asks for the mouse any more");
+        bench.Lab.Finger(0, new Vector2(100, 100));
+        bench.Lab.Lift(0);
+        bench.Frames(2);
+        Expect(bench.Ui.Metrics.Touch, "a touch on a laptop is not followed by sizes for fingers");
+        Expect(!bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "a click is still asked for after a touch");
+        bench.Lab.Keys("W");
+        bench.Frames(2);
+        Expect(!bench.Ui.Metrics.Touch, "a key does not bring the sizes back");
+        bench.Close();
+    }
+}

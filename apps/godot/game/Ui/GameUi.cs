@@ -83,12 +83,15 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private double _real, _dt;
     private ulong _last;
     private int _padBefore;
+    private ScreenShape _shape;
+    private double _shapeAt;
 
     public GameUi(GameCore game, HudSources? sources = null, MenuActions? actions = null)
     {
         g = game;
         _sources = sources ?? new HudSources();
         State = new UiState(g);
+        Shape = size => TouchScreen.Read(g.Input, size);
         _flow = new MenuFlow(g, State);
         _menus = new Menus(g, this, _flow, actions ?? new MenuActions());
         _markers = new Markers(g, _sources);
@@ -153,11 +156,28 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private void Resize()
     {
-        _m = Metrics.Of(GetViewport().GetVisibleRect().Size);
+        var size = GetViewport().GetVisibleRect().Size;
+        _shape = Shape(size);
+        _m = Metrics.Of(size, _shape);
         State.PageLength = HudLayout.PageLength(_m.Width, _m.Rem);
         foreach (var part in _parts) part.Fit(_m);
         foreach (var screen in _screens) screen.Fit(_m);
         _boot?.Fit(_m);
+    }
+
+    /// <summary>What the touchscreen is like, for a size of the window; None = sizes as in the browser version. The test bench has its own.</summary>
+    public Func<Vector2, ScreenShape> Shape { get; set; }
+
+    /// <summary>Sizes and places of everything, for whoever draws beside this class.</summary>
+    internal Metrics Metrics => _m;
+
+    /// <summary>Turning a phone by 180° moves the camera hole but keeps the size of the window, so nobody reports it. A first touch on a laptop is the same.</summary>
+    private void FollowShape(double real)
+    {
+        _shapeAt -= real;
+        if (_shapeAt > 0 && _shape.Touch == (g.Input.OnTouch || g.Input.TouchDevice)) return;
+        _shapeAt = 0.5;
+        if (Shape(GetViewport().GetVisibleRect().Size) != _shape) Resize();
     }
 
     /// <summary>The language has changed: every display draws its words again.</summary>
@@ -286,6 +306,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         }
         if (!Booting && _screens.Count > 0 && !_flow.Leaving && _screens[^1].Write(key)) return;
         if (key.CtrlPressed || key.MetaPressed) return;
+        // Only keys that lead through menus: letters may come from the keyboard on a touchscreen.
+        if (code == "Tab" || code.StartsWith("Arrow", StringComparison.Ordinal)) g.Input.DeskUsed();
         // Held keys go on through lists and pages; the photo mode knows itself what is held.
         if (key.Echo && !code.StartsWith("Arrow", StringComparison.Ordinal) && !code.StartsWith("Page", StringComparison.Ordinal)) return;
         Send(code == "Tab" && key.ShiftPressed ? "Shift+Tab" : code);
@@ -468,6 +490,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         _real = real;
         _dt = dt;
+        FollowShape(real);
         State.Update(dt, real);
         if (State.Clock > _autolandEnded)
         {

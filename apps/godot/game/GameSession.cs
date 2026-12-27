@@ -60,6 +60,7 @@ public sealed partial class GameSession : Node
     {
         Loc.Lang = Loc.Parse(Storage.Get(Settings.LangKey), OS.GetLocaleLanguage() == "de" ? Lang.De : Lang.En);
         G = new GameCore(Storage, Seed) { Warn = Report };
+        G.Input.TouchDevice = TouchScreen.Phone;
         Host = Main.BuildPicture(this, G);
 
         // The order of src/main.ts. Pictures belong to BuildPicture.

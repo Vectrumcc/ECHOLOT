@@ -39,14 +39,27 @@ public static class Style
 }
 
 /// <summary>Size of the window and the unit of all sizes, 1 rem of the style sheet.</summary>
-public readonly record struct Metrics(float Width, float Height, float Rem)
+/// <param name="Shape">The touchscreen, or None: then all sizes are those of the browser version.</param>
+public readonly record struct Metrics(float Width, float Height, float Rem, ScreenShape Shape = default)
 {
-    public static Metrics Of(Vector2 size) => new(size.X, size.Y, (float)HudLayout.Rem(size.X, size.Y));
+    public static Metrics Of(Vector2 size, ScreenShape shape = default) =>
+        new(size.X, size.Y, (float)(shape.Touch ? HudLayout.TouchRem(size.X, size.Y, shape.Dp) : HudLayout.Rem(size.X, size.Y)), shape);
+
+    /// <summary>Everything is as large as fingers and a small screen need it, and stays inside of <see cref="Safe"/>.</summary>
+    public bool Touch => Shape.Touch;
+    /// <summary>1/160 inch in px; 0 without a touchscreen.</summary>
+    public float Dp => (float)Shape.Dp;
+    /// <summary>Smallest side of anything that can be touched, px.</summary>
+    public float Target => Mathf.Ceil(48 * Dp);
+    /// <summary>Smallest distance between two things that can be touched, px.</summary>
+    public float Gap => Mathf.Ceil(8 * Dp);
+    /// <summary>The part of the picture without the camera hole and the bar for gestures; without a touchscreen all of it.</summary>
+    public Rect2 Safe => new((float)Shape.Left, (float)Shape.Top, Width - (float)(Shape.Left + Shape.Right), Height - (float)(Shape.Top + Shape.Bottom));
 
     /// <summary>Distance of the displays from the edge of the picture.</summary>
-    public float Edge => (float)HudLayout.Edge(Width, Rem);
+    public float Edge => Touch ? Mathf.Round(16 * Dp) : (float)HudLayout.Edge(Width, Rem);
     /// <summary>A thin line: whole pixels, at least one.</summary>
     public float Line => Mathf.Floor(Mathf.Max(1, Rem / 16));
     /// <summary>Font size in px.</summary>
-    public int Font(float rem) => Mathf.Max(1, Mathf.RoundToInt(rem * Rem));
+    public int Font(float rem) => Touch ? HudLayout.FontSize(rem, Rem, Dp) : Mathf.Max(1, Mathf.RoundToInt(rem * Rem));
 }

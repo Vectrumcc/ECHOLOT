@@ -1,4 +1,5 @@
 using Echolot.Core;
+using Echolot.Core.Ui;
 using Echolot.Game.Dev;
 using Echolot.Game.Ui;
 using Godot;
@@ -11,14 +12,22 @@ internal sealed class UiBench
     private readonly SubViewport _window;
     private readonly Node _root;
 
-    public UiBench(Node root, int width, int height)
+    /// <param name="screen">As on a touchscreen of this kind: <see cref="Phone"/>.</param>
+    public UiBench(Node root, int width, int height, Func<Vector2, ScreenShape>? screen = null)
     {
         _root = root;
         _window = new SubViewport { Size = new Vector2I(width, height), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
-        Lab = new HudLab { Driven = true };
+        Lab = new HudLab { Driven = true, Screen = screen };
         root.AddChild(_window);
         _window.AddChild(Lab);
     }
+
+    /// <summary>The screens on which the mobile version has to work: pixels and dpi.</summary>
+    public static readonly (int Width, int Height, int Dpi)[] Phones = [(2400, 1080, 420), (1280, 720, 320), (1600, 720, 280), (3120, 1440, 560), (2560, 1600, 320), (2048, 1536, 264)];
+
+    /// <summary>A bench like a phone, in landscape.</summary>
+    public static UiBench Phone(Node root, int width, int height, double dpi, Cutout hole) =>
+        new(root, width, height, size => ScreenShape.Bench(size.X, size.Y, dpi, hole));
 
     public HudLab Lab { get; }
     public GameUi Ui => Lab.Interface;

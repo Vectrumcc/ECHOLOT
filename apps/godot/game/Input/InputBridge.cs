@@ -49,13 +49,37 @@ public sealed partial class InputBridge : Node
     public void Capture(bool on)
     {
         // Without the focus the system refuses; the interface then asks for a click.
-        on &= GetWindow().HasFocus();
+        on &= GetWindow().HasFocus() && g.Input.WantsMouse;
         Godot.Input.MouseMode = on ? Godot.Input.MouseModeEnum.Captured : Godot.Input.MouseModeEnum.Visible;
         g.Input.SetLocked(Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured);
     }
 
+    /// <summary>Sees every event before the interface does: which device is being used, and which fingers are on the glass.</summary>
+    public override void _Input(InputEvent e)
+    {
+        switch (e)
+        {
+            case InputEventScreenTouch { Pressed: true } touch:
+                g.Input.Touch.FingerDown(touch.Index);
+                break;
+            case InputEventScreenTouch touch:
+                g.Input.Touch.FingerUp(touch.Index);
+                break;
+            case InputEventMouseButton { Pressed: true } when !FromFinger(e):
+                g.Input.DeskUsed();
+                break;
+            case InputEventMouseMotion motion when !FromFinger(e) && motion.ScreenRelative.LengthSquared() > 4:
+                g.Input.DeskUsed();
+                break;
+        }
+    }
+
+    /// <summary>The engine makes a mouse out of the first finger. Menus live on that; while playing the finger would arrive twice.</summary>
+    private static bool FromFinger(InputEvent e) => e.Device == InputEvent.DeviceIdEmulation;
+
     public override void _UnhandledInput(InputEvent e)
     {
+        if (FromFinger(e)) return;
         switch (e)
         {
             case InputEventMouseMotion motion:
@@ -98,7 +122,12 @@ public sealed partial class InputBridge : Node
 
     // ---------- Gamepad ----------
 
-    private void PadChanged(long device, bool connected) => FindPad();
+    private void PadChanged(long device, bool connected)
+    {
+        var before = _pad;
+        FindPad();
+        if (before >= 0 != _pad >= 0) g.Input.PadPlugged(_pad >= 0);
+    }
 
     /// <summary>First gamepad with a known layout: wheels and pedals would only send nonsense.</summary>
     private void FindPad()
