@@ -62,6 +62,8 @@ struct Form<'a> {
     v: &'a Visit,
     what: Change,
     note: &'a str,
+    /// The present address, and what was typed in as the new one.
+    me: &'a str,
     email: &'a str,
 }
 
@@ -166,9 +168,10 @@ fn done(v: &Visit, what: &str) -> Response {
 }
 
 async fn form_page(v: Visit, what: Change) -> Shown {
-    let Some((tx, _)) = v.signed_in().await? else { return Ok(v.lead("/sign-in")) };
+    let Some((mut tx, who)) = v.signed_in().await? else { return Ok(v.lead("/sign-in")) };
+    let me = address(&mut tx, &who).await?;
     tx.commit().await?;
-    Ok(v.show(StatusCode::OK, &Form { v: &v, what, note: "", email: "" }))
+    Ok(v.show(StatusCode::OK, &Form { v: &v, what, note: "", me: &me, email: "" }))
 }
 
 async fn email_page(v: Visit) -> Shown {
@@ -202,12 +205,12 @@ async fn prove(p: &Posted, what: Change) -> Result<Result<Proven, Response>, sup
     };
     Ok(match found {
         Some((_, hash)) => Ok(Proven { who, email, hash }),
-        None => Err(refuse(p, what, v.t("Das Passwort stimmt nicht.", "The password is wrong."))),
+        None => Err(refuse(p, what, &email, v.t("Das Passwort stimmt nicht.", "The password is wrong."))),
     })
 }
 
-fn refuse(p: &Posted, what: Change, note: &str) -> Response {
-    p.v.show(StatusCode::BAD_REQUEST, &Form { v: &p.v, what, note, email: p.get("email") })
+fn refuse(p: &Posted, what: Change, me: &str, note: &str) -> Response {
+    p.v.show(StatusCode::BAD_REQUEST, &Form { v: &p.v, what, note, me, email: p.get("email") })
 }
 
 async fn change_password(p: Posted) -> Shown {
@@ -218,7 +221,7 @@ async fn change_password(p: Posted) -> Shown {
         Err(answer) => return Ok(answer),
     };
     if let Some(note) = v.weak(p.get("new"), &me.email.to_lowercase()) {
-        return Ok(refuse(&p, what, note));
+        return Ok(refuse(&p, what, &me.email, note));
     }
     let new = v.app.passwords.hash(p.get("new")).await?;
     let mut tx = v.app.db.with_account(me.who.account).await?;
@@ -240,11 +243,11 @@ async fn change_password(p: Posted) -> Shown {
 async fn change_email(p: Posted) -> Shown {
     let v = &p.v;
     let what = Change::Email;
-    let Some((new, key)) = email(p.get("email")) else { return Ok(refuse(&p, what, v.no_address())) };
     let me = match prove(&p, what).await? {
         Ok(me) => me,
         Err(answer) => return Ok(answer),
     };
+    let Some((new, key)) = email(p.get("email")) else { return Ok(refuse(&p, what, &me.email, v.no_address())) };
     if let Err(wait) = v.app.limits.take(Try::Mail, v.from) {
         return Ok(v.slow_down(wait, ""));
     }

@@ -1,4 +1,8 @@
 //! Tests over http against the real service and a real PostgreSQL 17 (README.md, "Tests").
 
 mod api;
+mod database;
+mod flood;
 mod kit;
+mod pages;
+mod start;
