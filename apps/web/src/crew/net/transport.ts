@@ -1,11 +1,11 @@
-import type { Net } from '../types'; import { hosted } from './hosted'; import { lan } from './lan'; import { tab } from './tab'; import Ticker from './ticker.worker.ts?worker';
-export type { Link, Net, OpenShip, PeerInfo } from '../types';
+import type { Net } from '../types'; import { lan } from './lan'; import { tab } from './tab'; import Ticker from './ticker.worker.ts?worker';
+export type { Link, Net, PeerInfo } from '../types';
 /** Ohne I, L, O, 0 und 1 */ export const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
 /** getRandomValues geht auch auf Seiten ohne https */ export function newCode(): string { let s = ''; const b = new Uint8Array(1); while (s.length < 5) { crypto.getRandomValues(b); if (b[0] < 248) s += ALPHABET[b[0] % 31]; } return s; }
 export const roomOf = (code: string) => 'crew-' + code.toLowerCase();
-/** Bester vorhandener Weg zu anderen: Seite auf claude.ai, eigenes Netz, Tabs. null = keiner. Einmal nach dem Start (main.ts), das Menü wartet nie darauf; jeder weitere Aufruf liefert dasselbe Ergebnis */
+/** Bester vorhandener Weg zu anderen: Vermittlung, Tabs. null = keiner. Einmal nach dem Start (main.ts), das Menü wartet nie darauf; jeder weitere Aufruf liefert dasselbe Ergebnis */
 export function openNet(): Promise<Net | null> { return (net ??= find()); } let net: Promise<Net | null> | undefined;
-async function find(): Promise<Net | null> { for (const f of [hosted, lan, tab]) try { const n = await f(); if (n) return n; } catch (e) { console.warn('Verbindung', e); } return null; }
+async function find(): Promise<Net | null> { for (const f of [lan, tab]) try { const n = await f(); if (n) return n; } catch (e) { console.warn('Verbindung', e); } return null; }
 
 const SLOW = 6000;
 /** Verborgener Tab: Der Browser zeichnet dort nicht mehr, also läuft in einer Mannschaft die Simulation ohne Bild aus dem Takt des Workers weiter (3.7). Einmal je Seite einrichten, wirkt nur solange g.crew steht. `slow` = sechs Sekunden lang keine fünf Schritte je Sekunde: Ein Host gibt dann ab (7.4), einmal je Verbergen. Kürzer nicht: Eine Ankunft lädt Gelände, auch dabei stockt es, und danach geht es weiter. Gibt die Abmeldung zurück */

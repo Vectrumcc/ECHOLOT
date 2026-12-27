@@ -4,8 +4,10 @@ const DEF: Settings = { quality: 'mittel', resolution: 1, dynamicRes: true, mast
 const K = 'echolot.settings.v1', KS = 'echolot.save.v1';
 export function loadSettings(): Settings { try { return { ...DEF, ...JSON.parse(localStorage.getItem(K) || '{}') }; } catch { return { ...DEF }; } }
 export function storeSettings(s: Settings) { try { localStorage.setItem(K, JSON.stringify(s)); } catch { /* privat */ } }
+/** Mit einem Konto liegen die Spielstände beim Abgleich (src/account/sync.ts), sonst nur in diesem Browser */
+export interface Vault { get(slot: 'journey' | 'crew' | 'crews'): any; /** false = nur im Speicher dieser Seite */ put(slot: 'journey' | 'crew' | 'crews', data: unknown): boolean; readonly lasting: boolean } export let vault: Vault | null = null; export const useVault = (v: Vault) => { vault = v; };
 /** Wo der Browser nichts speichern darf, reist der Spielstand hinter der Sprache in window.name mit: Sprachwechsel und „Zum Hauptmenü“ laden die Seite neu */
 const NAME = /^echolot:(de|en)(?::([^]*))?$/, carry = (s: string) => { try { window.name = `echolot:${NAME.exec(window.name)?.[1] ?? LANG}${s && ':' + s}`; } catch { /* Node */ } };
-export function loadSave<T>(): T | null { try { const s = localStorage.getItem(KS); if (s) return JSON.parse(s); } catch { /* privat */ } try { return JSON.parse(NAME.exec(window.name)?.[2] || 'null'); } catch { return null; } }
-export function storeSave(s: unknown) { const t = JSON.stringify(s); try { localStorage.setItem(KS, t); } catch { carry(t); } }
-export function clearSave() { try { localStorage.removeItem(KS); } catch { /* privat */ } try { if (NAME.exec(window.name)?.[2]) carry(''); } catch { /* Node */ } }
+export function loadSave<T>(): T | null { if (vault) return vault.get('journey'); try { const s = localStorage.getItem(KS); if (s) return JSON.parse(s); } catch { /* privat */ } try { return JSON.parse(NAME.exec(window.name)?.[2] || 'null'); } catch { return null; } }
+export function storeSave(s: unknown) { if (vault) { vault.put('journey', s); return; } const t = JSON.stringify(s); try { localStorage.setItem(KS, t); } catch { carry(t); } }
+export function clearSave() { if (vault) { vault.put('journey', null); return; } try { localStorage.removeItem(KS); } catch { /* privat */ } try { if (NAME.exec(window.name)?.[2]) carry(''); } catch { /* Node */ } }
