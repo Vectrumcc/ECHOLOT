@@ -547,6 +547,18 @@ public class TouchControlsTests
         Assert.True(open.Zone.W >= 48 * Dp && open.Zone.H >= 48 * Dp);
     }
 
+    /// <summary>The hint for the beam and its button are one and the same thing.</summary>
+    [Fact]
+    public void Prompts_TheBeamHasOneButton()
+    {
+        var b = new Bench();
+        b.Ui.Prompt("messen", "Messen: Mond", new PromptOpts("R", 0.6));
+        b.Frame();
+        var scan = Assert.Single(b.T.Shown, t => t.Action == "scan");
+        Assert.Equal(("scan", "Messen: Mond", 0.6), (scan.Name, scan.Word, scan.Progress));
+        Assert.DoesNotContain(b.T.Shown, t => t.Word == "Messen: Mond" && t != scan);
+    }
+
     [Fact]
     public void Subtitle_TapIsNextAndHoldingGoesOn()
     {

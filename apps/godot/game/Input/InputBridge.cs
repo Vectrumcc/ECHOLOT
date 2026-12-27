@@ -65,9 +65,16 @@ public sealed partial class InputBridge : Node
         {
             case InputEventScreenTouch { Pressed: true } touch:
                 g.Input.Touch.FingerDown(touch.Index);
+                _ui.Touch.Down(touch.Index, touch.Position.X, touch.Position.Y);
                 break;
             case InputEventScreenTouch touch:
+                // The system took it away, for a gesture of its own: nothing was meant by lifting it.
+                if (touch.Canceled) _ui.Touch.Cancel(touch.Index);
+                else _ui.Touch.Up(touch.Index);
                 g.Input.Touch.FingerUp(touch.Index);
+                break;
+            case InputEventScreenDrag drag:
+                _ui.Touch.Move(drag.Index, drag.Position.X, drag.Position.Y);
                 break;
             case InputEventMouseButton { Pressed: true } when !FromFinger(e):
                 g.Input.DeskUsed(mouse: true);

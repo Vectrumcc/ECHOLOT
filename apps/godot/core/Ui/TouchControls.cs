@@ -169,6 +169,9 @@ public sealed partial class TouchControls
 
     public void Up(int finger) => Up(finger, true);
 
+    /// <summary>The system has taken the finger away: what it held is let go, but nothing is done by it.</summary>
+    public void Cancel(int finger) => Up(finger, false);
+
     private void Up(int finger, bool counts)
     {
         Fresh();

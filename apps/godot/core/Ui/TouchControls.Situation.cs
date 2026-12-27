@@ -241,7 +241,7 @@ public sealed partial class TouchControls
         };
         var scan = g.Get<Scan>("scan");
         PromptView? prompt = null;
-        for (var i = 0; i < _ui.Prompts.Count; i++) if (_ui.Prompts[i] is { } p && (p.Id == "scan" || p.RawName == "R")) prompt = p;
+        for (var i = 0; i < _ui.Prompts.Count; i++) if (_ui.Prompts[i] is { } p && (p.Id == "scan" || (p.RawName == "R" && p.Id != "crew:ask"))) prompt = p;
         if (!may || !(prompt is { Bare: false } || scan is { Current: not null } or { Active: true } or { Fight: true } || _goal?.Kind == "scan" || _asked == "scan" || _scan.Down)) return;
         _scan.Action = "scan";
         _scan.Kind = TouchKind.Hold;
@@ -294,7 +294,7 @@ public sealed partial class TouchControls
         for (var i = 0; i < _ui.Prompts.Count; i++)
         {
             var p = _ui.Prompts[i];
-            if ((film && !p.Film && p.Id != "crew:ask" && p.Id != "crew:vote") || p.Id == "scan" || p.Id == "ui:maus" || n >= _prompts.Length) continue;
+            if ((film && !p.Film && p.Id != "crew:ask" && p.Id != "crew:vote") || p.Id == "scan" || (p.RawName == "R" && p.Id != "crew:ask") || p.Id == "ui:maus" || n >= _prompts.Length) continue;
             var t = _prompts[n++];
             t.Action = ActionOf(p);
             t.Kind = t.Action.Length == 0 ? TouchKind.Text : TouchKind.Stay;
