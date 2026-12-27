@@ -1,7 +1,0 @@
-Dieses Repository enthält alles, auch den Ordner "apps/web/public" (Karten, Modelle, Ton), der im ursprünglichen Quellpaket fehlte.
-Zum Selbstbauen: npm install && npm run build
-Starten: npm start. Mehr steht in README.md.
-
-This repository contains everything, including the folder "apps/web/public" (maps, models, sound) that the original source package left out.
-To build it yourself: npm install && npm run build
-To start: npm start. README.en.md has more.

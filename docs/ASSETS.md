@@ -555,7 +555,7 @@ CHECKED
 
 SIZE
 - My body folders are 92.2 MB including the color_lo.webp files; the 95 MB budget is met.
-- `public/assets` is 228 MB in total, above the 160 MB target in PLAN.md. That needs a decision from you.
+- `public/assets` is 228 MB in total, above the target of 160 MB. That needs a decision from you.
 - If you need more from me: the moon and mars height.bin files are 11.3 and 8.0 MB. Halving them to 2048x1024 saves about 14 MB.
 
 FILES (/home/user/echolot/public/assets/bodies/)

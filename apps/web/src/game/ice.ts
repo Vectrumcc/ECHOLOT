@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { Game, GameSystem } from '../core/game';
 import { clamp, damp, saturate } from '../core/math'; import { L } from '../core/i18n';
 import type { ScanPoint } from './scan'; import { HULL, IceChunks, type Chunk } from '../render/icechunks';
-/** Alle Zahlen des Eiskampfs (docs/PLAN_ACTION.md, Kapitel 4) */
+/** Alle Zahlen des Eiskampfs */
 export const ICE = { /** s Sammeln bis voll */ fill: 45, /** so viel schneller, wenn das letzte Stück weg ist */ rush: 2, /** s, dann ist Schluss, egal wie voll */ cap: 75, /** s Anflug */ eta: 8, /** m */ far: 450, /** halber Öffnungswinkel, in dem ein Stück auftaucht */ cone: (25 * Math.PI) / 180, /** s Strahl */ small: 0.5, big: 1.2, /** m Halbmesser */ rs: 4, rb: 8, /** Verlust je Treffer */ cost: 0.1, /** m um die Fontänenmitte: darüber Pause, darunter weiter (weit genug drin, dass es nicht gleich wieder umschlägt) */ out: 3000, back: 1400, /** m/s, solange das Eis fliegt: Ausweichen ja, Hinausschießen nur mit Umschalt */ speed: 180, /** Halbwinkel des Strahls um die Achse (Cockpit: Blick, Außenansicht: Nase) */ aim: 0.14,
   /** Sekunde und Größe (1 = Block) jedes Stücks: zwei Wellen, die dritte nur für den, dem noch Probe fehlt. Was vor dem Ende nicht mehr ankäme, fliegt gar nicht erst los */ plan: [[2.5, 0], [4.8, 0], [7.1, 0], [9.6, 1], [12.6, 0], [14.8, 0], [21.5, 0], [23.9, 1], [27.2, 0], [30, 1], [33.4, 0], [36, 1], [43, 0], [47.5, 0], [52, 1], [57, 0], [62, 0]] as [number, 0 | 1][], waves: [0, 6, 12] };
 export interface Piece extends Chunk { big: boolean; half: boolean; /** Restweg in s */ left: number; age: number; spin: Vector3; w: number; pos: Vector3; point: ScanPoint }

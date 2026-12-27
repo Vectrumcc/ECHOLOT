@@ -1,7 +1,7 @@
 # Vertrag: Kampf, Bauen, Spannung
 
-Was gebaut wird, steht in `docs/PLAN_ACTION.md` (Regeln, Zahlen, Ablauf; Kapitel 7 Technik). Hier: wer was besitzt und wie die Teile zusammenpassen.
-Es gelten `docs/ENGINE.md` (Achsen, `world.place`, `late()`, keine neuen Lichter, Emissives mit `g.pipeline.refLum`) und PLAN.md §3. Code dicht wie im Bestand, Kommentare deutsch,
+Regeln und Zahlen stehen oben in `src/game/{machines,ice,posts,storm}.ts`. Hier: wer was besitzt und wie die Teile zusammenpassen.
+Es gelten `docs/ENGINE.md` (Achsen, `world.place`, `late()`, keine neuen Lichter, Emissives mit `g.pipeline.refLum` und die Konventionen dort). Code dicht wie im Bestand, Kommentare deutsch,
 jeder sichtbare Text über `L('deutsch', 'english')` (Prüfung `node tools/i18n.mjs`), Namen: **Schürfer / prospector**, **Horchposten / listening post**, **Horcher / Listener**, **Trichter / horn**, **Messstrahl / scanner beam**.
 
 ## Schon vorhanden (Hauptstrang)

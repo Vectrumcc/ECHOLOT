@@ -131,7 +131,7 @@ Screenshots are in `/home/user/echolot/docs/screenshots/sites/`:
 - Other times of day; each site was judged at one sun position.
 
 ## Known weaknesses
-- **Triangle budget exceeded:** a frame of the whole scene, shadow passes included, has about 1.5–1.8 M triangles at daedalus, 2.0–2.3 M at candor and 1.7–1.9 M at ligeia. PLAN allows 1.2 M. Terrain alone is about 0.63 M in the main pass. Draw calls are fine at 42–88.
+- **Triangle budget exceeded:** a frame of the whole scene, shadow passes included, has about 1.5–1.8 M triangles at daedalus, 2.0–2.3 M at candor and 1.7–1.9 M at ligeia. The budget is 1.2 M. Terrain alone is about 0.63 M in the main pass. Draw calls are fine at 42–88.
 - **Daedalus walking route:** a straight line from the rack to `view` runs into the station, so the player has to walk around it. An autopilot or marker needs a waypoint.
 - **Daedalus visuals:** the gold foil looks blocky from under 1 m, and thin wires still show slight stair-stepping.
 - **Candor visuals:** the overhang model looks faceted up close. From the east, the rock shoulder differs slightly in colour from the terrain mound. The film is hidden beyond 45 m, because distant objects get no cave shadow.

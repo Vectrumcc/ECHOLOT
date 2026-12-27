@@ -1,6 +1,6 @@
 # Engine-Vertrag
 
-Lies zuerst PLAN.md (§3 Konventionen!). `window.__echolot` ist die `Game`-Instanz `g` (src/core/game.ts). Systeme = Klassen mit `name`, `init/update/late/onRef` (Interface `GameSystem`), registriert in `src/main.ts` per `g.add(new X(g))`, abrufbar mit `g.get('name')`.
+Lies zuerst die Konventionen am Ende (nicht verhandelbar). `window.__echolot` ist die `Game`-Instanz `g` (src/core/game.ts). Systeme = Klassen mit `name`, `init/update/late/onRef` (Interface `GameSystem`), registriert in `src/main.ts` per `g.add(new X(g))`, abrufbar mit `g.get('name')`.
 
 **Frame:** `input.beginFrame` → `world.update` → alle `system.update(dt)` (Simulation; genau eins schreibt `g.view.{pos,quat,fov,near,focus,focusOn}`) → Kamera steht → `lighting()` (setzt `U.*`) → alle `system.late(dt)` (hier Objekte mit `g.world.place(obj, truePos)` kamerarelativ setzen!) → Gelände/Himmel → Render-Pipeline (Szene HDR MSAA → Atmosphäre → `pipeline.passes` (ScreenPass) → Bloom → Belichtung → AgX → FXAA).
 
@@ -152,3 +152,18 @@ Vollständige Schnittstelle zum Bauen eines Ortes: Kopf von `sites/common.ts`. E
 - **Automatik (T):** `offer` sagt, was gerade geht (`pilot/land/alt/dive/walk/home`), `toggle()` schaltet. Jede Steuertaste übernimmt.
 - **Gespräche:** `radio.hurry` ist wahr, solange die Überspringen-Taste gehalten wird; `ctx.delay` läuft dann zehnmal so schnell.
 - **Prüfen:** `node tests/playthrough.mjs --style normal|ruhig|auto|eilig`, danach `node tests/legs.mjs <playlog.json>`: Entfernung, Dauer, Stille und Marke je Strecke.
+
+## Konventionen (nicht verhandelbar)
+- **Einheiten:** Meter, Sekunden, kg, Radiant. Positionen in JS-Doubles (`Vector3` ist double-fähig, solange nicht in Float32Array).
+- **Szenen-Achsen = körperfeste Achsen des Referenzkörpers** (`world.ref`). Y = Nordpol, X = (lat 0, lon 0), Z = −(lon 90°E) → `dir = (cosφ·cosλ, sinφ, −cosφ·sinλ)`, λ = Ost-Länge.
+- **Floating Origin:** Kamera steht in der Render-Szene immer bei (0,0,0). Jedes Szenenobjekt hat eine wahre Position (double, Ref-Körper-Zentrum = 0) und wird pro Frame auf `true − cameraTrue` gesetzt. Hilfe: `world.place(obj, truePos)`.
+- **Eine Szene, eine Kamera, Reversed-Z mit 32F-Depth** (near 0.05, far 1e13). Nie logarithmic depth, nie eigene Depth-Tricks.
+- Himmel/Sonne/andere Körper drehen sich um uns: `world.sunDir`, `world.bodyPos(id)`, `world.bodyQuat(id)` sind schon in Ref-Achsen.
+- Zeit: `world.jd` (Julianisches Datum). Echte Ephemeriden (Kepler-Elemente JPL), IAU-Rotation. Läuft 1× im Spiel, Zeitraffer nur im Reiseflug.
+- Lichteinheiten: Sonnen-Beleuchtungsstärke an der Erde = `SUN_E=10` (willkürliche HDR-Einheit), sonst 1/r² gedämpft: Belichtung passt sich an (Auto-Exposure), aber Neptun DARF dunkler/kühler wirken.
+- HDR linear bis zum Tonemapping in `render/post`. Farbmanagement: Albedo-Texturen sRGB, Rest linear.
+- Sprache: Deutsch und Englisch (Oberfläche, Untertitel, Stimmen); Paare im Code über `L(de, en)` aus `src/core/i18n.ts`, Prüfung mit `node tools/i18n.mjs`.
+
+## Stil
+Referenz: Apollo-/Hasselblad-Fotografie, Cassini/Juno/HiRISE, nicht Science-Fiction-Kino. Hartes Licht im Vakuum, schwarze Schatten mit Rückstreuung vom Boden, Mond-Opposition-Effekt, ehrliche Farben (nicht übersättigte „enhanced" Karten).
+UI: ruhig, dünn, präzise – wie Fluginstrumente: warmes Weiß `#EDE6D6`, ein Akzent Signal-Orange `#FF7A33`, ein kühler Zweitton `#8FB7C9` nur für Messwerte des Horchers. Keine Neon-Cyan-Hologramme. Schrift: Barlow/Barlow Condensed (UI), B612 Mono (Instrumente – echte Cockpitschrift von Airbus). Lokal ausgeliefert.

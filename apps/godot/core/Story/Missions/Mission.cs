@@ -22,7 +22,7 @@ public sealed record Mission(string Id, LText Title, params Stage[] Stages)
     public string? Place { get; init; }
 }
 
-/// <summary>Port of src/story/missions/index.ts: the order of the story (PLAN §2).</summary>
+/// <summary>Port of src/story/missions/index.ts: the order of the story.</summary>
 public static class MissionList
 {
     public static readonly IReadOnlyList<Mission> All =

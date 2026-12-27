@@ -1,6 +1,6 @@
 # ECHOLOT in Godot: working notes
 
-The plan is `docs/PLAN_GODOT.md`; axes, units and system behaviour are fixed by `PLAN.md` §3 and `docs/ENGINE.md`.
+Axes, units and system behaviour are fixed by `docs/ENGINE.md`, playing together by `docs/CREW.md`.
 `src/`, `public/` and `tests/` (in `apps/web/`) are the reference and are never changed.
 
 ## Layout
@@ -21,6 +21,17 @@ apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-drive
 - `--autoplay auto --watch` lists long frames and the pipelines compiled in them.
 
 ## How the picture is built
+**Rendering rules** (binding for everyone who writes shaders):
+1. `U.*` from `shared.ts` become `global uniform`s with the same names. The lamp arrays become `uLampPos0/1` and so on. The post effect gets the same values in one uniform buffer.
+2. Direct sunlight goes into `light()` as `SPECULAR_LIGHT += radiance * ATTENUATION`, using `uSunColor` and not `LIGHT_COLOR`. Everything else goes into `EMISSION`. This keeps the original formulas and still receives Godot's shadows *(spike)*.
+3. Godot's standard materials get the same light level through calibration: a white surface facing the sun at 1 AU must have luminance 10/π = 3.183.
+4. Vulkan's screen Y runs the other way: `rayDir()` flips it, once, in `depth.glslinc`.
+5. Depth stays `near/z`, 0 = infinity. No shader writes `DEPTH`.
+6. Exactly one light in the scene, the sun. The two lamps are uniforms that every lit shader reads (`shaders/globals.gdshaderinc`), because Godot's spotlights fail without a far plane (S1). Models use our own `shaders/standard.gdshader`, never Godot's `StandardMaterial3D`. Everything else glows through emission.
+7. The post effect has two parts (S4). Before Godot's transparent pass: atmosphere and the former `ScreenPass`es water 5, plumes 8, squall 9, clouds 10. After it: ship effects 14, visor 90, bloom, meter, final, FXAA. Transparent things are drawn between them and appear in front of clouds.
+8. In C#, always `GetColorTexture(false)` and `GetDepthTexture(false)`. Without the argument the multisampled texture comes back.
+9. Depth is resolved by us (sample 0). Godot's average is wrong at every outline.
+
 - `Main` builds the `GameCore` and calls `Step`. `Render/RenderHost` is its `IFrameHost`: camera, sun, global uniforms, then every `IRenderPart` in the order it was added. New parts get their own class and are added in `Main`; they do not change `RenderHost`.
 - The camera stands at (0, 0, 0). Nodes are moved only with `RenderHost.Place(node, truePos)`.
 - Only in the engine's own space the camera stands up to a few metres beside the origin (`RenderHost.Shift`, `uScene`), so that Godot's shadow grid lies still on the ground (`core/World/ShadowGrid`, check `ShadowsStandStill`). In shaders: `vRel = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz - uScene`, own positions in view space are `mat3(VIEW_MATRIX) * vRel`, and shadow passes need `VIEW_MATRIX * vec4(vRel + uScene, 1.)`.
@@ -56,7 +67,7 @@ apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-drive
 - Texts are never kept in static fields: the language can change while the program runs, and only the interface is built anew.
 - Places of the story: `Entities/Sites`. What is calculated from the ground (`core/World/Sites`, on a thread) is separate from what is drawn; how to add one is described at `SiteBase`.
 - Systems that belong to the picture are added in `Main.AddPictureSystems`. `dev/site.tscn` rebuilds the scenes of `tools/site_scenes.json` that `tools/siteweb.mjs` has taken in the browser version.
-- `apps/godot/cloud/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). How cloud sessions work: `apps/godot/cloud/README.md`.
+- `apps/godot/cloud/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). On a fresh machine first `apps/godot/cloud/setup.sh`, on a fresh clone `apps/godot/cloud/prepare.sh`.
 - `apps/godot/cloud/crew.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew.sh kampf eis` runs only these.
 - Measured patterns and traps: `game/spikes/RESULTS.md`.
 
@@ -66,3 +77,17 @@ apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-drive
 - True positions are `DVec3` in the axes of the reference body. Only `Place` turns them into Godot vectors.
 - No allocations per frame. No packages beyond NVorbis and xUnit. Warnings are errors.
 - `Echolot.Core` is always compiled with optimisation, so speed tests are meaningful in Debug.
+
+## Where the port differs from the browser version
+On purpose; do not "correct" these:
+- Shadows on open ground on Miranda, Ganymede and Europa. The port agrees with shadows calculated from the heights; the browser version shows streaks that nothing casts.
+- The autopilot also levels a nose steeper than about 82° before the touchdown (`Flight.Balance`, test `Autoland_LevelsASteepNose`). `NoseLikeWeb` switches that off for comparisons with recordings.
+- Heights do not depend on the call before, as they do in the browser version. Far shadow casters are up to three times coarser, because Godot draws every split in every frame.
+- After a crash the ship stands on the ground at once. Free look is on the right mouse button. Old boot prints lie flat, the golden visor shows in third person, and prompts do not cover the subtitle while landing.
+- Europa's small map has a factor of its own, so that the hue does not jump between ball and terrain.
+
+Kept as in the browser version: the flood light of the cabin walls, which a naming mistake hides there (`WallLights = 1` in `CockpitRig.cs` would show it), and a step of 5.5 m in the ground of Callisto near 14.0° N, 56.0° W.
+
+Known flaws: faint stripes at the lower right of the view `enceladus_ground`; shadows begin a little farther from their objects; no disc of the sun in Titan's haze; a bright line at the horizon in the storm at Ligeia; now and then "Attempting to use an uninitialized RID" when a session ends while loading, without effect (`SessionsComeAndGo`).
+
+Not tested yet: how it sounds, a real gamepad, Windows, the speed on an Intel UHD 620 (the slowest computer to support), playing together on two computers.

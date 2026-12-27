@@ -6,7 +6,7 @@ set -e
 version=4.8-stable
 name=Godot_v${version}_mono_linux_x86_64
 sha512=1f1c74707951bb597000bdeaabf5b2ce3df30db558abb5c6a8acd626893bd2cce17b53bca544e1f5ef7431e24670195220e77c236cf4c6eb84e07b0dd337ca6c
-# The second address is the mirror of the Godot project. It needs two allowed domains, see apps/godot/cloud/README.md.
+# The second address is the mirror of the Godot project. It needs the allowed domains downloads.godotengine.org and godot-releases.nbg1.your-objectstorage.com.
 sources=(
   "https://github.com/godotengine/godot/releases/download/$version/$name.zip"
   "https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=mono_linux_x86_64.zip&platform=linux.64"

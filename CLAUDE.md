@@ -4,7 +4,7 @@ A monorepo with two versions of the game: `apps/web/` in the browser (TypeScript
 
 Paths such as `src/`, `public/`, `tests/` and `credits/` in documents and comments start at `apps/web/`. The port reads its texts, credits and pictures from there.
 
-**For the port, read first:** `docs/PLAN_GODOT.md` (sections 1, 3, 4, 6, 7, 10 and your task), `apps/godot/README.md`, and the parts of `docs/ENGINE.md` about your systems. In a cloud session also `apps/godot/cloud/README.md`.
+**For the port, read first:** `apps/godot/README.md`, and in `docs/ENGINE.md` the conventions and the parts about your systems.
 
 ## Rules for the port
 - Never change `apps/web/` for the port: the browser version is the reference. Never touch or push `main`.

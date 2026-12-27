@@ -34,7 +34,7 @@ This is how it is divided:
 | `apps/web/` | the game in the browser (TypeScript, three.js), which this page is about |
 | `apps/godot/` | the same game as a program for the computer (Godot 4.8, C#), see its [README](apps/godot/README.md) |
 | `server/relay/` | the relay through which crews of the Godot version meet on the internet, see its [README](server/relay/README.md) |
-| `docs/` | contracts, plans and pictures; paths such as `src/` in them start at `apps/web/` |
+| `docs/` | contracts and pictures; paths such as `src/` in them start at `apps/web/` |
 
 ### "The game failed to start" with `[object Event]`
 
@@ -199,4 +199,4 @@ Current pictures from the game are in `docs/screenshots/`: `auswahl` (selection 
 
 All maps, photos, sounds, fonts and programs used are listed with origin and licence in `CREDITS.md` and in the game under **Sources and thanks**.
 
-Building it yourself: `npm install && npm run build`. For platforms with a limited number of files, `node apps/web/tools/hosted.mjs` then packs the voices into one file per language and shrinks the height maps without loss. The plan with the history of the work is in `PLAN.md` (German).
+Building it yourself: `npm install && npm run build`. For platforms with a limited number of files, `node apps/web/tools/hosted.mjs` then packs the voices into one file per language and shrinks the height maps without loss.

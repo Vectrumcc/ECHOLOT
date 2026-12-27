@@ -100,4 +100,4 @@ PUBLIC_URL=http://127.0.0.1:8080 docker compose up -d --build
 node load.mjs --pid $(docker inspect -f '{{.State.Pid}}' $(docker compose ps -q))
 ```
 
-Do this on a test computer, not on the server while people play. The measured numbers are in `apps/godot/cloud/reports/coop.md`.
+Do this on a test computer, not on the server while people play. Measured on 2026-12-26 in the container: 56 MB, 16 % of a core, delay 26 ms (99 % below 37 ms), nobody lost.

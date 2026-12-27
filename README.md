@@ -34,7 +34,7 @@ So ist es aufgeteilt:
 | `apps/web/` | das Spiel im Browser (TypeScript, three.js), um das es hier geht |
 | `apps/godot/` | dasselbe Spiel als Programm für den Computer (Godot 4.8, C#), siehe [README](apps/godot/README.md) (englisch) |
 | `server/relay/` | Vermittlung, über die Besatzungen der Godot-Fassung im Internet zusammenfinden, siehe [README](server/relay/README.md) (englisch) |
-| `docs/` | Verträge, Pläne und Bilder; Pfade wie `src/` darin gelten ab `apps/web/` |
+| `docs/` | Verträge und Bilder; Pfade wie `src/` darin gelten ab `apps/web/` |
 
 ### „Der Start hat nicht geklappt“ mit `[object Event]`
 
@@ -199,4 +199,4 @@ Aktuelle Bilder aus dem Spiel liegen in `docs/screenshots/`: `auswahl` (hohe Qua
 
 Alle verwendeten Karten, Fotos, Klänge, Schriften und Programme stehen mit Herkunft und Lizenz in `CREDITS.md` und im Spiel unter **Quellen und Dank**.
 
-Selbst bauen: `npm install && npm run build`. Für Plattformen mit begrenzter Dateizahl fasst `node apps/web/tools/hosted.mjs` danach die Stimmen je Sprache zu einer Datei zusammen und packt die Höhenkarten verlustfrei kleiner. Der Plan mit dem Verlauf der Arbeit steht in `PLAN.md`.
+Selbst bauen: `npm install && npm run build`. Für Plattformen mit begrenzter Dateizahl fasst `node apps/web/tools/hosted.mjs` danach die Stimmen je Sprache zu einer Datei zusammen und packt die Höhenkarten verlustfrei kleiner.

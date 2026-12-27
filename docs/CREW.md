@@ -1,7 +1,7 @@
 # Contract: ECHOLOT for a crew (co-op, 2 to 4 players, tuned for 3)
 
 Binding for all builders. Read this file and the code; the older design notes (`net.md`, `crew.md`, `story.md`) are superseded and must not be used where they differ.
-`docs/ENGINE.md`, `docs/ACTION.md` and PLAN.md section 3 still apply (axes, `world.place`, `late()`, no new lights, emissives with `g.pipeline.refLum`, dense code, German comments, every visible text through `L('deutsch', 'english')`, check with `node tools/i18n.mjs`).
+`docs/ENGINE.md` (with the conventions at its end) and `docs/ACTION.md` still apply (axes, `world.place`, `late()`, no new lights, emissives with `g.pipeline.refLum`, dense code, German comments, every visible text through `L('deutsch', 'english')`, check with `node tools/i18n.mjs`).
 Texts below are written `Deutsch / English`. "Slot" = player number 0 to 3. "Active" = present and not away (section 7). "Out" = on foot or in a capsule.
 Numbers marked (t) are first values, to be tuned; the owner of the file may change them by up to 30 % without asking. Everything else changes only through the core keeper (builder A), who edits this file first.
 
@@ -737,10 +737,10 @@ If time runs short, cut in this order: second machine for four, small repairs, s
 | **E** fights and building | `src/crew/brawl.ts` `src/crew/icecrew.ts` `src/crew/ropes.ts` `src/crew/repair.ts` | `src/game/machines.ts` `src/game/ice.ts` `src/game/storm.ts` `src/game/jolts.ts` `src/game/posts.ts` `src/entities/schuerfer.ts` `src/story/schuerfer.ts` `src/story/carry.ts` |
 | **F** story m0 to m5 | `src/story/crew/m0.ts` `src/story/crew/m1.ts` `src/story/crew/m2.ts` `src/story/crew/m3.ts` `src/story/crew/m4.ts` `src/story/crew/m5.ts` `src/story/crew/sofar.ts` | `src/story/missions/mond.ts` `src/story/missions/inneres.ts` `src/story/missions/jupiter.ts` |
 | **G** story m6 to m10, threads, free roam | `src/story/crew/m6.ts` `src/story/crew/m7.ts` `src/story/crew/m8.ts` `src/story/crew/m9.ts` `src/story/crew/m10.ts` `src/story/crew/mail.ts` `src/story/crew/log.json` | `src/story/missions/saturn.ts` `src/story/missions/aussen.ts` `src/story/free.ts` `src/story/log.ts` `src/story/logbook.ts` |
-| **H** screens, texts, browser tests | `src/crew/ui/lobby.ts` `src/crew/ui/hud.ts` `src/crew/ui/end.ts` `src/crew/ui/crew.css` `tests/crew.mjs` | `src/ui/ui.ts` `src/ui/menus.ts` `src/ui/hud.ts` `src/ui/credits.ts` `src/ui/keys.ts` `src/ui/logbook.ts` `src/ui/map.ts` `src/ui/photo.ts` `src/ui/style.css` `README.md` `README.en.md` `PLAN.md` |
+| **H** screens, texts, browser tests | `src/crew/ui/lobby.ts` `src/crew/ui/hud.ts` `src/crew/ui/end.ts` `src/crew/ui/crew.css` `tests/crew.mjs` | `src/ui/ui.ts` `src/ui/menus.ts` `src/ui/hud.ts` `src/ui/credits.ts` `src/ui/keys.ts` `src/ui/logbook.ts` `src/ui/map.ts` `src/ui/photo.ts` `src/ui/style.css` `README.md` `README.en.md` |
 
 `sofar.ts`: F creates the file and writes m0 to m5; G sends the text for m6 to m10 to F. Everything not listed stays untouched; whoever needs a change in someone else's file asks its owner, small and by exact line.
-README: a second sentence at the top `Oder ihr seid zu zweit, zu dritt oder zu viert an Bord. / Or there are two, three or four of you on board.`, a chapter on playing together, and `Mehrspieler / multiplayer` leaves the list of missing things (README.md line 73, the English twin, PLAN.md if listed there).
+README: a second sentence at the top `Oder ihr seid zu zweit, zu dritt oder zu viert an Bord. / Or there are two, three or four of you on board.`, a chapter on playing together, and `Mehrspieler / multiplayer` leaves the list of missing things (README.md line 73 and the English twin).
 
 ### 14.4 What each builder may rely on after the gate
 Everything here is reached through `g.crew.<part>`; `ui` means `g.crew.ui` (`src/crew/ui/hud.ts`), not the solo system `ui`, and `radio` is `story.radio`. `brawl.target` returns `null` when the machine hunts nobody.

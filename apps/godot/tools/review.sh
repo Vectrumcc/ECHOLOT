@@ -1,12 +1,12 @@
 #!/bin/bash
-# Tests a branch from the cloud on a computer with a graphics card, merged into the newest main:
-#   apps/godot/tools/review.sh c1|solo [view …]       (views: names from goldens/views.json; without any, those of the table in cloud/README.md)
-# Works in a checkout of its own and never changes your branches. Pictures, logs and the report: <checkout>-results/<task>/
+# Tests a branch on a computer with a graphics card, merged into the newest main:
+#   apps/godot/tools/review.sh <branch on GitHub> [view …]       (views: names from goldens/views.json; without any, all of them)
+# Works in a checkout of its own and never changes your branches. Pictures and logs: <checkout>-results/<branch>/
 cd "$(dirname "$0")/../../.." || exit 1
-main=$PWD; task=${1,,}; shift
-[ -n "$task" ] || { echo "usage: review.sh task [view …]"; exit 1; }
+main=$PWD; task=$1; shift
+[ -n "$task" ] || { echo "usage: review.sh branch [view …]"; exit 1; }
 dir=${REVIEW_DIR:-$HOME/.cache/echolot-review}; out=$dir-results/$task; bad=0
-branch=${REVIEW_BRANCH:-origin/cloud/$task}
+branch=origin/$task
 mkdir -p "$out"
 exec > >(tee "$out/result.txt") 2>&1 # what failed can still be read afterwards
 git fetch origin || exit 1
@@ -17,7 +17,7 @@ cd "$dir" || exit 1
 git checkout --detach origin/main || exit 1
 if ! git merge --no-ff --no-edit "$branch"; then
   git merge --abort
-  echo "BAD   does not merge into main. Resolve that on cloud/$task first."
+  echo "BAD   does not merge into main. Resolve that on $task first."
   exit 1
 fi
 outside=$(git diff --name-only origin/main HEAD | grep -vE '^(apps/godot|server)/')
@@ -37,15 +37,7 @@ LIMIT=${LIMIT:-240} apps/godot/tools/checks.sh || bad=1
 
 views=("$@")
 if [ ${#views[@]} -eq 0 ]; then
-  mapfile -t views < <(python3 - "$task" <<'P'
-import fnmatch, json, re, sys
-rows = [line for line in open("apps/godot/cloud/README.md", encoding="utf-8") if f"| **{sys.argv[1]}** " in line]
-wanted = re.findall(r"`([^`]+)`", rows[0].split("|")[4]) if rows else []
-for view in json.load(open("apps/godot/goldens/views.json", encoding="utf-8"))["views"]:
-    if sys.argv[1] == "solo" or any(fnmatch.fnmatch(view, pattern) for pattern in wanted):
-        print(view)
-P
-)
+  mapfile -t views < <(python3 -c 'import json; print(*json.load(open("apps/godot/goldens/views.json", encoding="utf-8"))["views"], sep="\n")')
 fi
 if [ ${#views[@]} -gt 0 ]; then
   echo "== pictures"
@@ -63,8 +55,5 @@ if [ ${#views[@]} -gt 0 ]; then
   echo "Look at the sheets: $out/*-sheet.png"
 fi
 
-if [ -f "apps/godot/cloud/reports/$task.md" ]; then cp "apps/godot/cloud/reports/$task.md" "$out/report.md"; echo "Report of the session: $out/report.md"; else
-  bad=1; echo "BAD   apps/godot/cloud/reports/$task.md is missing"
-fi
 [ $bad = 0 ] && echo "All tests passed. Now look at the pictures." || echo "NOT all passed."
 exit $bad
