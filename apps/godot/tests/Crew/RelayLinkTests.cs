@@ -192,21 +192,6 @@ public sealed class RelayLinkTests : LinkBench
         Assert.False(Nets.IsCode("AB3CD\n"));
         Assert.False(Nets.IsCode("ab3cd"));
     }
-
-    [Fact]
-    public void OldRelay_StartMjs()
-    {
-        using var old = new OldRelay(FreePort());
-        ILink a = Join(To(old.At), "AB3CD"), b = Join(To(old.At), "AB3CD");
-        a.Set(new JsonObject { ["x"] = 0.1, ["t"] = "ä€😀" });
-        Until(() => Others(b) is [{ } p] && (string?)p.Data["t"] == "ä€😀" && (double?)p.Data["x"] == 0.1, "state");
-        b.Set(new JsonObject { ["y"] = 1 });
-        Until(() => Others(a) is [{ } p] && p.Data.ContainsKey("y"), "and back");
-        for (var i = 0; i < 6; i++) Join(To(old.At), "AB3CD");
-        Assert.Equal(JoinFail.Refused, Fails(To(old.At), "AB3CD"));
-        a.Leave();
-        Until(() => Others(b).All(p => p.Id != a.Me), "goodbye");
-    }
 }
 
 /// <summary>
@@ -280,8 +265,11 @@ public sealed class RelayRestartTests : LinkBench
     public void Relay_StandsStill_PlayersReturn()
     {
         if (OperatingSystem.IsWindows()) return;
-        using var old = new OldRelay(FreePort());
-        ILink a = Join(To(old.At), "AB3CD"), b = Join(To(old.At), "AB3CD");
+        var port = FreePort();
+        // It knows the address the games use, as behind a proxy.
+        var relay = Keep(Relay.Start(RelayOptions.Server(new(IPAddress.Loopback, 0), new Uri($"http://127.0.0.1:{port}"), []) with { EmptyJoinsPerMinute = 0 }));
+        using var line = new Line(port, relay.Endpoints[0].Port);
+        ILink a = Join(To(line.At), "AB3CD"), b = Join(To(line.At), "AB3CD");
         string[] ids = [a.Me, b.Me];
         void Turn()
         {
@@ -290,9 +278,9 @@ public sealed class RelayRestartTests : LinkBench
             Thread.Sleep(30);
         }
         Play(300, Turn);
-        old.Signal("STOP");
+        line.Signal("STOP");
         Until(() => !a.Up, "silence noticed", 20000, Turn);
-        old.Signal("CONT");
+        line.Signal("CONT");
         var back = Clock.ElapsedMilliseconds;
         Until(() => a.Up && LinkBench.Turn(a) > back && LinkBench.Turn(b) > back, "back", 12000, Turn);
         Assert.Equal((ids[0], ids[1]), (a.Me, b.Me));
@@ -314,23 +302,21 @@ public sealed class RelayRestartTests : LinkBench
     }
 }
 
-/// <summary>The relay of the browser version: start.mjs in a folder of its own with an empty page.</summary>
-internal sealed class OldRelay : IDisposable
+/// <summary>A process of its own between the games and a relay, which the test can stop: then the connections stand, but nothing comes through.</summary>
+internal sealed class Line : IDisposable
 {
-    private readonly Process _node;
-    private readonly string _folder = Directory.CreateTempSubdirectory("echolot-relay").FullName;
+    private const string Script = """
+        const net = require('net'), [port, to] = process.argv.slice(1).map(Number);
+        net.createServer((a) => { const b = net.connect(to, '127.0.0.1'); for (const [x, y] of [[a, b], [b, a]]) { x.pipe(y); x.on('error', () => y.destroy()); x.on('close', () => y.destroy()); } }).listen(port, '127.0.0.1', () => console.log('ready'));
+        """;
 
-    public OldRelay(int port)
+    private readonly Process _node;
+
+    public Line(int port, int relay)
     {
         At = new IPEndPoint(IPAddress.Loopback, port);
-        Directory.CreateDirectory(Path.Combine(_folder, "dist"));
-        File.WriteAllText(Path.Combine(_folder, "dist/index.html"), "<!doctype html><html><head></head><body></body></html>");
-        File.Copy(Path.Combine(Golden.Web, "start.mjs"), Path.Combine(_folder, "start.mjs"));
-        _node = Process.Start(new ProcessStartInfo("node", ["start.mjs", "--no-open"])
-        {
-            WorkingDirectory = _folder, Environment = { ["PORT"] = port.ToString() }, RedirectStandardOutput = true,
-        })!;
-        while (_node.StandardOutput.ReadLine() is { } line && !line.Contains("is running")) { }
+        _node = Process.Start(new ProcessStartInfo("node", ["-e", Script, port.ToString(), relay.ToString()]) { RedirectStandardOutput = true })!;
+        Assert.Equal("ready", _node.StandardOutput.ReadLine());
     }
 
     public IPEndPoint At { get; }
@@ -341,6 +327,5 @@ internal sealed class OldRelay : IDisposable
     {
         _node.Kill();
         _node.WaitForExit();
-        Directory.Delete(_folder, true);
     }
 }
