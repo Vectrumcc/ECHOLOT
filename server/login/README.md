@@ -2,9 +2,100 @@
 
 Accounts and saves of the players. Both versions of the game open its pages in the browser to sign in, and keep the progress of the player here. It is the only program that reaches the database.
 
+It is written in Rust and needs a PostgreSQL 17. It keeps passwords, sessions and codes only as hashes. Row level security in the database keeps the players apart: even a fault in the service cannot show anybody the rows of somebody else. Its log contains no e-mail addresses, no addresses of players, no codes and no saves.
+
+All names below are placeholders: put your own in place of `login.example.com`.
+
+## With ServerOS
+
+[ServerOS](https://serveros.com) brings the reverse proxy, https and the database.
+
+1. Point the subdomain's DNS (A record) at the server.
+2. Install **PostgreSQL 17** from the catalogue, with a database `echolot`. It stays inside the server: no address, no open port.
+3. Run `setup.sql` once, as the administrator of this database, with two new long passwords of letters and digits:
+
+   ```
+   psql -U ADMINISTRATOR -d echolot -v ON_ERROR_STOP=1 -v owner=PASSWORD1 -v app=PASSWORD2 -f setup.sql
+   ```
+
+   It creates the two roles of the service. The service itself creates its tables when it starts, and never gets the password of the administrator.
+4. On the machine's page: **Deploy service → Your own code**, enter the address of this repository, **Continue**. The branch is `main`. The folder stays the main folder of the repository, because the service takes its fonts from the game.
+5. Under **Address** choose **Your domain** and enter the subdomain.
+6. Under **Settings** add what `.env.example` lists. `TRUSTED_PROXY=172.16.0.0/12` are Docker's own networks. `PASS_SECRET` is the same as for the crew relay.
+7. Under **Advanced**: **Build with** *Its Dockerfile*, **Dockerfile** `server/login/Dockerfile`, **Port your app listens on** `8080`, **Health check** path `/healthz`.
+8. **Deploy**, then check it: `curl https://login.example.com/healthz` answers `ok`.
+
+If a new version causes trouble, go back to the one before with **Code only**. Never take the database back with it: the players would lose what they have played since. The tables only ever grow, so an older version works with them.
+
+If it does not start, the log says why in one sentence.
+
+## With Docker and a reverse proxy of your own
+
+1. Copy the repository to the server and run `setup.sql` in your PostgreSQL 17, as above.
+2. In the main folder: `docker build -f server/login/Dockerfile -t echolot-login .`
+3. Copy `.env.example` to `.env`, fill it in, and start the service in the network of the database:
+
+   ```
+   docker run -d --name echolot-login --restart unless-stopped --network NETWORK --env-file .env -p 127.0.0.1:8080:8080 \
+     --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m echolot-login
+   ```
+
+4. Let the reverse proxy forward the subdomain. It has to add the address of the player to `X-Forwarded-For`, as Caddy does by itself:
+
+   ```
+   login.example.com {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+Several instances may run at the same time, also of two versions during an update.
+
+## Settings
+
+| Variable | Meaning |
+|---|---|
+| `PUBLIC_URL` | Address of this service, without a path. https, except on `127.0.0.1` and `localhost`. Required |
+| `WEB_URL` | Address of the browser version. Only there and to the player's own computer the pages lead back. Required |
+| `DATABASE_URL` | The database as `echolot_app`. Required. The connection is not encrypted, so the database belongs on the same server |
+| `OWNER_DATABASE_URL` | The database as `echolot_owner`, for the tables and for clearing away. Required |
+| `TRUSTED_PROXY` | Addresses or networks of the proxy, separated by commas. Only from there `X-Forwarded-For` is believed, and its last entry counts. If it is missing, all players count as one computer and share its limits |
+| `SMTP_HOST`, `SMTP_PORT` | Mail server. Port 465 is encrypted from the start, on every other port (587 by default) it has to offer STARTTLS. Only a mail server on `127.0.0.1` or `localhost` is spoken to without encryption |
+| `SMTP_USER`, `SMTP_PASSWORD` | Its account, if it needs one |
+| `MAIL_FROM` | Sender, for example `ECHOLOT <echolot@example.com>`. Replies should reach somebody |
+| `PASS_SECRET` | At least 32 random characters, the same as for the crew relay. Required |
+| `LISTEN` | Address to listen on, by default `127.0.0.1`; `0.0.0.0` in the container |
+| `PORT` | By default `8080` |
+
+Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` or `localhost`. Then it writes the six digits into the log.
+
+## Limits
+
+| What | How often |
+|---|---|
+| Wrong passwords | 10 in 15 minutes for an e-mail address, 40 tries in 15 minutes from one computer |
+| Wrong digits | 5 for one mail code, 10 an hour for an e-mail address, 40 tries in 15 minutes from one computer |
+| Mails | 3 for one sign-up, 6 an hour and 12 a day to an e-mail address; 15 sign-ups and 20 other mails an hour from one computer |
+| Requests of a game | 600 a minute |
+| Passwords being checked | 2 at once, 40 waiting |
+| Size | 64 KB for a save, 8 KB for a form |
+| Time | 30 seconds for a request, 1000 lines at once |
+
+They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A limit only slows down: with "Forgotten password" the owner gets in at any time. A whole household counts as one computer, also with IPv6.
+
+## What is stored, and for how long
+
+- the e-mail address, the password as a hash (Argon2id, 64 MiB, 3 passes), language, and the day of the last use
+- where the player is signed in, until 90 days after the last use
+- the saves; the last ten hours of play; and for 90 days whatever was set aside or replaced by a new journey, at most a hundred for each slot
+- nothing else: no names, no addresses of computers, no statistics
+
+Accounts that nobody uses for two years are deleted, with a mail 30 days before. On the account page (`/account`) players bring earlier saves back, change their e-mail address and password, sign out everywhere, download everything and delete the account with all that belongs to it.
+
 ## Try it out on your own computer
 
-With Rust and a PostgreSQL 17 on this computer. Once, as the administrator of the database:
+With Docker, in this folder: `docker compose up -d --build`. Then `http://localhost:8080` works without any settings, and `docker compose logs login` shows the six digits. `docker compose down -v` removes everything again.
+
+Or with Rust and a PostgreSQL 17 on this computer. Once, as the administrator of the database:
 
 ```
 psql postgres://postgres@127.0.0.1:5432/postgres -c 'CREATE DATABASE echolot'
@@ -22,6 +113,26 @@ PASS_SECRET=only-for-trying-out-0123456789-0123456789 cargo run
 
 Once `listens on` is in the log, it is ready, with its tables. Without a mail server it writes the six digits into the log: `For j…@example.com: the digits are 123456`. Another `PORT` also belongs into `PUBLIC_URL`. Every address may try only so many times (see "Limits"); in tests set `TRUSTED_PROXY=127.0.0.1` and send another `X-Forwarded-For` for each player.
 
+## Tests
+
+```
+TEST_DATABASE_URL=postgres://ADMINISTRATOR:PASSWORD@127.0.0.1:5432/postgres cargo test
+```
+
+They need a PostgreSQL 17 that is there for nothing else: every test makes a database of its own and drops it afterwards, and the roles `echolot_owner` and `echolot_app` are created with the passwords `test-owner` and `test-app` and stay. The service runs as a program of its own, mails go to a small mail server in the test. `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo audit` have to be clean.
+
+A new table goes into a new file in `migrations/` and into the list in `src/db.rs`, with forced row level security and rules of its own; a test fails if they are missing.
+
+## Measured
+
+| | |
+|---|---|
+| Building the image from nothing, on 4 CPU cores | 156 s, at most 760 MB of memory |
+| Size of the image | 11 MB |
+| Memory of the service at rest | 3 MB |
+| Memory with 38 sign-ins at the same moment | at most 132 MB |
+
+Checking a password takes 64 MB, and only two are checked at once. 256 MB are plenty for the service.
 ## Interface
 
 All addresses below `PUBLIC_URL`. JSON in UTF-8. Times are milliseconds since 1970. Games send `Authorization: Bearer <token>`. Errors are `{"error":"<word>"}`: 400 `bad_request`, 401 `signed_out`, 404 `not_found`, 409 `conflict`, 410 `gone`, 413 `too_large`, 429 `slow_down` with `Retry-After`, 503 `unavailable`.
