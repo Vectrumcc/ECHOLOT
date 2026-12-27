@@ -1,3 +1,4 @@
+using Echolot.Core.Game;
 using Echolot.Core.Ui;
 using Echolot.Game.Ui;
 using Godot;
@@ -21,6 +22,7 @@ public sealed class Ui_Touch : Check
         phone.Close();
         TurnedRound();
         Computer();
+        Symbols();
         await NextFrame();
     }
 
@@ -56,6 +58,20 @@ public sealed class Ui_Touch : Check
         bench.Ui.OpenPause();
         bench.Ui.Pop(bench.Ui.TopScreen!);
         Expect(!bench.Lab.MouseWanted && input.OnTouch, "closing a menu captures the mouse");
+    }
+
+    /// <summary>Every action has a symbol of its own, and all of them have the same size.</summary>
+    private void Symbols()
+    {
+        foreach (var action in GameInput.Bindings.Keys) Expect(TouchGlyphs.Names.Contains(action), $"no symbol for {action}");
+        var seen = new HashSet<string>();
+        foreach (var name in TouchGlyphs.Names)
+        {
+            Expect(seen.Add(TouchGlyphs.PathOf(name)), $"the symbol {name} is the same as another one");
+            var box = TouchGlyphs.Extent(name);
+            Expect(box.Position.X >= -10 && box.Position.Y >= -10 && box.End.X <= 10 && box.End.Y <= 10, $"{name} is drawn over the edge: {box}");
+            Expect(Mathf.Max(box.Size.X, box.Size.Y) >= 14, $"{name} is smaller than the others: {box}");
+        }
     }
 
     private void Devices(UiBench bench)

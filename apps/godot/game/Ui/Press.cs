@@ -14,10 +14,12 @@ public interface IPress
 /// <summary>What a thing to press has in common with others: mouse, keys and sounds. A subclass draws it.</summary>
 public abstract partial class PressControl : Control, IPress
 {
-    private bool _marked, _disabled;
+    private readonly Tap _tap;
+    private bool _marked, _disabled, _hovered;
 
     protected PressControl()
     {
+        _tap = new Tap(this, Press);
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         MouseEntered += () => Hover(true);
@@ -28,7 +30,8 @@ public abstract partial class PressControl : Control, IPress
     protected abstract void Go();
 
     protected Metrics M { get; set; }
-    protected bool Hovered { get; private set; }
+    /// <summary>The mouse is over it, or a finger on it.</summary>
+    protected bool Hovered => _tap.Down || (_hovered && !Tap.ByFinger);
 
     public bool Marked
     {
@@ -36,7 +39,7 @@ public abstract partial class PressControl : Control, IPress
         set
         {
             if (value == _marked) return;
-            if (value && !_disabled) GameUi.SoundOf(this)?.UiMove();
+            if (value && !_disabled && !Tap.ByFinger) GameUi.SoundOf(this)?.UiMove();
             _marked = value;
             QueueRedraw();
         }
@@ -56,9 +59,9 @@ public abstract partial class PressControl : Control, IPress
 
     private void Hover(bool on)
     {
-        Hovered = on;
+        _hovered = on;
         QueueRedraw();
-        if (on && !_disabled && !_marked) GameUi.SoundOf(this)?.UiMove();
+        if (on && !_disabled && !_marked && !Tap.ByFinger) GameUi.SoundOf(this)?.UiMove();
     }
 
     public void Press()
@@ -70,7 +73,7 @@ public abstract partial class PressControl : Control, IPress
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+        if (_tap.Take(e) || e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
         AcceptEvent();
         Press();
     }
@@ -78,7 +81,7 @@ public abstract partial class PressControl : Control, IPress
     /// <summary>The frame around whatever the keys are on.</summary>
     protected void DrawMark()
     {
-        if (_marked) Pen.Frame(this, new Rect2(Vector2.Zero, Size).Grow(Mathf.Round(0.3f * M.Rem)), Style.Sig, M.Line);
+        if (_marked && !Tap.ByFinger) Pen.Frame(this, new Rect2(Vector2.Zero, Size).Grow(Mathf.Round(0.3f * M.Rem)), Style.Sig, M.Line);
     }
 }
 
@@ -109,7 +112,7 @@ public sealed partial class ToggleButton : PressControl
     {
         M = m;
         _text = new Letters(Style.Text, m.Font(1));
-        Size = new Vector2(2.8f * m.Rem + _text.Width(_label), 1.45f * m.Rem).Round();
+        Size = m.Reach(new Vector2(2.8f * m.Rem + _text.Width(_label), 1.45f * m.Rem).Round());
         QueueRedraw();
     }
 
@@ -120,7 +123,7 @@ public sealed partial class ToggleButton : PressControl
         var ink = _on ? Style.Ink : Style.Dim;
         Pen.Frame(this, box, ink, M.Line);
         DrawRect(new Rect2(Mathf.Round((_on ? 1.16f : 0.18f) * r), Mathf.Round(Size.Y / 2 - 0.34f * r), Mathf.Round(0.68f * r), Mathf.Round(0.68f * r)), ink);
-        Pen.Text(this, _text, 2.8f * r, _text.Baseline(0, Size.Y), _label, Hovered || Marked ? Style.Ink : Style.Dim, Halo.None);
+        Pen.Text(this, _text, 2.8f * r, _text.Baseline(0, Size.Y), _label, Hovered || Marked || M.Touch ? Style.Ink : Style.Dim, Halo.None);
         DrawMark();
     }
 }

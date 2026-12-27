@@ -173,10 +173,10 @@ public sealed partial class SettingBlock : Block
 
     protected override float Arrange(float width)
     {
-        float r = M.Rem, label = (M.Width <= 1080 ? 10.5f : 13) * r, value = (M.Width <= 1080 ? 4 : 4.4f) * r, gap = 1.4f * r;
+        float r = M.Rem, label = (M.Narrow ? 10.5f : 13) * r, value = (M.Narrow ? 4 : 4.4f) * r, gap = 1.4f * r;
         _column = label + gap;
         var middle = width - _column - gap - value;
-        if (M.Width > 1080) middle = Mathf.Min(20 * r, middle);
+        if (!M.Narrow) middle = Mathf.Min(20 * r, middle);
         if (_control is Slider slider) slider.Fit(M, middle, middle + gap + value);
         else if (_control is TextField field) field.Fit(M, middle + gap + value);
         else ((SegmentRow)_control).Fit(M, middle);
@@ -224,7 +224,7 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
         _text = new Letters(Style.Text, M.Font(1));
         _rows.Clear();
         _titles.Clear();
-        var columns = M.Width <= 1080 ? 1 : 2;
+        var columns = M.Narrow ? 1 : 2;
         var column = (width - (columns - 1) * 1.8f * r) / columns;
         var labels = groups.Select(g => g.Rows.Select(k => k.Labels()).ToList()).ToList();
         var heights = groups.Select((g, i) => Section(g, labels[i], column, 0, 0, false)).ToList();

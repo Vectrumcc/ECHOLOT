@@ -93,7 +93,7 @@ public sealed partial class BoardingBlock : Block
         y += _way.Size.Y + 1.5f * r;
 
         // Two columns, or one below the other in a small window.
-        var two = M.Width > 1080;
+        var two = !M.Narrow;
         float gap = 2.6f * r, half = two ? (width - gap) / 2 : width;
         var left = Write(head, Loc.L("Ein neues Schiff", "A new ship"), 0, y, half, 1.46f * r, Style.Ink) + 0.7f * r;
         left = Write(plain, Loc.L("Du stellst das Schiff bereit, die anderen kommen mit einem Code zu dir.", "You open the ship, the others join you with a code."), 0, left, half, 1.45f * r, Style.Dim) + r;

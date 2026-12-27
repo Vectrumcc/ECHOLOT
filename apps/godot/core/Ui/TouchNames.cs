@@ -6,14 +6,14 @@ namespace Echolot.Core.Ui;
 public static class TouchNames
 {
     /// <param name="action">Name in <see cref="Game.GameInput.Bindings"/>.</param>
-    /// <param name="mode">"flight", "eva", "dive" …: some actions mean something else there.</param>
+    /// <param name="mode">"flight", "eva", "dive", "head" (sensor head) …: some actions mean something else there.</param>
     public static string Of(string action, string mode = "flight") => action switch
     {
         "forward" => Loc.L("Vor", "Forward"),
         "back" => Loc.L("Zurück", "Back"),
         "left" => Loc.L("Links", "Left"),
         "right" => Loc.L("Rechts", "Right"),
-        "up" => mode switch { "eva" => Loc.L("Springen", "Jump"), "dive" => Loc.L("Auftauchen", "Rise"), _ => Loc.L("Steigen", "Climb") },
+        "up" => mode switch { "eva" => Loc.L("Springen", "Jump"), "dive" => Loc.L("Auftauchen", "Rise"), "head" => Loc.L("Strom geben", "Give power"), _ => Loc.L("Steigen", "Climb") },
         "down" => mode == "dive" ? Loc.L("Abtauchen", "Dive") : Loc.L("Sinken", "Descend"),
         "rollLeft" => Loc.L("Rollen links", "Roll left"),
         "rollRight" => mode == "dive" ? Loc.L("Ping", "Ping") : Loc.L("Rollen rechts", "Roll right"),
@@ -44,5 +44,16 @@ public static class TouchNames
         "phrase" => Loc.L("Zurufen", "Call"),
         "group" => Loc.L("Aufschließen", "Catch up"),
         _ => throw new ArgumentException("unknown action " + action),
+    };
+
+    /// <summary>Name of the symbol of an action (Ui/TouchGlyphs): some actions look different on foot and in the capsule.</summary>
+    /// <param name="mode">"flight", "eva", "dive", or "head" at a sensor head.</param>
+    public static string Symbol(string action, string mode = "flight") => (action, mode) switch
+    {
+        ("up", "eva") => "jump",
+        ("boost", "eva") => "run",
+        ("rollRight", "dive") => "ping",
+        ("up", "head") => "power",
+        _ => action,
     };
 }

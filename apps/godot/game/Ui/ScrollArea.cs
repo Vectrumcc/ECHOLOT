@@ -1,9 +1,10 @@
+using Echolot.Core.Ui;
 using Godot;
 
 namespace Echolot.Game.Ui;
 
 /// <summary>
-/// Shows a part of something longer: with the wheel, the bar on the right or the keys one gets to the rest. With fade the
+/// Shows a part of something longer: with the wheel, the bar on the right, the keys or a finger one gets to the rest. With fade the
 /// lower end runs out softly (mask-image of .pane in src/ui/style.css).
 /// </summary>
 public sealed partial class ScrollArea : Control
@@ -15,8 +16,9 @@ public sealed partial class ScrollArea : Control
     private readonly Window _window = new();
     private readonly Bar? _bar;
     private readonly bool _fade;
+    private readonly Glide _glide = new();
     private Metrics _m;
-    private float _length, _at;
+    private float _length, _at, _exact;
 
     public ScrollArea(bool fade)
     {
@@ -32,6 +34,11 @@ public sealed partial class ScrollArea : Control
     /// <summary>The content has moved.</summary>
     public Action? Moved { get; set; }
 
+    /// <summary>So much of the lower end runs out softly.</summary>
+    public float Soft => _window.FadeHeight;
+    /// <summary>Whoever shows the place in another way needs no bar.</summary>
+    public bool Bare { get; set; }
+
     /// <summary>Longest way, 0 = everything fits.</summary>
     public float Range => Mathf.Max(0, Mathf.Ceil(_length - Size.Y));
 
@@ -42,7 +49,7 @@ public sealed partial class ScrollArea : Control
         {
             var next = Mathf.Round(Mathf.Clamp(value, 0, Range));
             if (next == _at) return;
-            _at = next;
+            _exact = _at = next;
             Place();
             Moved?.Invoke();
         }
@@ -56,7 +63,8 @@ public sealed partial class ScrollArea : Control
         Size = where.Size.Round();
         // Room below, so that the last line does not end in the soft edge.
         _length = _fade && length > Size.Y ? length + FadeHeight * m.Rem : length;
-        _at = Mathf.Clamp(_at, 0, Range);
+        _exact = _at = Mathf.Clamp(_at, 0, Range);
+        _glide.Slop = 8 * m.Dp;
         _window.Size = Size;
         _window.FadeHeight = _fade && Range > 0 ? Mathf.Round(FadeHeight * m.Rem) : 0;
         Place();
@@ -95,8 +103,68 @@ public sealed partial class ScrollArea : Control
         return true;
     }
 
+    // ---------- Fingers ----------
+
+    /// <summary>The area something lies in, or null.</summary>
+    public static ScrollArea? Around(Control on)
+    {
+        for (var node = on.GetParent(); node is not null; node = node.GetParent()) if (node is ScrollArea area) return area;
+        return null;
+    }
+
+    /// <summary>The content follows the finger: whatever it was on is not pressed.</summary>
+    public bool Dragging => _glide.Dragging;
+    /// <summary>The finger has gone to the side.</summary>
+    public bool Aside => _glide.Aside;
+    /// <summary>This finger has only stopped a running page.</summary>
+    public bool Caught => _glide.Caught;
+
+    public void FingerDown() => _glide.Down();
+
+    public void FingerMove(Vector2 by)
+    {
+        var way = (float)_glide.Move(by.X, by.Y);
+        if (Range > 0) Shift(-way);
+    }
+
+    public void FingerUp() => _glide.Up();
+
+    /// <summary>Parts of a pixel add up.</summary>
+    private void Shift(float by)
+    {
+        if (by == 0) return;
+        var exact = Mathf.Clamp(_exact + by, 0, Range);
+        At = exact;
+        _exact = exact;
+    }
+
+    /// <summary>Once per frame: a page that has been flicked runs on.</summary>
+    public void Tick(float real)
+    {
+        var way = -(float)_glide.Tick(real);
+        if (way == 0) return;
+        Shift(way);
+        if (_exact <= 0 || _exact >= Range) _glide.Stop();
+    }
+
     public override void _GuiInput(InputEvent e)
     {
+        if (Tap.Of(e))
+        {
+            switch (e)
+            {
+                case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
+                    AcceptEvent();
+                    if (button.Pressed) FingerDown();
+                    else FingerUp();
+                    break;
+                case InputEventMouseMotion motion:
+                    AcceptEvent();
+                    FingerMove(motion.Relative);
+                    break;
+            }
+            return;
+        }
         if (Range <= 0 || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown or MouseButton.WheelUp } wheel) return;
         AcceptEvent();
         At += (wheel.ButtonIndex == MouseButton.WheelDown ? 1 : -1) * WheelStep * _m.Rem;
@@ -147,8 +215,10 @@ public sealed partial class ScrollArea : Control
 
         public void Fit(in Metrics m)
         {
-            Visible = _area.Range > 0;
-            Size = new Vector2(Mathf.Round(0.5f * m.Rem), _area.Size.Y);
+            Visible = _area.Range > 0 && !_area.Bare;
+            // For a finger it only shows the place: the page itself follows it.
+            MouseFilter = m.Touch ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
+            Size = new Vector2(m.Touch ? Mathf.Round(2 * m.Dp) : Mathf.Round(0.5f * m.Rem), _area.Size.Y);
             Position = new Vector2(_area.Size.X - Size.X, 0);
             QueueRedraw();
         }

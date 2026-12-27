@@ -53,6 +53,17 @@ public readonly record struct Metrics(float Width, float Height, float Rem, Scre
     public float Target => Mathf.Ceil(48 * Dp);
     /// <summary>Smallest distance between two things that can be touched, px.</summary>
     public float Gap => Mathf.Ceil(8 * Dp);
+    /// <summary>The size of something that can be pressed, large enough for a finger.</summary>
+    public Vector2 Reach(Vector2 size) => Touch ? new Vector2(Mathf.Max(size.X, Target), Mathf.Max(size.Y, Target)) : size;
+
+    // The limits of the style sheet for small windows. With fingers the letters grow and not the window, so the room is counted in rem.
+    /// <summary>Little room to the side: one column instead of two.</summary>
+    public bool Narrow => Touch ? Width < 70 * Rem : Width <= 1080;
+    /// <summary>Very little room to the side.</summary>
+    public bool Tiny => Touch ? Width < 60 * Rem : Width <= 900;
+    /// <summary>Little room in height.</summary>
+    public bool Low => Touch ? Height < 44 * Rem : Height <= 620;
+
     /// <summary>The part of the picture without the camera hole and the bar for gestures; without a touchscreen all of it.</summary>
     public Rect2 Safe => new((float)Shape.Left, (float)Shape.Top, Width - (float)(Shape.Left + Shape.Right), Height - (float)(Shape.Top + Shape.Bottom));
 

@@ -237,7 +237,7 @@ public sealed partial class LobbyScreen : MenuScreen
     protected override void Arrange()
     {
         float r = M.Rem, lot = Shell.Lot(M).X;
-        var low = M.Height <= 620;
+        var low = M.Low;
         float top = (low ? 0.06f : 0.09f) * M.Height, bottom = (low ? 0.96f : 0.95f) * M.Height;
         _back.Fit(M, lot);
         _texts.Fit(M);
@@ -251,12 +251,12 @@ public sealed partial class LobbyScreen : MenuScreen
     private void ArrangeLeft(float lot, float top, float bottom)
     {
         float r = M.Rem, right = lot - 1.6f * r, width = right - M.Edge;
-        var low = M.Height <= 620;
-        var size = M.Width <= 900 ? 2.1f : M.Width <= 1080 ? 2.6f : 3.3f;
+        var low = M.Low;
+        var size = M.Tiny ? 2.1f : M.Narrow ? 2.6f : 3.3f;
         var y = _texts.Add(Style.Big, size, 1, LobbyModel.Title, M.Edge, top, width, Style.Ink, 1) + r;
 
         // Ship, code and the button beside it; the button below if there is no room.
-        var code = new Letters(Style.Mono, M.Font(M.Width <= 900 ? 1.6f : 2.1f));
+        var code = new Letters(Style.Mono, M.Font(M.Tiny ? 1.6f : 2.1f));
         var word = new Letters(Style.Text, M.Font(1));
         _copyCode.Fit(M);
         float high = Mathf.Max(code.Size, _copyCode.Size.Y), gap = 0.9f * r, spacing = 0.1f * code.Size;
@@ -304,7 +304,7 @@ public sealed partial class LobbyScreen : MenuScreen
     {
         var r = M.Rem;
         // The bar below: message on the left, buttons on the right.
-        var stacked = M.Width <= 900;
+        var stacked = M.Tiny;
         var buttons = new List<UiButton> { _ready, _go, _leave };
         buttons.RemoveAll(b => !b.Visible);
         float bar = 0, barHeight = 0;
