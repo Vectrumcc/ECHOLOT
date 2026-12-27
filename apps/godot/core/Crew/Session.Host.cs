@@ -280,6 +280,14 @@ public sealed partial class Session
         if (OthersThere()) _yields = 30;
     }
 
+    internal void StepAside()
+    {
+        SetHidden(true);
+        My.Hidden = true;
+        HandOver();
+        if (!Out && !_bye) Send(Stir());
+    }
+
     /// <summary>Takes over the roster of the host.</summary>
     private void Adopt(Roster r)
     {

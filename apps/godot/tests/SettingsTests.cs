@@ -44,6 +44,30 @@ public class SettingsTests
     }
 
     [Fact]
+    public void FirstStart_OnAPhone_IsLowWithDynamicResolution()
+    {
+        var storage = new MemoryStorage();
+        Settings.FirstStart(storage, phone: true);
+        var s = Settings.Load(storage);
+        Assert.Equal(("niedrig", true), (s.Quality, s.DynamicRes));
+        // What the player has chosen stays.
+        s.Quality = "hoch";
+        s.DynamicRes = false;
+        s.Store(storage);
+        Settings.FirstStart(storage, phone: true);
+        Assert.Equal(("hoch", false), (Settings.Load(storage).Quality, Settings.Load(storage).DynamicRes));
+    }
+
+    [Fact]
+    public void FirstStart_OnAComputer_StoresNothing()
+    {
+        var storage = new MemoryStorage();
+        Settings.FirstStart(storage, phone: false);
+        Assert.Empty(storage.Values);
+        Assert.Equal("mittel", Settings.Load(storage).Quality);
+    }
+
+    [Fact]
     public void Files_AreReplacedWhole()
     {
         var dir = Directory.CreateTempSubdirectory("echolot-test-").FullName;
