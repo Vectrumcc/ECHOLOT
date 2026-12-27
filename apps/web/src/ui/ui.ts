@@ -4,7 +4,7 @@ import type { Game, GameSystem } from '../core/game'; import { Input } from '../
 import { storeSettings } from '../core/settings';
 import { L } from '../core/i18n'; import { C, h, rem, show, txt } from './dom'; import { loadLayout } from './keys'; import { date, day } from './fmt';
 import { Hud } from './hud'; import { Markers, MarkerDef } from './markers'; import { Shell } from './shell';
-import { Menus } from './menus'; import { MapScreen } from './map'; import { openLogbook } from './logbook'; import { PhotoMode } from './photo'; import { runCredits, endScreen, EndStats } from './credits'; import { crewEnd } from '../crew/ui/end';
+import type { Account } from '../account'; import { Menus } from './menus'; import { MapScreen } from './map'; import { openLogbook } from './logbook'; import { PhotoMode } from './photo'; import { runCredits, endScreen, EndStats } from './credits'; import { crewEnd } from '../crew/ui/end';
 /** Vollbild über dem Spiel. Der oberste Eintrag bekommt alle Tasten. */
 export interface Screen { el: HTMLElement; /** Spiel anhalten (Standard: ja) */ pause?: boolean; /** Anzeigen bleiben sichtbar */ keepHud?: boolean; focus?: HTMLElement | null; /** true = verarbeitet */ key?(e: KeyboardEvent): boolean | void; /** Esc/B: false = nicht schließbar */ back?(): boolean | void; tick?(dt: number, now: number): void; closed?(): void }
 type Who = 'falk' | 'lot' | 'johanna';
@@ -16,6 +16,7 @@ export class UI implements GameSystem {
   name = 'ui'; readonly root: HTMLElement; readonly film: HTMLElement; private top: HTMLElement; readonly hudEl: HTMLElement; readonly hudView: Hud; readonly markers: Markers; readonly menus: Menus; private stack: Screen[] = []; private pausedBefore = false; private last = performance.now(); /** Uhr der Oberfläche in Sekunden */ clock = 0;
   private subEl: HTMLElement; private subWho: HTMLElement; private subSay: HTMLElement; private subKey: HTMLElement; private subMore: HTMLElement; private pages: { t: string; until: number }[] = []; private goalEl: HTMLElement; private goalT: HTMLElement; private goalH: HTMLElement; private notes: HTMLElement; private noteList: { el: HTMLElement; t: number; key: string }[] = []; private promptBox: HTMLElement; /** Hinweise, die auch in einer Filmszene stehen bleiben: dort ist die übrige Anzeige weg */ private filmBox: HTMLElement; private prompts = new Map<string, Prompt>();
   private card: HTMLElement; private cardPl: HTMLElement; private cardDy: HTMLElement; private bars: HTMLElement; private hudOn = true; private cardT = 0; private cardRes: (() => void) | null = null; private fader: { from: number; to: number; t: number; d: number; res: () => void } | null = null; private boxed = false; private padPrev = 0; private audioOn = false; private started = false;
+  /** nur mit einem Konto, siehe start.mjs */ account: Account | null = null;
   constructor(readonly g: Game) {
     this.root = document.getElementById('ui') ?? document.body.appendChild(h('div', { id: 'ui' }));
     this.hudEl = h('div', { class: 'hud off' }); this.film = h('div', { class: 'film' }); this.top = h('div', { class: 'toplayer' }); this.markers = new Markers(this); this.hudView = new Hud(this);
@@ -57,7 +58,8 @@ export class UI implements GameSystem {
   /** Mannschaft: Wer fliegt und das Menü öffnet, lässt das Schiff bremsen; Landeautomatik und Zielautomatik machen weiter */
   private halt() { const g = this.g, f = g.get('flight') as any; if (!f || f.auto || g.get('guide')?.auto) return; f.setSpeed = 0; if (g.ship.decoupled) { g.ship.decoupled = false; g.events.emit('decouple', false); } }
   popAll() { while (this.stack.length) this.pop(undefined, false); }
-  private syncPause() { const p = this.g.crew ? false /* die anderen fliegen weiter */ : this.stack.length ? this.stack.some((s) => s.pause !== false) : this.pausedBefore; if (p !== this.g.paused) { this.g.paused = p; this.g.events.emit('paused', p); } }
+  /** Hier ist das Spiel zu Ende, bis die Seite neu lädt */ finish(s: Screen) { this.popAll(); this.finished = true; this.push(s); } private finished = false;
+  private syncPause() { const p = this.finished ? true : this.g.crew ? false /* die anderen fliegen weiter */ : this.stack.length ? this.stack.some((s) => s.pause !== false) : this.pausedBefore; if (p !== this.g.paused) { this.g.paused = p; this.g.events.emit('paused', p); } }
   private onKey(e: KeyboardEvent) {
     if (this.menus.booting) { e.stopPropagation(); if (!e.ctrlKey && !e.metaKey) this.menus.bootKey(e); return; } const t = this.stack.at(-1);
     if (!t) return; e.stopPropagation(); if (e.ctrlKey || e.metaKey) return; if (t.key?.(e)) { e.preventDefault(); return; } if (e.code === 'Escape') { e.preventDefault(); if (e.repeat) return; if (t.back?.() === undefined) this.pop(t); } else if (e.code === 'F1') e.preventDefault();

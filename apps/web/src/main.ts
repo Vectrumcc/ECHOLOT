@@ -8,7 +8,7 @@ import { Sites } from './entities/sites/index';
 import { Dive } from './game/dive'; import { Guide } from './game/guide';
 import { ShipView } from './entities/shipView';
 import { UI } from './ui/ui'; import { keepRunning, openNet } from './crew/net/transport';
-import { CloudLife } from './entities/cloudlife';
+import { Account } from './account'; import { CloudLife } from './entities/cloudlife';
 import { Sound } from './audio/director'; import { L } from './core/i18n';
 async function main() {
   const canvas = document.getElementById('view') as HTMLCanvasElement, g = new Game(canvas); (window as any).__echolot = g; (window as any).V3 = Vector3;
@@ -19,8 +19,8 @@ async function main() {
   g.add(new Sound(g)); // Tonregie
   g.add(new Dive(g)); // Tauchgang unter Europas Eis; nach allen Szenensystemen, sein late() hat das letzte Wort über Licht und Bildstufen
   g.add(new Interact(g)); g.add(new Scan(g)); g.add(new Receiver(g)); g.add(new Machines(g)); g.add(new Posts(g)); g.add(new IceFight(g)); g.add(new Jolts(g)); g.add(new Storm(g)); g.add(new Logbook(g)); g.add(new Story(g)); // Handlung zuletzt
-  const manual = new URLSearchParams(location.search).has('manual'), ui = g.add(new UI(g)); if (!manual) ui.menus.startBoot(); // Oberfläche nach der Handlung (Fotomodus überschreibt die Kamera)
-  await g.init((i, n, name) => ui.menus.stage(i, n, name)); if (manual) g.setMode('flight'); else void ui.begin();
+  const manual = new URLSearchParams(location.search).has('manual'), ui = g.add(new UI(g)); if (!manual) ui.menus.startBoot(); const account = manual ? null : Account.here(ui); // Oberfläche nach der Handlung (Fotomodus überschreibt die Kamera)
+  await g.init((i, n, name) => ui.menus.stage(i, n, name)); await account?.begin(); if (manual) g.setMode('flight'); else void ui.begin();
   Object.assign(window as any, { latLonToDir, PLACE }); if (!manual) { g.start(); keepRunning(g, () => g.crew?.handOver()); /* wirkt nur in einer Mannschaft */ void openNet(); /* sucht einen Weg zu anderen; allein folgt nichts daraus */ } (window as any).__ready = true;
 }
 main().catch((e) => {

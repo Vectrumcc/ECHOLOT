@@ -58,7 +58,7 @@ export interface Crew extends GameSystem, Parts {
   /** Neuester geprüfter Stand des jeweils Berechtigten, der eigene eingeschlossen; `o` vereint alle Besitzer */ feed<K extends keyof Feed>(k: K): Feed[K] | null;
   /** was andere gerade über Maschine id sagen (jeder, der sie rechnet, mit Zeit des Pakets), der Host zuerst */ rivals(id: string): { slot: Slot; at: number; m: MachinePacket }[];
   /** Schiff des Sitzinhabers zum gezeigten Zeitpunkt nach s schreiben; false = noch nichts da oder selbst Pilot */ ship(s: ShipState): boolean;
-  /** Spielstand der Mannschaft ablegen; ruft Story.save statt storeSave */ keep(d: Save): void; /** speichern, abmelden, neu laden */ leave(): void; /** dieser Rechner kommt nicht mehr mit (keepRunning): ein anderer soll Host sein */ handOver(): void;
+  /** Spielstand der Mannschaft ablegen; ruft Story.save statt storeSave */ keep(d: Save): void; /** von Bord, ohne neu zu laden */ bow(): void; /** speichern, abmelden, neu laden */ leave(): void; /** dieser Rechner kommt nicht mehr mit (keepRunning): ein anderer soll Host sein */ handOver(): void;
 }
 
 // ---------- Pakete, geprüft und entpackt (wire.ts, check.ts; 3.4) ----------

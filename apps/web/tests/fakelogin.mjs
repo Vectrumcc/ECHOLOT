@@ -5,7 +5,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, SLOTS = ['journey',
 
 export async function fakeLogin({ port = 0, webUrl = 'https://echolot.example.com' } = {}) {
   const F = {
-    url: '', /** Dienst nicht erreichbar: 'fort' = Verbindung bricht ab, 'krank' = 502 von einem Proxy davor, 'stumm' = keine Antwort */ down: '', /** Zeit des Dienstes geht so viele ms vor */ ahead: 0, /** jede Anfrage: Methode, Pfad, Kopfzeilen, Körper */ log: [], /** darf je Anfrage eingreifen: (method, path) => 'verschlucken' (ausführen, Antwort fehlt) | undefined */ meddle: null,
+    url: '', /** Dienst nicht erreichbar: 'fort' = Verbindung bricht ab, 'krank' = 502 von einem Proxy davor, 'stumm' = keine Antwort */ down: '', /** Zeit des Dienstes geht so viele ms vor */ ahead: 0, /** Fristen in ms: so lange still, dann ist der Zug frei; so lange wartet höchstens der Nächste */ silent: 10000, patience: 8000, /** jede Anfrage: Methode, Pfad, Kopfzeilen, Körper */ log: [], /** darf je Anfrage eingreifen: (method, path) => 'verschlucken' (ausführen, Antwort fehlt) | undefined */ meddle: null,
     accounts: new Map(), sessions: new Map(), codes: new Map(), now: () => Date.now() + F.ahead,
     account(name) { let a = F.accounts.get(name); if (!a) F.accounts.set(name, (a = { id: crypto.randomUUID(), email: name[0] + '…@example.com', turn: null, seen: 0, want: null, wantAt: 0, beaten: [], saves: {}, earlier: [] })); return a; },
     /** Sitzung ohne den Weg über die Seiten */ session(name, client = 'web') { const t = rnd(); F.sessions.set(t, { name, client }); return t; },
@@ -29,7 +29,7 @@ export async function fakeLogin({ port = 0, webUrl = 'https://echolot.example.co
       let m; if (p === '/api/play' && q.method === 'POST') {
         const { turn } = body(); if (!UUID.test(turn)) return no(400, 'bad_request'); const given = () => { a.turn = turn; a.seen = Date.now(); json(200, { now, saves: Object.fromEntries(SLOTS.map((k) => [k, a.saves[k] ?? null])) }); };
         if (a.beaten.includes(turn)) { a.beaten = a.beaten.filter((x) => x !== turn); return no(410, 'gone'); } if (a.turn === turn) return given(); const mine = a.want === turn; if (a.want && !mine) a.beaten.push(a.want);
-        if (!a.turn || Date.now() - a.seen > 10000 || (mine && Date.now() - a.wantAt >= 8000)) { a.want = null; return given(); } if (!mine) { a.want = turn; a.wantAt = Date.now(); } return json(202, { wait: true });
+        if (!a.turn || Date.now() - a.seen > F.silent || (mine && Date.now() - a.wantAt >= F.patience)) { a.want = null; return given(); } if (!mine) { a.want = turn; a.wantAt = Date.now(); } return json(202, { wait: true });
       }
       if ((m = /^\/api\/play\/([^/]+)$/.exec(p))) { if (!UUID.test(m[1])) return no(400, 'bad_request'); if (q.method === 'GET') { if (a.turn !== m[1]) return no(410, 'gone'); a.seen = Date.now(); return json(200, { wanted: !!a.want, now }); } if (q.method === 'DELETE') { if (a.turn === m[1]) a.turn = null; if (a.want === m[1]) a.want = null; return json(204, null); } }
       if ((m = /^\/api\/saves\/(journey|crew|crews)(\/earlier)?$/.exec(p))) {
