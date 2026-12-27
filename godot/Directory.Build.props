@@ -11,4 +11,9 @@
     <Optimize>true</Optimize>
     <DebugType>portable</DebugType>
   </PropertyGroup>
+  <!-- What is given away must not contain the folders of the computer it was built on. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <PathMap>$(MSBuildThisFileDirectory)=/echolot/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
 </Project>
