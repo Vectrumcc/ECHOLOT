@@ -8,9 +8,8 @@ export const FULL: Readonly<Record<Who, string>> = { mika: 'Mika Arndt', robin: 
 
 // ---------- Verbindung (net/transport.ts) ----------
 export interface PeerInfo { id: string; me: boolean; data: Readonly<Record<string, unknown>>; /** letzte Änderung, eigene Uhr in ms */ at: number }
-export interface Link { readonly kind: 'hosted' | 'lan' | 'tab' | 'loop'; readonly me: string; /** null löscht einen Schlüssel */ set(patch: Record<string, unknown | null>): void; peers(): readonly PeerInfo[]; up(): boolean; onEnd(f: (why: 'refused' | 'lost') => void): void; leave(): void }
-export interface OpenShip { code: string; n: number; step: number; hash: string }
-export interface Net { readonly kind: Link['kind']; join(code: string): Promise<Link>; ships?(): readonly OpenShip[]; announce?(s: OpenShip | null): void; openLan?(): Promise<{ name: string; url: string }[]>; close(): void }
+export interface Link { readonly kind: 'lan' | 'tab' | 'loop'; readonly me: string; /** null löscht einen Schlüssel */ set(patch: Record<string, unknown | null>): void; peers(): readonly PeerInfo[]; up(): boolean; onEnd(f: (why: 'refused' | 'lost') => void): void; leave(): void }
+export interface Net { readonly kind: Link['kind']; join(code: string): Promise<Link>; close(): void }
 
 // ---------- Leute ----------
 /** down = liegt ohne Luft */ export type Station = 'none' | 'pilot' | 'mast' | 'belly' | 'stern' | 'down'; export type Head = 'mast' | 'belly' | 'stern';

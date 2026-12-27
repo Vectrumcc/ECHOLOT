@@ -27,12 +27,9 @@ export class PhotoMode implements Screen {
   }
   /** Zeichenpuffer wird nicht erhalten: im selben Takt rendern und auslesen */
   save() {
-    const g = this.ui.g, cv = g.canvas; g.pipeline.resize(cv.clientWidth, cv.clientHeight, 1); g.tick(performance.now(), 1e-4); cv.toBlob((b) => { if (!b) { this.ui.notify(L('Das Bild ließ sich nicht speichern', 'The picture could not be saved'), 'warn'); return; } void this.store(b, `echolot-${g.world.ref.id}-${L('tag', 'day')}${F.day(g.world.jd)}-${Date.now().toString(36)}.png`); this.last = b.size; g.events.emit('photo', { size: b.size }); }, 'image/png'); g.resize(); this.flash.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 320 });
+    const g = this.ui.g, cv = g.canvas; g.pipeline.resize(cv.clientWidth, cv.clientHeight, 1); g.tick(performance.now(), 1e-4); cv.toBlob((b) => { if (!b) { this.ui.notify(L('Das Bild ließ sich nicht speichern', 'The picture could not be saved'), 'warn'); return; } this.store(b, `echolot-${g.world.ref.id}-${L('tag', 'day')}${F.day(g.world.jd)}-${Date.now().toString(36)}.png`); this.last = b.size; g.events.emit('photo', { size: b.size }); }, 'image/png'); g.resize(); this.flash.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 320 });
   }
-  /** Als Seite auf claude.ai sperrt der Rahmen gewöhnliche Downloads; dort speichert die Plattform auf Nachfrage */
-  private hosted: Promise<any> | null = (window as any).claude?.use?.('downloads') ?? null;
-  private async store(data: Blob, filename: string) {
-    if (this.hosted) { try { const d = await this.hosted; if (!d) throw 0; await d.save({ filename, data }); } catch { this.ui.notify(L('Das Bild wurde nicht gespeichert', 'The picture was not saved'), 'warn'); } return; }
+  private store(data: Blob, filename: string) {
     const a = h('a', { href: URL.createObjectURL(data), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   last = 0; private blur2 = () => { this.keys.clear(); this.drag = false; };
