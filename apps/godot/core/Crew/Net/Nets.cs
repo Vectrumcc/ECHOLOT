@@ -106,7 +106,8 @@ public static partial class Nets
     }
 
     [GeneratedRegex("hamachi|radmin", RegexOptions.IgnoreCase)] private static partial Regex Vpn { get; }
-    [GeneratedRegex("vir|vbox|vmnet|docker|br-|wsl|hyper|veth", RegexOptions.IgnoreCase)] private static partial Regex Virtual { get; }
+    /// <summary>Nobody else at home is there: other systems on this computer, and the mobile network of a phone (rmnet, ccmni).</summary>
+    [GeneratedRegex("vir|vbox|vmnet|docker|br-|wsl|hyper|veth|rmnet|ccmni", RegexOptions.IgnoreCase)] private static partial Regex Virtual { get; }
 
     /// <summary>The own addresses for friends, the likeliest first.</summary>
     public static IReadOnlyList<OwnAddress> OwnAddresses()
@@ -116,9 +117,25 @@ public static partial class Nets
             var all = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus is OperationalStatus.Up or OperationalStatus.Unknown);
             return Usable(all.SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => new OwnAddress(n.Name, a.Address))));
         }
-        catch (NetworkInformationException)
+        catch (Exception e) when (e is NetworkInformationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
-            return [];
+            // Android tells apps less with every version.
+            return Usable(OnTheWayOut());
+        }
+    }
+
+    /// <summary>The address from which this computer would send something into the world. Nothing is sent.</summary>
+    internal static IReadOnlyList<OwnAddress> OnTheWayOut()
+    {
+        try
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            socket.Connect(new IPEndPoint(IPAddress.Parse("192.0.2.1"), 9)); // an address for documents, belongs to nobody
+            return socket.LocalEndPoint is IPEndPoint own ? [new OwnAddress("", own.Address)] : [];
+        }
+        catch (SocketException)
+        {
+            return []; // no network
         }
     }
 

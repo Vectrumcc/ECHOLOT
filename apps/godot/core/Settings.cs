@@ -116,6 +116,12 @@ public sealed class Settings
         };
     }
 
+    /// <summary>A phone begins with the lowest quality, a computer with the middle one. Does nothing once there are settings.</summary>
+    public static void FirstStart(IStorage storage, bool phone)
+    {
+        if (phone && storage.Get(Key) is null) new Settings { Quality = "niedrig" }.Store(storage);
+    }
+
     /// <summary>Remembers the language. Returns false if the disk refuses.</summary>
     public static bool StoreLanguage(IStorage storage) => SaveGame.TrySet(storage, LangKey, Loc.Code);
 

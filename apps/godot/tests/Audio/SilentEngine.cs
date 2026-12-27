@@ -44,6 +44,7 @@ internal class SilentEngine(GameCore g) : IAudioEngine
 
     public GameTask<bool> Unlock() => GameTask.FromResult(IsRunning);
     public virtual void Suspend() { }
+    public virtual void Halt() { }
     public virtual void Resume() { }
     public virtual void Tick(double dt) { }
     public virtual void SetVolumes(Volumes v) { }

@@ -108,6 +108,9 @@ public static class MenuTexts
             "The start of the current section is saved. Choose “Continue” in the main menu to pick up from there."),
         yes == "menu" ? Loc.L("Zum Hauptmenü", "To main menu") : Quit.Label);
 
+    /// <summary>The back gesture of a phone in the main menu.</summary>
+    public static Question QuitGame => new(Loc.L("Spiel beenden?", "Quit the game?"), Loc.L("Du kannst jederzeit wiederkommen.", "You can come back any time."), Quit.Label);
+
     /// <summary>Closing the program while flying together.</summary>
     public static Question QuitCrew(ICrew crew, bool carries) => CrewPage.Leaving(crew, carries) with { Title = Loc.L("Spiel beenden?", "Quit the game?"), Yes = Quit.Label };
 
