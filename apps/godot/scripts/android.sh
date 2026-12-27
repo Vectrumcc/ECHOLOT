@@ -22,7 +22,7 @@ if [ -z "$JAVA_HOME" ] && command -v javac > /dev/null; then JAVA_HOME=$(dirname
 java=$("$JAVA_HOME/bin/java" -version 2>&1 | grep -oE '"[0-9]+' | tr -d '"')
 if [ "${java:-0}" -lt 17 ] || [ ! -x "$JAVA_HOME/bin/keytool" ]; then need "Java 17 or newer, a whole JDK (JAVA_HOME; on Ubuntu: apt install openjdk-21-jdk-headless)"; fi
 
-for sdk in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" /opt/android-sdk "$HOME/Android/Sdk"; do [ -n "$sdk" ] && [ -d "$sdk" ] && break; sdk=; done
+for sdk in "${ANDROID_HOME%/}" "$ANDROID_SDK_ROOT" /opt/android-sdk "$HOME/Android/Sdk"; do [ -n "$sdk" ] && [ -d "$sdk" ] && break; sdk=; done
 tools=$(ls -d "$sdk"/build-tools/*/ 2> /dev/null | sort -V | tail -1)
 if [ -z "$sdk" ]; then need "the Android SDK (ANDROID_HOME): https://developer.android.com/studio#command-line-tools-only"
 else
@@ -50,6 +50,9 @@ scripts/prepare.sh || exit 1
 # Godot reads its settings and templates from a folder of its own, so that nothing the user has set up is changed or matters.
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/data/godot/export_templates/$version" "$work/config" "$work/cache" build
+# Godot asks for four packages of the SDK in fixed versions, but without a Gradle build it only uses these two.
+mkdir -p "$work"/sdk/{build-tools,platforms/android-36,cmdline-tools/latest}
+ln -s "$sdk/platform-tools" "$work/sdk/platform-tools"; ln -s "${tools%/}" "$work/sdk/build-tools/36.1.0"
 node scripts/android-template.mjs "$template" "$work/data/godot/export_templates/$version/android_$kind.apk" || exit 1
 echo $version > "$work/data/godot/export_templates/$version/version.txt"
 
@@ -70,7 +73,7 @@ fi
 
 apk=$PWD/build/echolot.apk; start=$SECONDS
 rm -f "$apk" "$apk.idsig"
-export JAVA_HOME ANDROID_HOME=$sdk
+export JAVA_HOME ANDROID_HOME=$work/sdk
 # "EditorSettings not instantiated yet" in the output is harmless.
 XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache \
   godot --headless --path game "--export-$kind" Android "$apk" > "$work/export" 2>&1

@@ -42,6 +42,14 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         if (open is not null) shell.Choose(open);
     }
 
+    /// <summary>Asks before the game ends, if this is the main menu without an open page.</summary>
+    public bool AskToQuit(MenuScreen top)
+    {
+        if (top != _main || _main is not { Open: null } shell) return false;
+        Ask(shell, MenuTexts.QuitGame, () => actions.Quit?.Invoke());
+        return true;
+    }
+
     /// <summary>
     /// Right after the main menu has opened: whoever has cast off alone in the lobby begins the normal journey, and whoever was aboard a
     /// ship goes back to it. (arrive() in src/ui/menus.ts.)

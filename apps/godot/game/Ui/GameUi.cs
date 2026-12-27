@@ -405,6 +405,20 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (!MenuOpen) _menus.Pause(page);
     }
 
+    /// <summary>The back gesture of a phone: like Esc, but in the main menu, where Esc does nothing, it asks whether to leave the game.</summary>
+    public void GoBack()
+    {
+        if (Booting || _flow.Leaving) return;
+        if (_screens.Count > 0)
+        {
+            if (!_menus.AskToQuit(_screens[^1])) Send("Escape");
+        }
+        else if (State.Playing)
+        {
+            OpenPause();
+        }
+    }
+
     public void OpenPhoto()
     {
         if (!MenuOpen && g.Mode != "cruise") Push(new PhotoScreen(g, this));

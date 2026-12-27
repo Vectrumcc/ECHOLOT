@@ -79,13 +79,19 @@ public abstract class CrewCheck : Check
     /// <summary>One frame of both games.</summary>
     protected void Step()
     {
+        FriendSteps();
+        TaskQueue.Current = g.Tasks;
+        g.Tasks.Run();
+        g.Step(Dt);
+    }
+
+    /// <summary>One frame of the friend; the own game gets none.</summary>
+    protected void FriendSteps()
+    {
         _hub.Tick(Dt);
         TaskQueue.Current = _friend.Tasks;
         _friend.Tasks.Run();
         _friend.Step(Dt);
-        TaskQueue.Current = g.Tasks;
-        g.Tasks.Run();
-        g.Step(Dt);
     }
 
     protected async Task Frames(int n)
