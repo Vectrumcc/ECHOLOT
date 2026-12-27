@@ -8,6 +8,8 @@ public static class HudLayout
 
     /// <summary>Smallest text on a touchscreen, dp.</summary>
     public const double SmallestText = 12;
+    /// <summary>Smallest size of what is said and of what can be done right now, dp.</summary>
+    public const double SmallestSpeech = 15;
 
     /// <summary>
     /// The unit on a touchscreen follows the hand and not the pixels: 13 dp on a phone, up to 18 on a large tablet. If a system reports
@@ -21,7 +23,7 @@ public static class HudLayout
     }
 
     /// <summary>Size of letters in px. dp = 0 without a touchscreen: then there is no lower limit.</summary>
-    public static int FontSize(double size, double rem, double dp) => Math.Max(1, (int)Math.Round(dp > 0 ? Math.Max(size * rem, SmallestText * dp) : size * rem));
+    public static int FontSize(double size, double rem, double dp, double smallest = SmallestText) => Math.Max(1, (int)Math.Round(dp > 0 ? Math.Max(size * rem, smallest * dp) : size * rem));
 
     /// <summary>Distance of the displays from the edge of the picture.</summary>
     public static double Edge(double width, double rem) => (width <= 1080 ? 1.4 : 2) * rem;

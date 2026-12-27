@@ -41,6 +41,8 @@ public sealed class GameInput
     private double _backTime, _realTime, _padUsed = -1e9;
     private bool _tap;
     private Device _last = Device.Desk;
+    /// <summary>A real mouse has been used, so there is one.</summary>
+    private bool _mouse;
 
     private enum Device { Desk, Pad, Touch }
 
@@ -160,10 +162,14 @@ public sealed class GameInput
     internal void TouchUsed() => _last = Device.Touch;
 
     /// <summary>A real mouse or a key in a menu was used: called by the Godot side, never for what the engine makes out of a finger.</summary>
-    public void DeskUsed() => _last = Device.Desk;
+    public void DeskUsed(bool mouse = false)
+    {
+        _last = Device.Desk;
+        _mouse |= mouse;
+    }
 
-    /// <summary>The view needs a captured mouse. With fingers, or with a gamepad on a phone, nobody is asked for one.</summary>
-    public bool WantsMouse => !OnTouch && !(_touchDevice && OnPad);
+    /// <summary>The view needs a captured mouse. With fingers, or on a phone with a gamepad or only a keyboard, nobody is asked for one.</summary>
+    public bool WantsMouse => _touchDevice ? _last == Device.Desk && _mouse : !OnTouch;
 
     /// <summary>A gamepad was plugged in or pulled out. Whoever plugs one in wants to play with it.</summary>
     public void PadPlugged(bool connected)

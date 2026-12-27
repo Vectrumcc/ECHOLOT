@@ -45,11 +45,15 @@ public sealed partial class InputBridge : Node
 
     // ---------- Mouse and keyboard ----------
 
+    /// <summary>Whether the mouse was to be captured last, for tests: without a display it never is.</summary>
+    internal bool Wanted { get; private set; }
+
     /// <summary>Hides the mouse and takes its movement for the game, or gives it back.</summary>
     public void Capture(bool on)
     {
+        Wanted = on && g.Input.WantsMouse;
         // Without the focus the system refuses; the interface then asks for a click.
-        on &= GetWindow().HasFocus() && g.Input.WantsMouse;
+        on = Wanted && GetWindow().HasFocus();
         Godot.Input.MouseMode = on ? Godot.Input.MouseModeEnum.Captured : Godot.Input.MouseModeEnum.Visible;
         g.Input.SetLocked(Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured);
     }
@@ -66,10 +70,10 @@ public sealed partial class InputBridge : Node
                 g.Input.Touch.FingerUp(touch.Index);
                 break;
             case InputEventMouseButton { Pressed: true } when !FromFinger(e):
-                g.Input.DeskUsed();
+                g.Input.DeskUsed(mouse: true);
                 break;
             case InputEventMouseMotion motion when !FromFinger(e) && motion.ScreenRelative.LengthSquared() > 4:
-                g.Input.DeskUsed();
+                g.Input.DeskUsed(mouse: true);
                 break;
         }
     }
@@ -146,9 +150,25 @@ public sealed partial class InputBridge : Node
         Array.Clear(pad.Buttons);
     }
 
+    private bool _keyboard;
+    private ulong _keyboardAt;
+
+    /// <summary>Plugging a keyboard into a phone hides the touch controls. Nobody reports it, so it is asked for now and then.</summary>
+    private void FollowKeyboard()
+    {
+        // Computers always say yes.
+        if (!OS.HasFeature("mobile") || Time.GetTicksMsec() < _keyboardAt) return;
+        var first = _keyboardAt == 0;
+        _keyboardAt = Time.GetTicksMsec() + 1000;
+        var there = DisplayServer.HasHardwareKeyboard();
+        if (there && !_keyboard && !first) g.Input.DeskUsed();
+        _keyboard = there;
+    }
+
     /// <summary>Reads the gamepad; before every step of the game.</summary>
     public void Poll()
     {
+        FollowKeyboard();
         if (_pad < 0) return;
         var pad = g.Input.Pad;
         for (var i = 0; i < Axes.Length; i++) pad.Axes[i] = Godot.Input.GetJoyAxis(_pad, Axes[i]);

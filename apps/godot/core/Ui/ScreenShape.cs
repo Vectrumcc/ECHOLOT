@@ -30,6 +30,13 @@ public readonly record struct ScreenShape(double Dp, double Left, double Top, do
         return new ScreenShape(dp, Side(x), Side(y), Side(width - x - w), Math.Max(GestureBar * dp, Side(height - y - h)));
     }
 
+    /// <summary>
+    /// A computer with a touchscreen. Its system often says 96 dpi whatever the screen is, so the size of the window decides when that would make
+    /// everything smaller than with the mouse.
+    /// </summary>
+    public static ScreenShape Computer(double width, double height, double dpi) =>
+        Of(width, height, Math.Max(dpi, HudLayout.Rem(width, height) / 16 * 160), 0, 0, width, height) with { Bottom = 0 };
+
     /// <summary>A screen as in the plan of the mobile version, for tests.</summary>
     public static ScreenShape Bench(double width, double height, double dpi, Cutout hole)
     {

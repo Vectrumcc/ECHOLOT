@@ -54,10 +54,8 @@ public sealed class Ui_Touch : Check
         bench.Frames(150);
         Expect(!bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "a click into the picture is asked for");
         bench.Ui.OpenPause();
-        bench.Ui.PopAll();
-        bench.Ui.OpenPause();
         bench.Ui.Pop(bench.Ui.TopScreen!);
-        Expect(!input.Locked && input.OnTouch, "closing a menu captures the mouse");
+        Expect(!bench.Lab.MouseWanted && input.OnTouch, "closing a menu captures the mouse");
     }
 
     private void Devices(UiBench bench)
@@ -73,6 +71,11 @@ public sealed class Ui_Touch : Check
         Expect(!input.OnTouch, "a real mouse is taken for a finger");
         bench.Frames(3);
         Expect(bench.Ui.Metrics.Touch, "a keyboard at a phone makes the letters small");
+        bench.Lab.Set("lone");
+        bench.Ui.State.NeverAskForMouse = false;
+        bench.Lab.Keys("W");
+        bench.Frames(150);
+        Expect(!bench.Lab.Game.Input.OnTouch && !bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "a keyboard at a phone makes the game ask for a mouse");
     }
 
     private void TurnedRound()
@@ -99,9 +102,13 @@ public sealed class Ui_Touch : Check
         Expect(!m.Touch && m.Rem == (float)HudLayout.Rem(1280, 720) && m.Edge == (float)HudLayout.Edge(1280, m.Rem), "sizes without touch have changed");
         Expect(m.Safe == new Rect2(0, 0, 1280, 720), $"safe area without touch is {m.Safe}");
         Expect(bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "without touch nobody asks for the mouse any more");
+        bench.Ui.OpenPause();
+        bench.Ui.Pop(bench.Ui.TopScreen!);
+        Expect(bench.Lab.MouseWanted, "closing a menu does not capture the mouse");
         bench.Lab.Finger(0, new Vector2(100, 100));
         bench.Lab.Lift(0);
         bench.Frames(2);
+        Expect(bench.Ui.Metrics.Rem >= m.Rem, $"a touch on a laptop makes everything smaller: {m.Rem} to {bench.Ui.Metrics.Rem} px");
         Expect(bench.Ui.Metrics.Touch, "a touch on a laptop is not followed by sizes for fingers");
         Expect(!bench.Ui.State.Prompts.Any(p => p.Id == "ui:maus"), "a click is still asked for after a touch");
         bench.Lab.Keys("W");

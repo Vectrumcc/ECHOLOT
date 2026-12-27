@@ -15,7 +15,7 @@ public static class TouchScreen
     {
         if (!input.TouchDevice && !input.OnTouch) return ScreenShape.None;
         double dpi = DisplayServer.ScreenGetDpi();
-        if (!OS.HasFeature("mobile")) return ScreenShape.Of(window.X, window.Y, dpi, 0, 0, window.X, window.Y) with { Bottom = 0 };
+        if (!OS.HasFeature("mobile")) return ScreenShape.Computer(window.X, window.Y, dpi);
         var safe = DisplayServer.GetDisplaySafeArea();
         return ScreenShape.Of(window.X, window.Y, dpi, safe.Position.X, safe.Position.Y, safe.Size.X, safe.Size.Y);
     }
