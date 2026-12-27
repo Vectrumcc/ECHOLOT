@@ -422,6 +422,7 @@ Built on "pc" (GTX 1080, i7 X 980, 12 threads, no AVX, 24 GB). "This computer" a
 - **B7:** Prompts no longer cover the subtitle while landing in the outside view (they do in the browser version).
 - **Quitting:** Godot 4.8 sometimes hangs in its own shutdown on Wayland, and quitting while loading could corrupt memory (cause open). On Linux the game therefore saves, frees its own resources and ends the process directly. Windows uses the normal shutdown with a watchdog, untested. `tools/quit.sh` repeats the test.
 - **Export:** `tools/build.sh Linux|Windows` makes the package. Models that our own code reads get a second file `.geometry`, because an export only holds what Godot made of them.
+- **Packages for Linux:** `tools/package.sh` makes a `.deb` (Ubuntu 22.04, Debian 12 or newer) and an `.AppImage` out of the build, with credits and licences. The version is 0.9.0 plus the date until the release. ExportRelease leaves out the folders of the computer it was built on (`PathMap`).
 - **B7:** A game is a `GameSession`. "To the main menu" and a change of language drop it and build a new one, like the page reload of the browser version.
 - **B7:** Setting up the antenna (`posts`) and the machine on the Moon belong to phase C, so the slice goes straight from the landing to the station.
 - **Gate 1:** `--perf` measures the four scenes from the same start states as `tools/webperf.mjs`. Most frames are drawn without being shown, because Wayland does not always allow switching V-sync off.
