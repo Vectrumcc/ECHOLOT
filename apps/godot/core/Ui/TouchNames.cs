@@ -1,0 +1,48 @@
+namespace Echolot.Core.Ui;
+
+/// <summary>
+/// The word of an action on a touchscreen: beside its symbol, in hints instead of a key, and on the page about the controls. Short enough for a button.
+/// </summary>
+public static class TouchNames
+{
+    /// <param name="action">Name in <see cref="Game.GameInput.Bindings"/>.</param>
+    /// <param name="mode">"flight", "eva", "dive" …: some actions mean something else there.</param>
+    public static string Of(string action, string mode = "flight") => action switch
+    {
+        "forward" => Loc.L("Vor", "Forward"),
+        "back" => Loc.L("Zurück", "Back"),
+        "left" => Loc.L("Links", "Left"),
+        "right" => Loc.L("Rechts", "Right"),
+        "up" => mode switch { "eva" => Loc.L("Springen", "Jump"), "dive" => Loc.L("Auftauchen", "Rise"), _ => Loc.L("Steigen", "Climb") },
+        "down" => mode == "dive" ? Loc.L("Abtauchen", "Dive") : Loc.L("Sinken", "Descend"),
+        "rollLeft" => Loc.L("Rollen links", "Roll left"),
+        "rollRight" => mode == "dive" ? Loc.L("Ping", "Ping") : Loc.L("Rollen rechts", "Roll right"),
+        "boost" => mode == "eva" ? Loc.L("Laufen", "Run") : Loc.L("Voller Schub", "Full thrust"),
+        "brake" => mode == "dive" ? Loc.L("Anhalten", "Stop") : Loc.L("Bremsen", "Brake"),
+        "interact" => Loc.L("Benutzen", "Use"),
+        "scan" => Loc.L("Messen", "Scan"),
+        "gear" => Loc.L("Fahrwerk", "Gear"),
+        "lights" => mode == "eva" ? Loc.L("Helmlampe", "Helmet lamp") : Loc.L("Scheinwerfer", "Floodlights"),
+        "view" => Loc.L("Ansicht", "View"),
+        "map" => Loc.L("Karte", "Map"),
+        "log" => Loc.L("Logbuch", "Logbook"),
+        "autoland" => Loc.L("Autoland", "Autoland"),
+        "cruise" => mode == "flight" ? Loc.L("Reiseflug", "Cruise") : Loc.L("Automatik", "Autopilot"),
+        "horizon" => Loc.L("Horizont", "Horizon"),
+        "receiver" => Loc.L("Horcher", "Listener"),
+        "photo" => Loc.L("Foto", "Photo"),
+        "visor" => Loc.L("Sonnenvisier", "Sun visor"),
+        "pause" => Loc.L("Pause", "Pause"),
+        "decouple" => Loc.L("Frei treiben", "Drift"),
+        "help" => Loc.L("Hilfe", "Help"),
+        "skip" => Loc.L("Weiter", "Next"),
+        "seat1" => Loc.L("Steuer", "Controls"),
+        "seat2" => Loc.L("Mast", "Mast"),
+        "seat3" => Loc.L("Bauch", "Belly"),
+        "seat4" => Loc.L("Heck", "Stern"),
+        "mark" => Loc.L("Marke", "Mark"),
+        "phrase" => Loc.L("Zurufen", "Call"),
+        "group" => Loc.L("Aufschließen", "Catch up"),
+        _ => throw new ArgumentException("unknown action " + action),
+    };
+}

@@ -84,6 +84,7 @@ public class GameCore
         Settings = Settings.Load(storage);
         Input.Sensitivity = Settings.Sensitivity;
         Input.InvertY = Settings.InvertY;
+        Input.Touch.Sensitivity = Settings.TouchSensitivity;
         Rng = new Rng(seed);
         Tasks.Unhandled = e => Warn("task", e);
         TaskQueue.Current = Tasks;

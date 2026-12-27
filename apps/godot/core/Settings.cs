@@ -29,6 +29,22 @@ public sealed class Settings
     /// <summary>"normal", or "ruhig": everything appears, nothing harms.</summary>
     public string Resist { get; set; } = "normal";
 
+    // ---------- Touchscreen: not in the browser version, and only in the file once something has been changed ----------
+
+    public const double SmallestTouch = 0.9, LargestTouch = 1.3;
+    /// <summary>Size of the controls, 1 = normal.</summary>
+    public double TouchSize { get; set; } = 1;
+    /// <summary>How strongly the controls show while nobody touches them, 0.2…1.</summary>
+    public double TouchStrength { get; set; } = 0.7;
+    public double TouchSensitivity { get; set; } = 1;
+    /// <summary>The stick lies on the right.</summary>
+    public bool LeftHanded { get; set; }
+    public bool Vibration { get; set; } = true;
+    /// <summary>Short hints the first time a control is needed.</summary>
+    public bool FirstSteps { get; set; } = true;
+    /// <summary>Names of the hints that are no longer needed.</summary>
+    public SortedSet<string> TouchLearned { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Reads each field on its own: a missing, broken or nonsensical one keeps its default.</summary>
     public static Settings Load(IStorage storage)
     {
@@ -71,6 +87,33 @@ public sealed class Settings
         s.Grain = Flag(o, "grain", s.Grain);
         s.Resist = OneOf(o, "resist", s.Resist, "normal", "ruhig");
         if (o["relay"] is JsonValue v && v.TryGetValue(out string? relay) && relay is { Length: <= MaxRelay }) s.Relay = relay;
+        if (o["touch"] is JsonObject touch) s.ReadTouch(touch);
+    }
+
+    private void ReadTouch(JsonObject o)
+    {
+        TouchSize = Number(o, "size", TouchSize, SmallestTouch, LargestTouch);
+        TouchStrength = Number(o, "strength", TouchStrength, 0.2, 1);
+        TouchSensitivity = Number(o, "sensitivity", TouchSensitivity, 0.05, 10);
+        LeftHanded = Flag(o, "leftHanded", LeftHanded);
+        Vibration = Flag(o, "vibration", Vibration);
+        FirstSteps = Flag(o, "firstSteps", FirstSteps);
+        if (o["learned"] is not JsonArray learned) return;
+        foreach (var item in learned) if (item is JsonValue v && v.TryGetValue(out string? name) && name is { Length: > 0 and < 40 }) TouchLearned.Add(name);
+    }
+
+    private JsonObject? WriteTouch()
+    {
+        var plain = new Settings();
+        var changed = TouchSize != plain.TouchSize || TouchStrength != plain.TouchStrength || TouchSensitivity != plain.TouchSensitivity || LeftHanded != plain.LeftHanded
+            || Vibration != plain.Vibration || FirstSteps != plain.FirstSteps || TouchLearned.Count > 0;
+        if (!changed) return null;
+        var learned = new JsonArray();
+        foreach (var name in TouchLearned) learned.Add(name);
+        return new JsonObject
+        {
+            ["size"] = TouchSize, ["strength"] = TouchStrength, ["sensitivity"] = TouchSensitivity, ["leftHanded"] = LeftHanded, ["vibration"] = Vibration, ["firstSteps"] = FirstSteps, ["learned"] = learned,
+        };
     }
 
     /// <summary>Remembers the language. Returns false if the disk refuses.</summary>
@@ -86,6 +129,7 @@ public sealed class Settings
             ["fov"] = Fov, ["grain"] = Grain, ["resist"] = Resist,
         };
         if (Relay.Length > 0) o["relay"] = Relay;
+        if (WriteTouch() is { } touch) o["touch"] = touch;
         return SaveGame.TrySet(storage, Key, o.ToJsonString());
     }
 

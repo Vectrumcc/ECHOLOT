@@ -159,6 +159,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var size = GetViewport().GetVisibleRect().Size;
         _shape = Shape(size);
         _m = Metrics.Of(size, _shape);
+        Plan = TouchPlan.Of(size.X, size.Y, _shape, g.Settings.TouchSize, g.Settings.LeftHanded);
         State.PageLength = HudLayout.PageLength(_m.Width, _m.Rem);
         foreach (var part in _parts) part.Fit(_m);
         foreach (var screen in _screens) screen.Fit(_m);
@@ -170,6 +171,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     /// <summary>Sizes and places of everything, for whoever draws beside this class.</summary>
     internal Metrics Metrics => _m;
+    /// <summary>Which part of the touchscreen belongs to what; empty without one.</summary>
+    internal TouchPlan Plan { get; private set; }
 
     /// <summary>Turning a phone by 180° moves the camera hole but keeps the size of the window, so nobody reports it. A first touch on a laptop is the same.</summary>
     private void FollowShape(double real)
@@ -193,6 +196,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         g.Input.Sensitivity = g.Settings.Sensitivity;
         g.Input.InvertY = g.Settings.InvertY;
+        g.Input.Touch.Sensitivity = g.Settings.TouchSensitivity;
+        Resize(); // the size of the controls
         g.Settings.Store(g.Storage);
         // Size and quality of the picture follow by themselves; whoever makes the sound listens to this.
         g.Events.Emit("settings", g.Settings);
