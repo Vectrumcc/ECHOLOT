@@ -2,6 +2,26 @@
 
 Accounts and saves of the players. Both versions of the game open its pages in the browser to sign in, and keep the progress of the player here. It is the only program that reaches the database.
 
+## Try it out on your own computer
+
+With Rust and a PostgreSQL 17 on this computer. Once, as the administrator of the database:
+
+```
+psql postgres://postgres@127.0.0.1:5432/postgres -c 'CREATE DATABASE echolot'
+psql postgres://postgres@127.0.0.1:5432/echolot -v ON_ERROR_STOP=1 -v owner=test-owner -v app=test-app -f setup.sql
+```
+
+If the server has the two roles already, a further database only needs `GRANT CREATE ON DATABASE … TO echolot_owner`. Then, in this folder:
+
+```
+PUBLIC_URL=http://127.0.0.1:8080 WEB_URL=http://127.0.0.1:4280 \
+DATABASE_URL=postgres://echolot_app:test-app@127.0.0.1:5432/echolot \
+OWNER_DATABASE_URL=postgres://echolot_owner:test-owner@127.0.0.1:5432/echolot \
+PASS_SECRET=only-for-trying-out-0123456789-0123456789 cargo run
+```
+
+Once `listens on` is in the log, it is ready, with its tables. Without a mail server it writes the six digits into the log: `For j…@example.com: the digits are 123456`. Another `PORT` also belongs into `PUBLIC_URL`. Every address may try only so many times (see "Limits"); in tests set `TRUSTED_PROXY=127.0.0.1` and send another `X-Forwarded-For` for each player.
+
 ## Interface
 
 All addresses below `PUBLIC_URL`. JSON in UTF-8. Times are milliseconds since 1970. Games send `Authorization: Bearer <token>`. Errors are `{"error":"<word>"}`: 400 `bad_request`, 401 `signed_out`, 404 `not_found`, 409 `conflict`, 410 `gone`, 413 `too_large`, 429 `slow_down` with `Retry-After`, 503 `unavailable`.

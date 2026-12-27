@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ v.t("Anmelden", "Sign in") }}{% endblock %}
+{% block main %}
+<h1>{{ v.t("Anmelden", "Sign in") }}</h1>
+<p>{{ v.t("Dein Fortschritt liegt in deinem Konto. So geht die Reise an jedem Computer weiter.", "Your progress is kept in your account. That way the journey goes on at any computer.") }}</p>
+{% if !note.is_empty() %}<p class="note" role="alert">{{ note }}</p>{% endif %}
+<form method="post" action="{{ v.to("/sign-in") }}">
+<input type="hidden" name="token" value="{{ v.token("/sign-in") }}">
+<label for="email">{{ v.t("E-Mail", "E-mail") }}</label>
+<input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" maxlength="254" required{% if email.is_empty() %} autofocus{% endif %}>
+<label for="password">{{ v.t("Passwort", "Password") }}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required{% if !email.is_empty() %} autofocus{% endif %}>
+<div class="btns"><button class="btn go">{{ v.t("Anmelden", "Sign in") }}</button></div>
+</form>
+<h2>{{ v.t("Zum ersten Mal hier?", "Here for the first time?") }}</h2>
+<div class="btns"><a class="btn" href="{{ v.to("/sign-up") }}">{{ v.t("Konto anlegen", "Create an account") }}</a></div>
+<p class="more"><a href="{{ v.to("/forgot") }}">{{ v.t("Passwort vergessen", "Forgotten password") }}</a>{% if let Some(back) = v.cancel() %}<a href="{{ back }}">{{ v.t("Abbrechen", "Cancel") }}</a>{% endif %}</p>
+{% endblock %}

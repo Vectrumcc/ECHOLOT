@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ v.t("Passwort vergessen", "Forgotten password") }}{% endblock %}
+{% block main %}
+<h1>{{ v.t("Passwort vergessen", "Forgotten password") }}</h1>
+<p>{{ v.t("Wir schicken dir sechs Ziffern. Mit ihnen legst du ein neues Passwort fest.", "We will send you six digits. With them you choose a new password.") }}</p>
+{% if !note.is_empty() %}<p class="note" role="alert">{{ note }}</p>{% endif %}
+<form method="post" action="{{ v.to("/forgot") }}">
+<input type="hidden" name="token" value="{{ v.token("/forgot") }}">
+<label for="email">{{ v.t("E-Mail", "E-mail") }}</label>
+<input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" maxlength="254" required autofocus>
+<div class="btns"><button class="btn go">{{ v.t("Ziffern schicken", "Send digits") }}</button></div>
+</form>
+<p class="more"><a href="{{ v.to("/sign-in") }}">{{ v.t("Zurück", "Back") }}</a></p>
+{% endblock %}
