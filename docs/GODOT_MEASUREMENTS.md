@@ -1,4 +1,6 @@
-# A4: six risks, results
+# What was measured in Godot 4.8 before the port
+
+The experiments S1 to S6 themselves are deleted; their code is in the git history (commit f616265, folder `apps/godot/game/spikes`). The rules that came out of them are in `apps/godot/README.md`.
 
 Measured on "pc": GTX 1080 (driver 580, steady 2025 MHz), Godot 4.8-stable .NET, Forward+, 1280×720 for timings (1280×683 for most checks).
 "Source" means read in the engine source at tag 4.8-stable, not measured. "Estimate" is marked as such.
@@ -47,8 +49,6 @@ Setting `Fov`, `Near` or `Far` on the node switches back to Godot's matrix, so l
 - Objects behind and beside the camera are culled (9 of 49 visible). Sun shadows with their own distance of 1400 m are intact.
 - **Both `SpotLight3D` vanish**: the light cluster computes ∞/∞ (source: `adjust_perspective_znear`). Lamps from uniforms with the formula of `LAMP_GLSL` work. Side effect: no cluster has to be built.
 
-Picture `pictures/s1_far_plane.webp`: Godot's spotlights gone, own lamps, alternative.
-
 **Alternative, tested, not recommended:** `Far = 800000` and in every shader `if (!IN_SHADOW_PASS) POSITION.z = near;`, plus `InstanceSetIgnoreCulling` for far bodies. Spotlights work, but every material without that line is off in depth by z²/far (1.2 m at 1 km, 31 m at 5 km, calculated).
 
 ## S2 Own sunlight in `light()`
@@ -94,8 +94,6 @@ effect.EffectCallbackType = EffectCallbackTypeEnum.PreTransparent;
 var b = (RenderSceneBuffersRD)data.GetRenderSceneBuffers();
 Rid ms = b.GetColorTexture(true), one = b.GetColorTexture(false);   // never without the argument
 ```
-Picture `pictures/s3_atmosphere.webp`: MSAA off, 4×, from orbit at 4×.
-
 ## S4 Transparent things after the clouds
 **Recommended:** atmosphere and clouds at `PreTransparent`, write the result back, Godot draws its transparent objects on top with the normal depth test, everything else at `PostTransparent`.
 
@@ -108,8 +106,6 @@ Picture `pictures/s3_atmosphere.webp`: MSAA off, 4×, from orbit at 4×.
 | Effect after the transparent pass | wrong: clouds paint over the creatures |
 | Drawing inside the effect with RenderingDevice | works, also with MSAA, but needs own vertex data, skinning and pipelines |
 | Second viewport | +0.13 ms and +63 MB even when empty, and only last frame's depth. Cost measured, not built |
-
-Picture `pictures/s4_after_clouds.webp`: recommended, and the wrong order.
 
 ---
 
@@ -150,7 +146,7 @@ Right: largest difference 1/255 over 9216 values (1100 of them differ by 1). `to
 | export (A2 measured 789 MB) | 789 MB | about 480 MB (calculated) |
 | import time | – | 27 s |
 
-In `apps/godot/tools/assets.mjs`, `SCENE_PARAMS`: `'import_script/path': '"res://…/bc_import.gd"'`. Move the script out of `spikes/` first, since that folder goes after Gate 1.
+In `apps/godot/tools/assets.mjs`, `SCENE_PARAMS`: `'import_script/path': '"res://…/bc_import.gd"'`.
 
 **The ways compared**, six models, i7 X 980, one thread, single runs:
 
@@ -182,13 +178,6 @@ Fix for the converter: set the transfer byte (offset `dfdByteOffset + 14`) from 
 ## S6 Cost
 **Verdict open:** the limit of 6 ms applies to the UHD 620, which only the laptop can show.
 **Estimate**, from raw computing power only (GTX 1080 about 20 times the UHD 620): empty frame plus "low" post chain without the meter 0.55 ms → about 11 ms. That would miss the limit; dynamic resolution and fewer stages would be needed. Treat it as a warning, not a result.
-
-### Measuring on the laptop
-```bash
-apps/godot/game/spikes/laptop.sh <folder>    # builds a stand-alone program, 159 MB
-<folder>/measure.sh                     # on the laptop: charger in, browser closed, about 3 minutes
-```
-It opens a 1280×720 window and writes `report-*.md` with all set-ups below. Tried here with the release build: it ran through and wrote its report.
 
 ### Where the time goes
 Stages on the GTX 1080 in ms (median of 150 frames). The terrain table is under S2.
@@ -228,9 +217,3 @@ Differences below about 0.05 ms are noise. Worth setting: cluster elements 32, a
 - **Rare hang while quitting**, after all results: twice in the full benchmark, four times in early runs of `s1`–`s3` (up to three at once). The last run of every spike, about 25 others and the release build ended normally. Cause unknown, no stack trace caught. Watch for it in the real game.
 - "uniform set cache instance(s) still in use" at exit is harmless: `UniformSetCacheRD` entries live until the end.
 - Not tested: terrain plus real materials under MSAA, `light()` with metal and gloss, the UHD 620, Windows.
-
-## Running the spikes
-```bash
-R=apps/godot/scripts; $R/gpu-lock.sh $R/offscreen.sh godot --display-driver wayland --path apps/godot/game res://spikes/s2.tscn -- --msaa 4 --out /tmp/s2.png
-```
-`s1` … `s5`, `extras` (b, c, d), `msaa` (e), `bench` (S6, a). Exit code 0 means all checks passed. `s5` needs `s5_prepare.sh` first.

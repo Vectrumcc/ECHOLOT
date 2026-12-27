@@ -69,7 +69,7 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - Systems that belong to the picture are added in `Main.AddPictureSystems`. `dev/site.tscn` rebuilds the scenes of `tools/site_scenes.json` that `tools/siteweb.mjs` has taken in the browser version.
 - `apps/godot/scripts/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). On a fresh machine first `apps/godot/scripts/setup-ubuntu.sh`, on a fresh clone `apps/godot/scripts/prepare.sh`.
 - `apps/godot/scripts/crew-tests.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew-tests.sh kampf eis` runs only these.
-- Measured patterns and traps: `game/spikes/RESULTS.md`.
+- Measured patterns and traps: `docs/GODOT_MEASUREMENTS.md`.
 
 ## Rules for code
 - Ordinary readable C#: one statement per line, English names and comments. The TypeScript is dense; do not copy its layout, only its behaviour, numbers and order of evaluation.

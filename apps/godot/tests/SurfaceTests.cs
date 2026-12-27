@@ -434,7 +434,7 @@ public class ShadowSplitTests
     [Fact]
     public void Sizes_MatchTheSpike()
     {
-        // Table of S2 in game/spikes/RESULTS.md, there with the field of view of the game (62°).
+        // Table of S2 in docs/GODOT_MEASUREMENTS.md, there with the field of view of the game (62°).
         var s = new ShadowSplits();
         s.Update([7, 53, 400, 1400], 2048, DVec3.UnitY, DQuat.Identity, 62, 1280 / 683.0, 0.05);
         double[] radius = [9.6, 71, 539, 1856];
