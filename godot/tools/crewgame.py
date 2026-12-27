@@ -6,7 +6,8 @@ frame rate. Bots go through "Fly together", the lobby and the story:
   ending   m10 up to the free exploring
 At the end of each part all have to see the same. Everything runs in real time, because the connection does.
 
-  crewgame.py [start] [machine] [ending] [--folder F] [--port P]    without a part: all three, one after the other
+  crewgame.py [start] [machine] [ending] [--folder F] [--port P] [--relay wss://host/__crew]    without a part: all three, one after the other
+--relay takes a relay that runs already, for example on the internet, instead of starting one here.
 Exit code 1 if something was different, an error was reported or a part took too long."""
 import json, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
@@ -24,8 +25,8 @@ def option(name, default):
 
 
 class Game:
-    def __init__(self, folder, seat, port, start):
-        self.folder, self.seat, self.port, self.start = folder, seat, port, start
+    def __init__(self, folder, seat, address, start):
+        self.folder, self.seat, self.address, self.start = folder, seat, address, start
         self.own = folder / str(seat)
         self.starts = 0
         self.launch()
@@ -34,7 +35,7 @@ class Game:
         self.starts += 1
         (self.own / 'state').unlink(missing_ok=True)
         args = ['godot', '--headless', '--path', str(HERE / 'game'), '--max-fps', str(RATES[self.seat]), '--', '--crew', str(self.folder), '--seat', str(self.seat),
-                '--relay', f'ws://127.0.0.1:{self.port}/__crew', '--crew-bot', '3']
+                '--relay', self.address, '--crew-bot', '3']
         if self.start and self.seat == 0 and self.starts == 1:
             args += ['--from', self.start]
         self.log = open(self.folder / f'game-{self.seat}-{self.starts}.log', 'w')
@@ -93,7 +94,7 @@ def differences(states):
 
 
 class Part:
-    def __init__(self, name, folder, port):
+    def __init__(self, name, folder, port, address=None):
         self.name, (self.start, self.until, self.limit) = name, PARTS[name]
         self.errors, self.begin, self.at, self.events = [], time.time(), '', []
         self.folder = folder / name
@@ -106,8 +107,8 @@ class Part:
         mine.touch()
         env = dict(os.environ, PUBLIC_URL=f'http://127.0.0.1:{port}', PORT=str(port), LISTEN='127.0.0.1')
         dll = HERE / 'relay/bin/Debug/net10.0/echolot-relay.dll'
-        self.relay = subprocess.Popen(['dotnet', str(dll)], env=env, stdout=open(self.folder / 'relay.log', 'w'), stderr=subprocess.STDOUT)
-        self.games = [Game(self.folder, seat, port, self.start) for seat in range(3)]
+        self.relay = None if address else subprocess.Popen(['dotnet', str(dll)], env=env, stdout=open(self.folder / 'relay.log', 'w'), stderr=subprocess.STDOUT)
+        self.games = [Game(self.folder, seat, address or f'ws://127.0.0.1:{port}/__crew', self.start) for seat in range(3)]
 
     def say(self, text):
         print(f'{time.time() - self.begin:6.0f} s  {text}', flush=True)
@@ -190,8 +191,9 @@ class Part:
         finally:
             for g in self.games:
                 g.close()
-            self.relay.terminate()
-            self.relay.wait()
+            if self.relay:
+                self.relay.terminate()
+                self.relay.wait()
         for text in self.errors:
             print('  WRONG', text)
         print(f'{"BAD " if self.errors else "ok  "} {self.name}, {time.time() - self.begin:.0f} s', flush=True)
@@ -216,12 +218,12 @@ class Part:
 
 
 def main():
-    skip = {option('--folder', None), option('--port', None)}
+    skip = {option('--folder', None), option('--port', None), option('--relay', None)}
     names = [a for a in sys.argv[1:] if a in PARTS and a not in skip] or list(PARTS)
     folder, port = Path(option('--folder', '/tmp/echolot-crewgame')).resolve(), int(option('--port', '4390'))
     for project in ('game/Echolot.csproj', 'relay/Echolot.Relay.csproj'):
         subprocess.run(['dotnet', 'build', str(HERE / project), '-v', 'q', '--nologo'], check=True, stdout=subprocess.DEVNULL)
-    return 0 if all([Part(n, folder, port).run() for n in names]) else 1
+    return 0 if all([Part(n, folder, port, option('--relay', None)).run() for n in names]) else 1
 
 
 if __name__ == '__main__':

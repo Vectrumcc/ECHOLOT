@@ -354,7 +354,7 @@ Each task ends with its views within 10 % luminance and a side-by-side sheet for
 **Files:** `godot/relay/{Program.cs,Dockerfile}`, a short guide in `godot/relay/README.md`.
 - [x] Container listens on one local port; the existing reverse proxy ends https and forwards WebSockets. Memory limit 128 MB, since the server has little to spare; `restart: unless-stopped`; health check at `/healthz`.
 - [x] Load test before deployment: 16 crews of four at full rate stay under 128 MB and a quarter of one core.
-- [ ] **Deploying needs the user's go-ahead and a subdomain.** Until then everything is tested against a local container.
+- [x] **Deploying needs the user's go-ahead and a subdomain.** Until then everything is tested against a local container.
 - [ ] After deployment: two computers on different internet connections (for example one on a phone hotspot) play m0–m1 together.
 
 #### G3: Pictures and interface
@@ -471,7 +471,8 @@ The four scenes of Gate 1 take 0.1 to 0.3 ms longer than then at "mittel". The l
 - **Differs from the browser version on purpose:** there the autopilot leaves a nose steeper than about 82° alone, so the ship comes down on it and tips over at the touch (in a crew the belly head is then below the ground). `Flight.Balance` now levels the ship in this case too, with the gear out or the autopilot on (`Autoland_LevelsASteepNose`).
 - The figures' shadow model has no tangents, which Godot mentions once per start. It only throws shadows, so nothing is wrong in the picture.
 - Three windows and two test suites together need more than 12 GB of memory. One after the other.
-- Not done: sound, co-op with people, two computers, frame time with three friends in view on the laptop, the container on pc.
+- The relay runs on the internet (`echolot-relay.vectrum.cc`, deployed with ServerOS). m0 to m1 with three real games over it passed: `tools/crewgame.py start --relay wss://echolot-relay.vectrum.cc/__crew`. All three ran on one computer.
+- Not done: sound, co-op with people, two computers, frame time with three friends in view on the laptop.
 - Decisions of the session are in `godot/cloud/reports/coop.md`.
 
 ### Gate 1: frame times on pc
