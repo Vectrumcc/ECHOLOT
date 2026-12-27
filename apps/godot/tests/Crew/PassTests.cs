@@ -153,6 +153,45 @@ public sealed class PassTests : PassBench
     }
 
     [Fact]
+    public async Task A_pass_in_its_last_hour_counts_as_long_as_there_is_no_better_one()
+    {
+        long now = 0;
+        var office = new Office { Ends = 24 * 3600_000 };
+        var passes = office.Passes(() => now);
+        var first = await passes.Get(default);
+        now = 24 * 3600_000 - 60_000;
+        office.Next = () => null;
+        Assert.Equal(first, await passes.Get(default));
+        office.Next = () => "two words";
+        Assert.Equal(first, await passes.Get(default));
+        now = 24 * 3600_000;
+        Assert.Null(await passes.Get(default));
+        Assert.Equal(4, office.Asked);
+    }
+
+    /// <summary>The service answers, but later than a connection can wait. It is asked only once, and whoever tries again has the pass.</summary>
+    [Fact]
+    public async Task An_answer_that_comes_too_late_is_not_lost()
+    {
+        var answer = new TaskCompletionSource<(string, long)>();
+        var asked = 0;
+        var passes = new Passes(_ =>
+        {
+            Interlocked.Increment(ref asked);
+            return answer.Task;
+        });
+        for (var i = 0; i < 2; i++)
+        {
+            using var limit = new CancellationTokenSource(50);
+            Assert.Null(await passes.Get(limit.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        answer.SetResult((Known, KnownEnds * 1000));
+        Assert.Equal(Known, await passes.Get(default));
+        Assert.Equal(Known, await passes.Get(default));
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
     public async Task A_refused_pass_is_forgotten_but_not_the_one_after_it()
     {
         var office = new Office();
@@ -241,12 +280,13 @@ public sealed class PassTests : PassBench
     }
 
     /// <summary>The line breaks, and the relay comes back: with the pass from before, or, if it has another secret by then, with a new one.</summary>
+    /// <remarks>Three times for two players: at least one of them has to replace a refused pass more than once.</remarks>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_lost_connection_comes_back_with_the_pass(bool another)
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    public void A_lost_connection_comes_back_with_the_pass(int times, bool another)
     {
-        const string later = "the-secret-the-relay-has-later-0123456789";
         var port = FreePort();
         var office = new Office();
         var passes = office.Passes();
@@ -256,30 +296,98 @@ public sealed class PassTests : PassBench
         var ended = 0;
         a.OnEnd(_ => ended++);
         b.OnEnd(_ => ended++);
-        relay.Dispose();
-        if (another) office.Next = () => Pass(Now + 86400, later);
-        Play(300);
-        Guarded(port, another ? later : Secret);
         var n = 0;
-        Until(() => LinkBench.Turn(a) > 5 && LinkBench.Turn(b) > 5, "back", 12000, () =>
+        for (var time = 1; time <= times; time++)
         {
-            n++;
-            a.Set(new JsonObject { ["n"] = n });
-            b.Set(new JsonObject { ["n"] = n });
-        });
+            relay.Dispose();
+            var secret = another ? $"the-secret-the-relay-has-later-{time}-0123456789" : Secret;
+            office.Next = () => Pass(Now + 86400, secret);
+            Play(300);
+            relay = Guarded(port, secret);
+            long fromA = LinkBench.Turn(a), fromB = LinkBench.Turn(b);
+            Until(() => LinkBench.Turn(a) > fromA + 5 && LinkBench.Turn(b) > fromB + 5, "back", 12000, () =>
+            {
+                n++;
+                a.Set(new JsonObject { ["n"] = n });
+                b.Set(new JsonObject { ["n"] = n });
+            });
+        }
         Assert.Equal((ids[0], ids[1]), (a.Me, b.Me));
         Assert.Equal(0, ended);
-        Assert.Equal(another ? 2 : 1, office.Asked);
+        Assert.Equal(another ? 1 + times : 1, office.Asked);
     }
 
     [Fact]
     public void At_home_no_pass_is_fetched()
     {
         var office = new Office();
-        var net = Nets.OpenNet(new Home(), office.Passes());
+        var passes = office.Passes();
+        var net = Nets.OpenNet(new Home(), passes);
         Join(net, "AB3CD");
         net.Close();
+        var at = AtHome().Endpoints[0];
+        Join(Nets.OpenNet(new Home(new HomeAddress(at.Address, at.Port)), passes), "AB3CD");
+        // Even a relay that asks for one is not shown any.
+        at = Guarded().Endpoints[0];
+        Assert.Equal(JoinFail.NoPass, Fails(Nets.OpenNet(new Home(new HomeAddress(at.Address, at.Port)), passes), "AB3CD"));
         Assert.Equal(0, office.Asked);
+    }
+
+    [Theory]
+    [InlineData("wss://relay.example", true)]
+    [InlineData("ws://127.0.0.1:4280", true)]
+    [InlineData("ws://localhost:4280", true)]
+    [InlineData("ws://192.168.1.20:4280", false)]
+    [InlineData("ws://10.0.0.5:4280", false)]
+    [InlineData("ws://100.64.0.5:4280", false)]
+    [InlineData("ws://203.0.113.5:4280", false)]
+    [InlineData("ws://relay.example", false)]
+    public void A_pass_is_only_shown_where_nobody_can_read_along(string address, bool shown)
+    {
+        Assert.Equal(shown, Nets.MayShowPass(new Uri(address)));
+        var net = (RelayNet)Nets.OpenNet(new Online(address), new Office().Passes());
+        Assert.Equal(shown, net.Shown is not null);
+        net.Close();
+    }
+
+    /// <summary>The relay has another secret now, and the login service does not know it yet: the game goes on trying, but asks for no more passes.</summary>
+    [Fact]
+    public async Task Coming_back_to_a_relay_with_a_strange_secret_asks_only_once_more()
+    {
+        var port = FreePort();
+        var office = new Office();
+        var relay = Guarded(port);
+        Join(Net(relay, office.Passes()), "AB3CD");
+        relay.Dispose();
+        using var strange = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+        strange.Start();
+        for (var i = 0; i < 6; i++)
+        {
+            using var caller = await strange.AcceptSocketAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            var said = "";
+            var buffer = new byte[4096];
+            while (!said.Contains("\r\n\r\n", StringComparison.Ordinal)) said += Encoding.ASCII.GetString(buffer, 0, await caller.ReceiveAsync(buffer));
+            Assert.Contains("X-Echolot-Pass: v1.", said);
+            await caller.SendAsync("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
+        }
+        Assert.Equal(2, office.Asked);
+    }
+
+    /// <summary>The secret of the relay as somebody typed it into a form.</summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData(" \n", null)]
+    [InlineData(Secret, Secret)]
+    [InlineData(" " + Secret + "\r\n", Secret)]
+    public void The_secret_is_read_as_the_login_service_reads_it(string? setting, string? secret) =>
+        Assert.Equal(secret, RelayOptions.SecretOf(setting) is { } bytes ? Encoding.UTF8.GetString(bytes) : null);
+
+    [Fact]
+    public void A_short_secret_is_none_at_all()
+    {
+        Assert.Throws<ArgumentException>(() => RelayOptions.SecretOf("too short"));
+        Assert.Throws<ArgumentException>(() => RelayOptions.SecretOf(new string('x', 31) + "\n"));
     }
 
     [Fact]

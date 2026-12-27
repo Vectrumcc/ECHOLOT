@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using Echolot.Core.Crew.Net;
 
 // The relay for playing together over the internet, behind a reverse proxy that ends https (README.md).
@@ -31,13 +30,20 @@ foreach (var text in (Env("TRUSTED_PROXY") ?? "").Split(',', StringSplitOptions.
     else if (IPAddress.TryParse(text, out var one)) proxies.Add(new IPNetwork(one, one.AddressFamily == AddressFamily.InterNetwork ? 32 : 128));
     else return Fail($"TRUSTED_PROXY must be addresses or networks, separated by commas, for example 172.18.0.0/16, not: {text}");
 }
-var secret = Env("PASS_SECRET");
-if (secret is { Length: < 32 }) return Fail("PASS_SECRET must have at least 32 characters, the same as in the login service.");
+byte[]? secret;
+try
+{
+    secret = RelayOptions.SecretOf(Env("PASS_SECRET"));
+}
+catch (ArgumentException)
+{
+    return Fail("PASS_SECRET must have at least 32 characters, the same as in the login service.");
+}
 
 Relay relay;
 try
 {
-    relay = Relay.Start(RelayOptions.Server(new IPEndPoint(ip, port), address, proxies) with { PassSecret = secret is null ? null : Encoding.UTF8.GetBytes(secret) });
+    relay = Relay.Start(RelayOptions.Server(new IPEndPoint(ip, port), address, proxies) with { PassSecret = secret });
 }
 catch (SocketException e)
 {

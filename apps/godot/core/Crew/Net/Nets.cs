@@ -98,6 +98,9 @@ public static partial class Nets
         return u.Scheme == "wss" || (u.Scheme == "ws" && (u.IsLoopback || (IPAddress.TryParse(u.Host, out var ip) && IsPrivate(ip)))) ? u : null;
     }
 
+    /// <summary>A pass is only shown where nobody can read along: encrypted, or on this computer.</summary>
+    internal static bool MayShowPass(Uri relay) => relay.Scheme == "wss" || relay.IsLoopback;
+
     /// <summary>Private ranges; 100.64 to 100.127 is used by Tailscale.</summary>
     public static bool IsPrivate(IPAddress address)
     {
@@ -141,6 +144,8 @@ public sealed class RelayNet(Uri? address, Passes? passes = null) : INet
 
     public string Kind => "lan";
     public Uri? Address => address;
+    /// <summary>What this relay is shown, if it asks for a pass.</summary>
+    internal Passes? Shown => address is not null && Nets.MayShowPass(address) ? passes : null;
 
     public GameTask<ILink> Join(string code)
     {
@@ -150,7 +155,7 @@ public sealed class RelayNet(Uri? address, Passes? passes = null) : INet
             link.Reject(new JoinRefused(JoinFail.NotSetUp));
             return link;
         }
-        Enter(new RelayLink(address, Nets.RoomOf(code), passes), link);
+        Enter(new RelayLink(address, Nets.RoomOf(code), Shown), link);
         return link;
     }
 
