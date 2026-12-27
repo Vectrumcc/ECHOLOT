@@ -1,6 +1,0 @@
-# Only what the relay needs; the game would be hundreds of MB.
-*
-!Directory.Build.props
-!relay/Echolot.Relay.csproj
-!relay/Program.cs
-!core/Crew/Net/*.cs

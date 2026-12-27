@@ -1,0 +1,4 @@
+<Project>
+  <!-- The same rules as for the game, whose class the relay uses. -->
+  <Import Project="../../apps/godot/Directory.Build.props" />
+</Project>
