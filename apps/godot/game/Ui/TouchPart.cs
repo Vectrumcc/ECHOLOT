@@ -46,7 +46,8 @@ public sealed partial class TouchPart(TouchControls controls, bool clear) : Part
         if (clear && controls.Panel.W > 0)
         {
             var panel = Box(controls.Panel);
-            DrawRect(panel, Style.Shade);
+            // Denser than other boxes: displays are below it.
+            DrawRect(panel, new Color(Style.Shade, 0.95f));
             Pen.Frame(this, panel, Style.Hair, M.Line);
         }
         foreach (var t in controls.Shown)
@@ -58,6 +59,9 @@ public sealed partial class TouchPart(TouchControls controls, bool clear) : Part
                     if (t.Down) DrawRect(Box(t.Zone), new Color(Style.Ink, 0.06f));
                     break;
                 case TouchSpot.Cell or TouchSpot.Corner:
+                    DrawCell(t);
+                    break;
+                case TouchSpot.Drawer when t.Zone.W < 1.6 * t.Zone.H:
                     DrawCell(t);
                     break;
                 default:

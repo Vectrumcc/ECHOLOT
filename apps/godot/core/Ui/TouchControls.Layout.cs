@@ -11,10 +11,10 @@ public sealed partial class TouchControls
     private const double Line = 26;
     /// <summary>Width of an entry of the drawer and of a call, dp.</summary>
     private const double Entry = 132, CallWidth = 156;
-    private const int MostRows = 5;
+    private const int LeastRows = 4;
 
     private static readonly string[] InDrawer =
-        ["map", "log", "photo", "view", "lights", "visor", "receiver", "horizon", "decouple", "look", "gear", "rollLeft", "rollRight", "seat1", "seat2", "seat3", "seat4", "group"];
+        ["map", "log", "photo", "view", "lights", "visor", "receiver", "horizon", "decouple", "look", "gear", "rollLeft", "rollRight", "seat1", "seat2", "seat3", "seat4", "cruise", "group"];
 
     private readonly List<TouchTarget> _all = [], _shown = [], _row = [], _items = [];
     private readonly Dictionary<string, TouchTarget> _drawerItems = [];
@@ -205,31 +205,47 @@ public sealed partial class TouchControls
 
     // ---------- Drawer and calls ----------
 
+    /// <summary>What belongs together shares the place of one entry: the seats, and rolling to both sides.</summary>
+    private static bool Half(TouchTarget t) => t.Action.StartsWith("seat", StringComparison.Ordinal) || t.Action.StartsWith("roll", StringComparison.Ordinal);
+
     /// <summary>Beside the two buttons of the corner, from the top; filled column by column.</summary>
     private void LayoutDrawer()
     {
         if (_items.Count == 0) return;
-        double dp = Plan.Dp, gap = Plan.Gap, tall = Tall * dp, wide = Entry * dp;
-        var room = (int)Math.Floor((Plan.Safe.H - 2 * gap + gap) / (tall + gap));
-        var rows = Math.Min(Math.Clamp(room, 1, MostRows + 1), Math.Max(MostRows - 1, (_items.Count + 2) / 3));
-        rows = Math.Min(rows, _items.Count);
-        var columns = (_items.Count + rows - 1) / rows;
-        double w = columns * (wide + gap) - gap, h = rows * (tall + gap) - gap;
-        Panel = new Zone(Plan.Corner.X - gap - w - 2 * gap, Math.Max(Plan.Safe.Y, Plan.Corner.Y - gap), w + 2 * gap, h + 2 * gap);
-        for (var i = 0; i < _items.Count; i++)
+        double dp = Plan.Dp, gap = Plan.Gap, tall = Tall * dp;
+        var places = 0.0;
+        foreach (var t in _items) places += Half(t) ? 0.5 : 1;
+        var count = (int)Math.Ceiling(places);
+        var room = Math.Max(1, (int)Math.Floor((Plan.Safe.H - gap) / (tall + gap)));
+        var rows = Math.Min(Math.Min(room, count), Math.Max(LeastRows, (count + 2) / 3));
+        var columns = (count + rows - 1) / rows;
+        var free = Plan.Corner.X - gap - Plan.Safe.X;
+        var wide = Math.Min(Entry * dp, (free - gap) / columns - gap);
+        double w = columns * (wide + gap) + gap, h = rows * (tall + gap) + gap;
+        Panel = new Zone(Plan.Corner.X - gap - w, Math.Max(Plan.Safe.Y, Plan.Corner.Y - gap), w, h);
+        var at = 0.0;
+        foreach (var t in _items)
         {
-            var t = _items[i];
+            var place = (int)at;
+            double x = Panel.X + gap + place / rows * (wide + gap), y = Panel.Y + gap + place % rows * (tall + gap), half = (wide - gap) / 2;
             t.Spot = TouchSpot.Drawer;
-            t.Zone = new Zone(Panel.X + gap + i / rows * (wide + gap), Panel.Y + gap + i % rows * (tall + gap), wide, tall);
+            t.Zone = Half(t) ? new Zone(at > place ? x + half + gap : x, y, half, tall) : new Zone(x, y, wide, tall);
+            if (Half(t)) t.Word = TouchNames.Short(t.Action, g.Mode);
             t.Wanted = t.Enabled = true;
+            at += Half(t) ? 0.5 : 1;
         }
         Uncover();
     }
 
-    /// <summary>What lies below the panel cannot be touched.</summary>
+    /// <summary>What lies below the panel cannot be touched. The corner of the thumb goes as a whole, except for what a finger is holding.</summary>
     private void Uncover()
     {
-        foreach (var t in _all) if (t.Wanted && t.Spot is not (TouchSpot.Drawer or TouchSpot.Call) && t != _phrase && t.Zone.Meets(Panel)) t.Wanted = false;
+        var thumb = Plan.Buttons.Meets(Panel);
+        foreach (var t in _all)
+        {
+            if (!t.Wanted || t.Spot is TouchSpot.Drawer or TouchSpot.Call || (_calls && t == _phrase)) continue;
+            if (t.Zone.Meets(Panel) || (thumb && !t.Down && t.Spot is (TouchSpot.Cell or TouchSpot.Wide))) t.Wanted = false;
+        }
     }
 
     private void LayoutCalls()
