@@ -190,6 +190,11 @@ public sealed partial class Markers
 
     private void Put(MarkerView v, double x, double y, double opacity, bool edge, bool inFront, bool mute = false)
     {
+        if (Taken is not null)
+        {
+            PutTouch(v, x, y, opacity, edge, inFront, mute);
+            return;
+        }
         double w = _width, h = _height, r = _rem, mx = r * 2.2, my = r * 2.4;
         var side = MarkerEdge.None;
         if (edge && (!inFront || Math.Abs(x) > w / 2 - mx || Math.Abs(y) > h / 2 - my))
@@ -233,6 +238,7 @@ public sealed partial class Markers
         var use = g.Mode == "eva" ? _sources.Using?.Invoke() : null;
         _tags.Clear();
         var crew = g.Crew is not null;
+        if (Taken is not null) _put.Clear();
         if (crew) BeginCrew();
         foreach (var (id, m) in _defs) Story(id, m, use, slow);
         if (crew) HideDoubles();
@@ -242,8 +248,9 @@ public sealed partial class Markers
             if (!v.Tagged) continue;
             v.SmoothUp = double.IsNaN(v.SmoothUp) ? v.Tag.Up : v.SmoothUp + (v.Tag.Up - v.SmoothUp) * 0.3;
             v.Up = MathX.Round(v.SmoothUp);
+            if (Taken is not null && v.Edge == MarkerEdge.None && Covered(Raised(v))) v.Quiet = true;
         }
-        if (crew) SpreadEdges();
+        if (crew && Taken is null) SpreadEdges();
         SkyBodies(slow);
         NavPlace();
         Prograde();

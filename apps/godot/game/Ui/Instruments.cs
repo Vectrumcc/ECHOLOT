@@ -143,11 +143,18 @@ public sealed partial class HorizonPart(Readouts r) : Part
     private readonly Vector2[] _disc = new Vector2[Corners];
     private double _pitch = 9, _roll = 9;
 
-    protected override void Arrange() => MoveTo(M.Edge, M.Height - M.Edge - 7 * M.Rem);
+    /// <summary>On a touchscreen it is the first thing in the line of readings.</summary>
+    private float Side => M.Touch ? (float)P.Strip.H : 7 * M.Rem;
 
-    public void Refresh()
+    protected override void Arrange()
     {
-        On = r.Outside;
+        if (M.Touch) MoveTo((float)P.Strip.X, (float)P.Strip.Y);
+        else MoveTo(M.Edge, M.Height - M.Edge - 7 * M.Rem);
+    }
+
+    public void Refresh(bool on)
+    {
+        On = on;
         // A quarter of a pixel on the instrument is the smallest step one can see.
         if (!On || (Math.Abs(r.Pitch - _pitch) < 0.004 && Math.Abs(MathX.WrapPi(r.Roll - _roll)) < 0.004)) return;
         (_pitch, _roll) = (r.Pitch, r.Roll);
@@ -156,7 +163,7 @@ public sealed partial class HorizonPart(Readouts r) : Part
 
     public override void _Draw()
     {
-        float u = M.Rem / 16, size = 7 * M.Rem, radius = size / 2 - 2 * u, k = radius / 0.75f;
+        float u = M.Rem / 16, size = Side, radius = size / 2 - 2 * u, k = radius / 0.75f;
         var middle = new Vector2(size / 2, size / 2);
         DrawCircle(middle, radius, Sky, true, -1, true);
         DrawSetTransform(middle, (float)_roll);
@@ -215,17 +222,31 @@ public sealed partial class LandingPart(Readouts r) : Part
 
     // The original draws on 240 × 168 units.
     private float U => 10.5f * M.Rem / 168;
-    private float Radius => 56 * U;
+    private float Radius => M.Touch ? _tall / 2 - 1 : 56 * U;
 
     protected override void Arrange()
     {
+        if (M.Touch)
+        {
+            _tall = Mathf.Min((float)P.Aid.H, 9 * M.Rem);
+            // Close above the place of the stick, and at the edge of the hand that steers.
+            MoveTo(P.LeftHanded ? (float)P.Aid.Right - TouchWidth : (float)P.Aid.X, (float)P.Aid.Bottom - _tall);
+            _small = new Letters(Style.Text, M.Font(0.88f));
+            _value = new Letters(Style.Mono, M.Font(1));
+            return;
+        }
         MoveTo((M.Width - 15 * M.Rem) / 2, M.Height - 12.1f * M.Rem);
         _small = new Letters(Style.Text, Mathf.RoundToInt(12.5f * U));
         _value = new Letters(Style.Mono, Mathf.RoundToInt(13 * U));
     }
 
+    private float _tall;
+    private float TouchWidth => _tall + 9.2f * M.Rem;
+    /// <summary>What it covers on a touchscreen.</summary>
+    public Rect2 Extent => new(Position, new Vector2(TouchWidth, _tall));
+
     private float Scaled(double v) => (float)Math.Min(1, Math.Sqrt(Math.Abs(v) / 20)) * Radius;
-    private float SinkY(double v) => (10 + (float)Math.Min(1, Math.Sqrt(Math.Max(0, v) / 60)) * 112) * U;
+    private float SinkY(double v) => M.Touch ? (0.06f + (float)Math.Min(1, Math.Sqrt(Math.Max(0, v) / 60)) * 0.88f) * _tall : (10 + (float)Math.Min(1, Math.Sqrt(Math.Max(0, v) / 60)) * 112) * U;
 
     public void Refresh()
     {
@@ -243,9 +264,36 @@ public sealed partial class LandingPart(Readouts r) : Part
 
     public override void _Draw()
     {
-        float u = U, rem = M.Rem, line = rem / 16;
-        Pen.Shadow(this, Pen.Spot, -4 * rem, -2.5f * rem, 19 * rem, 14.5f * rem);
-        var middle = new Vector2(74 * u, 66 * u);
+        if (M.Touch) DrawTouch();
+        else DrawDesk();
+    }
+
+    /// <summary>The same in a small field: speed and height stand at the top of the picture, so only drift and slope have numbers.</summary>
+    private void DrawTouch()
+    {
+        float rem = M.Rem, line = rem / 16;
+        Pen.Shadow(this, Pen.Spot, -4 * rem, -0.5f * _tall, TouchWidth + 4 * rem, 1.5f * _tall, 0.6f);
+        DrawDrift(new Vector2(_tall / 2, _tall / 2), 0.4f * rem, 0.18f * rem, line);
+        float x = _tall + 1.6f * rem, bottom = SinkY(60);
+        DrawSink(x, bottom, 0.32f * rem, 0.19f * rem, 0.7f * rem, line);
+        foreach (var (v, text) in Marks) Pen.Text(this, _small, x + 0.55f * rem, Mathf.Round(SinkY(v) + (_small.Ascent - _small.Descent) / 2), text, Dim, Halo.None);
+        float left = Mathf.Round(x + 2.7f * rem), row = 1.2f * rem, y = Mathf.Round(_tall / 2 - 2 * row - 0.15f * rem);
+        Row("Drift", _driftText, r.DriftBad);
+        y += 0.3f * rem;
+        Row(Loc.L("Hang", "Slope"), _slopeText, r.Slope > 18);
+
+        void Row(string label, string value, bool hot)
+        {
+            Pen.Text(this, _small, left, _small.Baseline(y, row), label, Style.DimHud);
+            Pen.Text(this, _value, left, _value.Baseline(y + row, row), value, hot ? Style.Sig : Style.Ink);
+            y += 2 * row;
+        }
+    }
+
+    private static readonly (double V, string Text)[] Marks = [(2, "2"), (10, "10"), (40, "40")];
+
+    private void DrawDrift(Vector2 middle, float arm, float dot, float line)
+    {
         DrawCircle(middle, Radius, Disc, true, -1, true);
         foreach (var v in (ReadOnlySpan<double>)[1, 5, 20]) DrawArc(middle, Scaled(v), 0, Mathf.Tau, 48, Rings, line, true);
         DrawLine(middle - new Vector2(Radius, 0), middle + new Vector2(Radius, 0), Rings, line);
@@ -253,16 +301,28 @@ public sealed partial class LandingPart(Readouts r) : Part
         var at = middle + _drift;
         var color = r.DriftBad ? Style.Sig : Style.Ink;
         DrawLine(middle, at, color, 1.6f * line, true);
-        DrawLine(at - new Vector2(7 * u, 0), at + new Vector2(7 * u, 0), color, 1.6f * line);
-        DrawLine(at - new Vector2(0, 7 * u), at + new Vector2(0, 7 * u), color, 1.6f * line);
-        DrawCircle(at, 3 * u, color, true, -1, true);
+        DrawLine(at - new Vector2(arm, 0), at + new Vector2(arm, 0), color, 1.6f * line);
+        DrawLine(at - new Vector2(0, arm), at + new Vector2(0, arm), color, 1.6f * line);
+        DrawCircle(at, dot, color, true, -1, true);
+    }
 
-        float x = 162 * u, bottom = 122 * u;
-        DrawLine(new Vector2(x, 10 * u), new Vector2(x, bottom), Dim, line);
-        foreach (var v in (ReadOnlySpan<double>)[0, 2, 5, 10, 20, 40, 60]) DrawLine(new Vector2(x, SinkY(v)), new Vector2(x + 5 * u, SinkY(v)), Dim, line);
-        DrawRect(new Rect2(x - 3 * u, _limit, 3 * u, bottom - _limit), Danger);
-        (_hand[0], _hand[1], _hand[2]) = (new Vector2(x - line, _sink), new Vector2(x - 11 * u, _sink - 6 * u), new Vector2(x - 11 * u, _sink + 6 * u));
+    private void DrawSink(float x, float bottom, float mark, float wide, float hand, float line)
+    {
+        DrawLine(new Vector2(x, SinkY(0)), new Vector2(x, bottom), Dim, line);
+        foreach (var v in (ReadOnlySpan<double>)[0, 2, 5, 10, 20, 40, 60]) DrawLine(new Vector2(x, SinkY(v)), new Vector2(x + mark, SinkY(v)), Dim, line);
+        DrawRect(new Rect2(x - wide, _limit, wide, bottom - _limit), Danger);
+        (_hand[0], _hand[1], _hand[2]) = (new Vector2(x - line, _sink), new Vector2(x - hand, _sink - 6 / 11f * hand), new Vector2(x - hand, _sink + 6 / 11f * hand));
         Pen.Shape(this, _hand, r.SinkBad ? Style.Sig : Style.Ink);
+    }
+
+    private void DrawDesk()
+    {
+        float u = U, rem = M.Rem, line = rem / 16;
+        Pen.Shadow(this, Pen.Spot, -4 * rem, -2.5f * rem, 19 * rem, 14.5f * rem);
+        var middle = new Vector2(74 * u, 66 * u);
+        DrawDrift(middle, 7 * u, 3 * u, line);
+        float x = 162 * u, bottom = 122 * u;
+        DrawSink(x, bottom, 5 * u, 3 * u, 11 * u, line);
         SinkMark(2, "2");
         SinkMark(10, "10");
         SinkMark(40, "40");
@@ -426,11 +486,29 @@ public sealed partial class ListenerPart(Readouts r) : Part
     {
         _label = new Letters(Style.Text, M.Font(0.92f));
         _value = new Letters(Style.Mono, M.Font(0.86f));
-        MoveTo(M.Width - M.Edge - 15.5f * M.Rem, 0.34f * M.Height);
+        if (M.Touch) MoveTo((float)P.Side.Right - Wide, (float)P.Side.Y);
+        else MoveTo(M.Width - M.Edge - 15.5f * M.Rem, 0.34f * M.Height);
+    }
+
+    private float Wide => (M.Touch && M.Tiny ? 12.2f : 15.5f) * M.Rem;
+    private float WaveHeight => (_folded ? 0.9f : M.Touch && M.Low ? 3.7f : 4.6f) * M.Rem;
+    private float HeadHeight => 0.92f * 1.45f * M.Rem;
+    private bool _folded;
+
+    /// <summary>Height with and without its wave, px.</summary>
+    public float Tall => HeadHeight + (M.Touch && M.Low ? 3.7f : 4.6f) * M.Rem;
+    public float FoldedTall => HeadHeight + 0.9f * M.Rem;
+
+    /// <summary>On a touchscreen: without the wave, if there is no room for it.</summary>
+    public void Fold(bool folded)
+    {
+        if (folded == _folded) return;
+        _folded = folded;
+        QueueRedraw();
     }
 
     /// <summary>What it covers, with a little space around, px: left, upper and lower edge.</summary>
-    public (float Left, float Top, float Bottom) Extent => (Position.X, Position.Y, Position.Y + (0.92f * 1.45f + 4.6f) * M.Rem);
+    public (float Left, float Top, float Bottom) Extent => (Position.X, Position.Y, Position.Y + HeadHeight + WaveHeight);
 
     /// <param name="top">With a crew: notes and names stand above it, so its place changes; null = the usual one.</param>
     /// <param name="real">Real seconds, for gliding there.</param>
@@ -450,25 +528,35 @@ public sealed partial class ListenerPart(Readouts r) : Part
     public override void _Draw()
     {
         if (_source is null) return;
-        float rem = M.Rem, u = rem / 16, width = 15.5f * rem, head = 0.92f * 1.45f * rem, height = 4.6f * rem;
+        float rem = M.Rem, u = rem / 16, width = Wide, head = 0.92f * 1.45f * rem, height = WaveHeight;
         var dark = Style.Band;
-        var box = new Rect2(-3.6f * rem, -0.7f * rem, width + 3.6f * rem + 1.2f * M.Edge, head + height + 1.2f * rem);
+        var box = M.Touch ? new Rect2(-2.4f * rem, -0.3f * rem, width + 2.4f * rem + (M.Width - Position.X - width), head + height + 0.6f * rem)
+            : new Rect2(-3.6f * rem, -0.7f * rem, width + 3.6f * rem + 1.2f * M.Edge, head + height + 1.2f * rem);
         Pen.Gradient(this, box, false, (0, Pen.Clear), (3.2f * rem / box.Size.X, dark), (1, dark));
         Pen.Text(this, _label, 0, _label.Baseline(0, head), Loc.L("Horcher", "Listener"), Style.Ear);
         Pen.Text(this, _value, Mathf.Round(width - _value.Width(_text)), _value.Baseline(0, 0.86f * 1.6f * rem), _text, Style.Ear);
+        if (!_folded) DrawWave(_source, width, head, height, u);
+        DrawBearing(width, _folded ? head + height / 2 : head + height - 7 * u, u);
+    }
+
+    private void DrawWave(float[] source, float width, float head, float height, float u)
+    {
         var middle = head + height * 0.44f;
         DrawLine(new Vector2(0, middle), new Vector2(width, middle), Dim, u);
         // Single lines: a polyline breaks at bends as sharp as these.
-        var n = Math.Min(_wave.Length / 2 + 1, _source.Length);
+        var n = Math.Min(_wave.Length / 2 + 1, source.Length);
         for (var i = 0; i < n; i++)
         {
-            var at = new Vector2(width * i / (n - 1), middle - _source[i] * height * 0.44f * 0.94f);
+            var at = new Vector2(width * i / (n - 1), middle - source[i] * height * 0.44f * 0.94f);
             if (i > 0) _wave[2 * i - 1] = at;
             if (i < n - 1) _wave[2 * i] = at;
         }
         DrawMultiline(_wave, Style.Ear, 1.2f * u, true);
-        // Direction: how far to the side the source lies; the weaker, the more blurred.
-        var y = head + height - 7 * u;
+    }
+
+    /// <summary>Direction: how far to the side the source lies; the weaker, the more blurred.</summary>
+    private void DrawBearing(float width, float y, float u)
+    {
         DrawLine(new Vector2(0, y), new Vector2(width, y), Scale0, u);
         DrawLine(new Vector2(width / 2, y - 5 * u), new Vector2(width / 2, y + 5 * u), Scale0, u);
         if (_bearing > 1) return;

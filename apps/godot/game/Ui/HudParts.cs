@@ -45,14 +45,19 @@ public sealed partial class GoalPart : Part
     {
         _big = new Letters(Style.Medium, M.Font(1.12f));
         _small = new Letters(Style.Text, M.Font(0.94f));
-        MoveTo(M.Edge, M.Edge * 0.9f);
+        if (M.Touch) MoveTo((float)P.Goal.X, (float)P.Goal.Y);
+        else MoveTo(M.Edge, M.Edge * 0.9f);
         Break();
     }
 
+    /// <summary>Right edge of the longest line in px.</summary>
+    public float Right => Position.X + M.Rem + Mathf.Max(Pen.Width(_titleLines), Pen.Width(_hintLines));
+
     private void Break()
     {
-        _titleLines = RichText.Layout(_title, 22 * M.Rem, _big, rich: false);
-        _hintLines = RichText.Layout(_hint, 22 * M.Rem, _small);
+        var width = M.Touch ? Mathf.Min(22 * M.Rem, (float)P.Goal.W - M.Rem) : 22 * M.Rem;
+        _titleLines = RichText.Layout(_title, width, _big, rich: false);
+        _hintLines = RichText.Layout(_hint, width, _small);
     }
 
     public override void Tick(float real)
@@ -68,7 +73,8 @@ public sealed partial class GoalPart : Part
         float r = M.Rem, titleHeight = 1.12f * 1.3f * r, hintHeight = 0.94f * 1.38f * r;
         var height = Tall;
         var width = r + Mathf.Max(Pen.Width(_titleLines), Pen.Width(_hintLines));
-        Pen.Shadow(this, Pen.CornerTopLeft, -1.2f * M.Edge, -1.2f * M.Edge, width + 9 * r, height + 4.5f * r);
+        if (M.Touch) Pen.Shadow(this, Pen.CornerTopLeft, -Position.X, -Position.Y, width + 9 * r, height + 4.5f * r, 0.8f);
+        else Pen.Shadow(this, Pen.CornerTopLeft, -1.2f * M.Edge, -1.2f * M.Edge, width + 9 * r, height + 4.5f * r);
         var line = Mathf.Max(1, Mathf.Round(0.125f * r));
         var grown = 1 - Mathf.Pow(1 - _drop / DropTime, 3);
         DrawRect(new Rect2(0, 0.35f * r, line, (height - 0.65f * r) * grown), Style.Sig);
@@ -83,20 +89,22 @@ public sealed partial class NoteBox(NoteView note) : Control
     private Letters _text = null!, _small = null!;
     private List<FlowLine> _lines = [];
     private Metrics _m;
-    private float _in, _out = 1;
+    private float _in, _out = 1, _widest;
 
     public NoteView Note { get; } = note;
     public float Height { get; private set; }
     /// <summary>A text that needs several lines fills the box, as in the browser.</summary>
-    public float Wide => _lines.Count > 1 ? 20 * _m.Rem : Mathf.Max(Pen.Width(_lines), Note.Kind == "log" ? _small.Width(LogTitle) : 0) + 1.7f * _m.Rem + Border;
+    public float Wide => _lines.Count > 1 ? _widest : Mathf.Max(Pen.Width(_lines), Note.Kind == "log" ? _small.Width(LogTitle) : 0) + 1.7f * _m.Rem + Border;
 
-    public void Fit(in Metrics m)
+    /// <param name="widest">Width of the box, px.</param>
+    public void Fit(in Metrics m, float widest)
     {
         MouseFilter = MouseFilterEnum.Ignore;
         _m = m;
+        _widest = widest;
         _text = new Letters(Style.Text, m.Font(0.96f));
         _small = new Letters(Style.Text, m.Font(0.84f));
-        _lines = RichText.Layout(Note.Text, (20 - 1.7f) * m.Rem - Border, _text, balanced: true);
+        _lines = RichText.Layout(Note.Text, widest - 1.7f * m.Rem - Border, _text, balanced: true);
         Height = m.Rem + Pen.Height(_text, _lines, LineHeight, m.Line) + SmallHeight;
         Modulate = new Color(1, 1, 1, _in * _out);
         QueueRedraw();
@@ -143,6 +151,17 @@ public sealed partial class NotesPart : Part
     private readonly List<NoteBox> _boxes = [];
     private int _version;
     private float _down;
+    private readonly List<double> _heights = [];
+
+    private float Widest => M.Touch ? Mathf.Min(20 * M.Rem, (float)P.Side.W) : 20 * M.Rem;
+    private float Edge => M.Touch ? (float)P.Side.Right : M.Width - M.Edge;
+    private float Top => M.Touch ? (float)P.Side.Y : M.Edge * 0.9f;
+
+    /// <summary>Heights of all of them, oldest first, px.</summary>
+    public IReadOnlyList<double> Heights => _heights;
+
+    /// <summary>On a touchscreen there may be room for the newest ones only.</summary>
+    public int Room { get; set; } = int.MaxValue;
 
     /// <summary>So far the column stands lower, because the list of the crew is above it, px.</summary>
     public float Down
@@ -151,7 +170,7 @@ public sealed partial class NotesPart : Part
         {
             if (_down == value) return;
             _down = value;
-            MoveTo(M.Width - M.Edge, M.Edge * 0.9f + _down);
+            MoveTo(Edge, Top + _down);
         }
     }
 
@@ -164,8 +183,15 @@ public sealed partial class NotesPart : Part
 
     protected override void Arrange()
     {
-        MoveTo(M.Width - M.Edge, M.Edge * 0.9f + _down);
-        foreach (var box in _boxes) box.Fit(M);
+        MoveTo(Edge, Top + _down);
+        foreach (var box in _boxes) box.Fit(M, Widest);
+        Measure();
+    }
+
+    private void Measure()
+    {
+        _heights.Clear();
+        foreach (var box in _boxes) _heights.Add(box.Height);
     }
 
     public void Refresh(UiState state)
@@ -183,23 +209,30 @@ public sealed partial class NotesPart : Part
         {
             if (_boxes.Exists(b => b.Note == note)) continue;
             var box = new NoteBox(note);
-            box.Fit(M);
+            box.Fit(M, Widest);
             _boxes.Add(box);
             AddChild(box);
         }
+        Measure();
     }
+
+    /// <summary>Space between two notes, px.</summary>
+    public float Between => 0.5f * M.Rem;
 
     public override void Tick(float real)
     {
         base.Tick(real);
         var y = 0f;
-        foreach (var box in _boxes)
+        for (var i = 0; i < _boxes.Count; i++)
         {
+            var box = _boxes[i];
+            var shown = Low || i >= _boxes.Count - Room;
+            if (box.Visible != shown) box.Visible = shown;
             box.Tick(real, y);
-            y += box.Height + 0.5f * M.Rem;
+            if (shown) y += box.Height + Between;
         }
-        var top = Low ? Mathf.Round(M.Height - 1.4f * M.Rem - y) : M.Edge * 0.9f + _down;
-        if (Position.Y != top) MoveTo(M.Width - M.Edge, top);
+        var top = Low ? Mathf.Round((M.Touch ? M.Safe.End.Y - 0.6f * M.Rem : M.Height - 1.4f * M.Rem) - y) : Top + _down;
+        if (Position.Y != top) MoveTo(Edge, top);
     }
 }
 
@@ -320,6 +353,11 @@ public sealed partial class SubtitlePart : Part
     /// <summary>With a crew nobody skips alone: votes stand there instead of the hint about holding the key.</summary>
     public bool Crewed { get; set; }
 
+    private float SayWidth => M.Touch ? (float)P.Subtitle.W - 1.2f * M.Rem : (float)HudLayout.SubtitleWidth(M.Width, M.Rem);
+
+    /// <summary>Letters that fit on one page.</summary>
+    public int PageLength => M.Touch ? HudLayout.TouchPageLength(SayWidth, M.Speech(1.32f)) : HudLayout.PageLength(M.Width, M.Rem);
+
     private string SkipText(string? votes) => !Crewed ? Loc.L("\u00a0weiter · halten: Gespräch überspringen", "\u00a0next · hold: skip conversation")
         : Loc.L("\u00a0weiter", "\u00a0next") + (votes is null ? "" : $"   ·   {votes}");
 
@@ -331,13 +369,14 @@ public sealed partial class SubtitlePart : Part
         Break();
     }
 
-    private void Break() => _lines = RichText.Layout(_spoken, HudLayout.SubtitleWidth(M.Width, M.Rem), _say, rich: false, balanced: true);
+    private void Break() => _lines = RichText.Layout(_spoken, SayWidth, _say, rich: false, balanced: true);
 
     public void Refresh(UiState state, float bottom)
     {
         On = state.SubtitleShown;
         if (state.Spoken is not { } spoken) return;
-        MoveTo(M.Width / 2, M.Height - bottom);
+        if (M.Touch) MoveTo((float)P.Subtitle.MiddleX, Mathf.Min((float)P.Subtitle.Bottom, M.Height - bottom));
+        else MoveTo(M.Width / 2, M.Height - bottom);
         if (spoken == _spoken && state.Speaker == _speaker && state.SkipKey == _skipKey && ReferenceEquals(state.SkipVotes, _votes)) return;
         (_spoken, _speaker, _skipKey, _votes) = (spoken, state.Speaker, state.SkipKey, state.SkipVotes);
         _skipText = SkipText(_votes);
@@ -345,8 +384,31 @@ public sealed partial class SubtitlePart : Part
         QueueRedraw();
     }
 
+    private static Color WhoColor(string speaker) => speaker switch { "falk" => Falk, "johanna" => Style.Ear, _ => Style.Dim };
+
+    /// <summary>On a touchscreen one taps the text itself to go on, so there is no line about a key. The votes of the crew stand beside the name.</summary>
+    private void DrawTouch()
+    {
+        float r = M.Rem, whoHeight = 0.88f * 1.3f * r, sayHeight = 1.32f * 1.3f * r;
+        // The dark band fades out beside the text.
+        var width = Mathf.Clamp(Pen.Width(_lines) + 6 * r, 0.6f * (float)P.Subtitle.W, (float)P.Subtitle.W + 5 * r);
+        var y = -(_lines.Count * sayHeight + whoHeight + 0.55f * r);
+        Pen.Band(this, new Rect2(Mathf.Round(-width / 2), Mathf.Round(y - 0.25f * r), width, -y + 0.25f * r), 0.16f);
+        var who = UiState.SpeakerName(_speaker);
+        var votes = Crewed && _votes is not null ? $"   ·   {_votes}" : "";
+        var x = -(_who.Width(who) + _who.Width(votes)) / 2;
+        Pen.Text(this, _who, Mathf.Round(x), _who.Baseline(y, whoHeight), who, WhoColor(_speaker), Halo.Subtitle);
+        if (votes.Length > 0) Pen.Text(this, _who, Mathf.Round(x + _who.Width(who)), _who.Baseline(y, whoHeight), votes, Style.Dim, Halo.Subtitle);
+        Pen.Lines(this, _say, _lines, 0, y + whoHeight + 0.1f * r, sayHeight, M.Line, _speaker == "johanna" ? Recording : Style.Ink, Halo.Subtitle, 0.5f);
+    }
+
     public override void _Draw()
     {
+        if (M.Touch)
+        {
+            DrawTouch();
+            return;
+        }
         float r = M.Rem, whoHeight = 0.88f * 1.3f * r, sayHeight = 1.32f * 1.36f * r, skipHeight = Mathf.Max(0.8f * 1.5f * r, Mathf.Round(_skip.KeySize * 1.4f) + 2 * M.Line);
         var who = UiState.SpeakerName(_speaker);
         var skip = _skipText;
@@ -358,8 +420,7 @@ public sealed partial class SubtitlePart : Part
         var y = -height;
         Pen.Band(this, new Rect2(Mathf.Round(-width / 2), Mathf.Round(y), width, height), 0.16f);
         y += 0.5f * r;
-        var whoColor = _speaker switch { "falk" => Falk, "johanna" => Style.Ear, _ => Style.Dim };
-        Pen.Text(this, _who, Mathf.Round(-_who.Width(who) / 2), _who.Baseline(y, whoHeight), who, whoColor, Halo.Subtitle);
+        Pen.Text(this, _who, Mathf.Round(-_who.Width(who) / 2), _who.Baseline(y, whoHeight), who, WhoColor(_speaker), Halo.Subtitle);
         y += whoHeight;
         y = Pen.Lines(this, _say, _lines, 0, y, sayHeight, M.Line, _speaker == "johanna" ? Recording : Style.Ink, Halo.Subtitle, 0.5f);
         y += 0.3f * r;
@@ -388,7 +449,8 @@ public sealed partial class TitlePart : Part
         Break();
     }
 
-    private float BigSize => _sentence ? M.Width <= 760 ? 2 : 2.9f : 5.4f;
+    private float BigSize => _sentence ? M.Width <= 760 || (M.Touch && M.Tiny) ? 2 : 2.9f : M.Touch && M.Low ? 4.4f : 5.4f;
+    private float Left => M.Touch ? (float)P.Goal.X : 0.07f * M.Width;
     private float BigHeight => (_sentence ? 1.05f : 0.95f) * BigSize * M.Rem;
     private float SmallHeight => 1.15f * 1.45f * M.Rem;
     private float Tall => (_above.Length > 0 ? SmallHeight + 0.5f * M.Rem : 0) + _lines.Count * BigHeight;
@@ -413,7 +475,9 @@ public sealed partial class TitlePart : Part
         _gone = _shown ? 0 : Mathf.Min(1, _gone + real / 0.9f);
         Visible = _gone < 1 && !state.Covered;
         if (!Visible) return;
-        MoveTo(0.07f * M.Width, _sentence ? 0.24f * M.Height + Tall : M.Height - bottom);
+        // On a touchscreen above everything one can press.
+        var end = M.Touch ? (float)Math.Min(P.Actions.Y, P.LeftHanded ? P.Buttons.Y : P.StickRest.Y) - M.Gap : M.Height - bottom;
+        MoveTo(Left, _sentence ? 0.24f * M.Height + Tall : end);
         if (_t < 2)
         {
             _t += real;
@@ -470,8 +534,24 @@ public sealed partial class WarningsPart : Part
     protected override void Arrange()
     {
         _text = new Letters(Style.Medium, M.Font(1.12f));
-        MoveTo(M.Width / 2, 0.17f * M.Height);
+        if (!M.Touch) MoveTo(M.Width / 2, 0.17f * M.Height);
     }
+
+    private float RowHeight => Mathf.Round((0.36f + 1.12f * 1.45f) * M.Rem);
+    /// <summary>Its size in px; empty without a warning.</summary>
+    public Vector2 Extent
+    {
+        get
+        {
+            if (!On) return Vector2.Zero;
+            var width = 0f;
+            foreach (var w in _warnings) width = Mathf.Max(width, _text.Width(w));
+            return new Vector2(Mathf.Round(width + 1.6f * M.Rem), _warnings.Count * (RowHeight + Mathf.Round(0.3f * M.Rem)));
+        }
+    }
+
+    /// <summary>On a touchscreen: middle and upper edge.</summary>
+    public void Stand(float x, float y) => MoveTo(x, y);
 
     public void Refresh(Readouts r, float real)
     {
@@ -493,7 +573,7 @@ public sealed partial class WarningsPart : Part
         var width = 0f;
         foreach (var w in _warnings) width = Mathf.Max(width, _text.Width(w));
         width = Mathf.Round(width + 1.6f * r);
-        var height = Mathf.Round((0.36f + 1.12f * 1.45f) * r);
+        var height = RowHeight;
         var y = 0f;
         foreach (var w in _warnings)
         {

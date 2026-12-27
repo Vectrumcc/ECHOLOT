@@ -1,3 +1,4 @@
+using Echolot.Core.Ui;
 using Godot;
 
 namespace Echolot.Game.Ui;
@@ -14,6 +15,8 @@ public abstract partial class Part : Control
     /// <summary>Seconds until it is fully visible.</summary>
     protected virtual float FadeIn => 0.35f;
     protected Metrics M { get; private set; }
+    /// <summary>Which part of a touchscreen belongs to what; empty without one.</summary>
+    protected TouchPlan P { get; private set; }
 
     protected Part()
     {
@@ -41,9 +44,10 @@ public abstract partial class Part : Control
     }
 
     /// <summary>The window has a new size, or the language has changed.</summary>
-    public void Fit(in Metrics m)
+    public void Fit(in Metrics m, in TouchPlan plan = default)
     {
         M = m;
+        P = plan;
         Arrange();
         QueueRedraw();
     }

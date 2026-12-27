@@ -34,6 +34,9 @@ public static class HudLayout
     /// <summary>Letters that fit on one page (two lines) of a subtitle.</summary>
     public static int PageLength(double width, double rem) => (int)Math.Min(104, Math.Max(44, Math.Floor(SubtitleWidth(width, rem) / (rem * 1.32 * 0.5) * 2 * 0.9)));
 
+    /// <summary>The same on a touchscreen, for lines of this width and letters of this size in px. A little less, so that long words do not need a third line.</summary>
+    public static int TouchPageLength(double line, double letter) => (int)Math.Clamp(Math.Floor(line / (letter * 0.5) * 2 * 0.82), 40, 104);
+
     /// <summary>Height of the lower edge of the subtitles above the bottom of the picture.</summary>
     public static double SubtitleBottom(double height, double rem, bool boxed, bool cruise, bool landing) =>
         boxed ? 0.12 * height : cruise ? 9.4 * rem : landing ? 14.2 * rem : 2.6 * rem;

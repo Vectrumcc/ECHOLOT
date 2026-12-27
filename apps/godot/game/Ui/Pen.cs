@@ -248,6 +248,10 @@ public static class Pen
         };
     }
 
+    /// <param name="strength">0…1, darkness.</param>
+    public static void Shadow(CanvasItem c, Texture2D texture, float left, float top, float right, float bottom, float strength) =>
+        c.DrawTextureRect(texture, new Rect2(left, top, right - left, bottom - top), false, new Color(1, 1, 1, strength));
+
     public static void Shadow(CanvasItem c, Texture2D texture, float left, float top, float right, float bottom) =>
         c.DrawTextureRect(texture, new Rect2(left, top, right - left, bottom - top), false);
 }
