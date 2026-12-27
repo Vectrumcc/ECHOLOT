@@ -6,8 +6,8 @@ Ines Falk, LOT und Johanna Arndt sind Figuren des Spiels. Die Sprachausgabe ist 
 
 | Datei | Quelle | Urheber | Lizenz | Änderungen |
 |---|---|---|---|---|
-| `public/assets/voice/*.webm` (130 Clips) | Eigene Synthese mit [openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Snapshot 7936080b), Text: `src/story/lines.json` | ECHOLOT-Projekt; Modell: OpenBMB / VoxCPM Team | Modellgewichte und Code Apache-2.0 (Modellkarte: „free for commercial use“); Ausgabe gehört zum Projekt | Auswahl aus mehreren Takes je Zeile (meist 3–4, schwierige Zeilen bis 14; `m8_04` aus vier Abschnitten montiert), Schnitt, EQ, De-Esser, Kompression, Funk-/Kabinen-/Archivklang, −18 LUFS, Opus 56 kbit/s |
-| `public/assets/voice-en/*.webm` (130 Clips) | wie oben, englischer Text (Feld `en` in `src/story/lines.json`) | ECHOLOT-Projekt; Modell: OpenBMB / VoxCPM Team | wie oben | englische Fassung, auf dieselbe Weise hergestellt |
+| `public/assets/voice/*.webm` (200 Clips) | Eigene Synthese mit [openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Snapshot 7936080b), Text: `src/story/lines.json` | ECHOLOT-Projekt; Modell: OpenBMB / VoxCPM Team | Modellgewichte und Code Apache-2.0 (Modellkarte: „free for commercial use“); Ausgabe gehört zum Projekt | Auswahl aus mehreren Takes je Zeile (meist 3–4, schwierige Zeilen bis 14; `m8_04` aus vier Abschnitten montiert), Schnitt, EQ, De-Esser, Kompression, Funk-/Kabinen-/Archivklang, −18 LUFS, Opus 56 kbit/s |
+| `public/assets/voice-en/*.webm` (196 Clips) | wie oben, englischer Text (Feld `en` in `src/story/lines.json`) | ECHOLOT-Projekt; Modell: OpenBMB / VoxCPM Team | wie oben | englische Fassung, auf dieselbe Weise hergestellt |
 | `tools/voice/refs/{lot,falk,johanna}.flac` | wie oben (Voice Design aus Text, `tools/voice/audition.py`) | ECHOLOT-Projekt | wie oben | keine |
 | `tools/voice/refs/{lot,falk,johanna}_en.flac` | wie oben (englische Takes, erzeugt mit den deutschen Referenzstimmen) | ECHOLOT-Projekt | wie oben | keine |
 

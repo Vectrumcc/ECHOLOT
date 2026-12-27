@@ -6,8 +6,8 @@ Ines Falk, LOT and Johanna Arndt are characters in the game. The speech is AI-ge
 
 | File | Source | Author | Licence | Changes |
 |---|---|---|---|---|
-| `public/assets/voice/*.webm` (130 clips) | Own synthesis with [openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Snapshot 7936080b), text: `src/story/lines.json` | ECHOLOT project; model: OpenBMB / VoxCPM Team | model weights and code Apache-2.0 (model card: “free for commercial use”); the output belongs to the project | selected from several takes per line (usually 3–4, difficult lines up to 14; `m8_04` assembled from four sections), editing, EQ, de-esser, compression, radio/cabin/archive sound, −18 LUFS, Opus 56 kbit/s |
-| `public/assets/voice-en/*.webm` (130 clips) | as above, English text (field `en` in `src/story/lines.json`) | ECHOLOT project; model: OpenBMB / VoxCPM Team | as above | English version, made the same way |
+| `public/assets/voice/*.webm` (200 clips) | Own synthesis with [openbmb/VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Snapshot 7936080b), text: `src/story/lines.json` | ECHOLOT project; model: OpenBMB / VoxCPM Team | model weights and code Apache-2.0 (model card: “free for commercial use”); the output belongs to the project | selected from several takes per line (usually 3–4, difficult lines up to 14; `m8_04` assembled from four sections), editing, EQ, de-esser, compression, radio/cabin/archive sound, −18 LUFS, Opus 56 kbit/s |
+| `public/assets/voice-en/*.webm` (196 clips) | as above, English text (field `en` in `src/story/lines.json`) | ECHOLOT project; model: OpenBMB / VoxCPM Team | as above | English version, made the same way |
 | `tools/voice/refs/{lot,falk,johanna}.flac` | as above (Voice Design from text, `tools/voice/audition.py`) | ECHOLOT project | as above | none |
 | `tools/voice/refs/{lot,falk,johanna}_en.flac` | as above (English takes, generated with the German reference voices) | ECHOLOT project | as above | none |
 
