@@ -630,7 +630,7 @@ public class TouchControlsTests
         {
             var b = new Bench(left, size, w, h, dpi);
             var where = $"{w}x{h}@{dpi} lefthanded {left} size {size} {what}";
-            if (what is "ground" or "talk") 
+            if (what is "ground" or "talk")
             {
                 b.G.Ship.RadarAlt = 300;
                 b.Autoland();
