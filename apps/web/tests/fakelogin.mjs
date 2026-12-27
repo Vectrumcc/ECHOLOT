@@ -19,7 +19,7 @@ export async function fakeLogin({ port = 0, webUrl = 'https://echolot.example.co
       const u = new URL(q.url, 'http://x'), p = u.pathname; F.log.push({ method: q.method, path: p, query: u.search, headers: q.headers, text });
       if (F.down === 'fort') { q.socket.destroy(); return; } if (F.down === 'krank') { r.writeHead(502, { 'Content-Type': 'text/html' }).end('<h1>Bad gateway</h1>'); return; } if (F.down === 'stumm') return;
       const what = F.meddle?.(q.method, p), json = (code, o, h = {}) => { if (what === 'verschlucken') { q.socket.destroy(); return; } r.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': 'fremd=1' /* darf nie beim Spieler ankommen */, ...h }).end(o === null ? undefined : JSON.stringify(o)); }, no = (code, error, more = {}) => json(code, { error, ...more });
-      if (p === '/healthz') { r.writeHead(200).end('ok'); return; } if (p === '/authorize') { pages(u, r); return; }
+      if (p === '/favicon.ico') { r.writeHead(204).end(); return; } if (p === '/healthz') { r.writeHead(200).end('ok'); return; } if (p === '/authorize') { pages(u, r); return; }
       const body = () => { try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
       if (p === '/api/time') return json(200, { now: F.now() });
       if (p === '/api/token' && q.method === 'POST') { const b = body(), c = F.codes.get(b.code); F.codes.delete(b.code); if (!c || c.until < Date.now() || b.client !== 'web' || c.redirect !== b.redirect_uri || typeof b.verifier !== 'string' || sha(b.verifier) !== c.challenge) return no(400, 'bad_request'); const a = F.account(c.name); return json(200, { token: F.session(c.name), account: a.id, email: a.email }); }
