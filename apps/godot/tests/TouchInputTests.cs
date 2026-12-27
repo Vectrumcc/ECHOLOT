@@ -71,7 +71,15 @@ public class TouchInputTests
         input.Touch.Zoom(2);
         Assert.Equal((0, 0), input.Look());
         Assert.Equal(0, input.Wheel);
+        // A finger that still lies there when the menu opens must not steer once it closes.
+        input.Touch.Hold("back", 1);
+        input.Touch.FreeLook = true;
         input.Enabled = true;
+        input.EndFrame();
+        input.BeginFrame(Dt);
+        Assert.Equal(0, input.Held("back"));
+        Assert.Equal((0, 0), input.Look());
+        Assert.False(input.RightMouse);
 
         var before = input.Touch.Releases;
         input.ReleaseAll();
@@ -195,6 +203,17 @@ public class TouchInputTests
         for (var i = 0; i < 1000; i++) Next(input);
         Assert.True(input.OnPad);
         Assert.False(input.WantsMouse);
+        // A keyboard at a tablet has no mouse that could be captured.
+        input.KeyDown("KeyW");
+        Assert.False(input.OnTouch);
+        Assert.False(input.WantsMouse);
+        input.DeskUsed();
+        Assert.False(input.WantsMouse);
+        input.DeskUsed(mouse: true);
+        Assert.True(input.WantsMouse);
+        input.Touch.FingerDown();
+        Assert.False(input.WantsMouse);
+        input.PadPlugged(true);
         input.PadPlugged(false);
         Assert.True(input.OnTouch);
         Assert.False(input.OnPad);
@@ -298,6 +317,20 @@ public class TouchInputTests
         Assert.True(shape.Touch);
     }
 
+    /// <summary>A finger on the screen of a laptop, whose system says 96 dpi whatever it is: nothing becomes smaller.</summary>
+    [Theory]
+    [InlineData(1366, 768, 96)]
+    [InlineData(1920, 1080, 96)]
+    [InlineData(1920, 1080, 144)]
+    [InlineData(2560, 1440, 96)]
+    [InlineData(3840, 2160, 192)]
+    public void Sizes_OnAComputerNeverShrink(int width, int height, int dpi)
+    {
+        var shape = ScreenShape.Computer(width, height, dpi);
+        Assert.True(HudLayout.TouchRem(width, height, shape.Dp) >= HudLayout.Rem(width, height));
+        Assert.Equal((0, 0, 0, 0), (shape.Left, shape.Top, shape.Right, shape.Bottom));
+    }
+
     [Fact]
     public void Sizes_NoTextIsTooSmall()
     {
@@ -305,7 +338,10 @@ public class TouchInputTests
         var rem = HudLayout.TouchRem(1280, 720, shape.Dp);
         Assert.Equal(24, HudLayout.FontSize(0.5, rem, shape.Dp)); // 12 dp
         Assert.True(HudLayout.FontSize(1.32, rem, shape.Dp) >= 15 * shape.Dp);
+        // What is said and what can be done right now is larger than the rest.
+        Assert.Equal(30, HudLayout.FontSize(1.08, rem, shape.Dp, HudLayout.SmallestSpeech));
         // Without touch as before
+        Assert.Equal(17, HudLayout.FontSize(1.08, 16, 0, HudLayout.SmallestSpeech));
         Assert.Equal(8, HudLayout.FontSize(0.5, 16, 0));
         Assert.Equal(1, HudLayout.FontSize(0.01, 16, 0));
     }

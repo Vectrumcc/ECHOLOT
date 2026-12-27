@@ -529,6 +529,9 @@ public partial class HudLab : Node
         if (index == _mouseFinger) _mouseFinger = -1;
     }
 
+    /// <summary>The game would have the mouse now, if there were a display.</summary>
+    internal bool MouseWanted => _bridge.Wanted;
+
     /// <summary>Lifts a finger where it is.</summary>
     internal void Lift(int index)
     {

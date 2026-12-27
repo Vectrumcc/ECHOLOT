@@ -49,9 +49,13 @@ public sealed class TouchState
 
     public void FingerUp(int finger = 0) => _fingers &= ~(1u << finger);
 
-    /// <summary>How far an action is held, 0…1. The way from below a third to above it is a press.</summary>
+    /// <summary>
+    /// How far an action is held, 0…1. The way from below a third to above it is a press. Behind an open menu nothing begins: otherwise a finger
+    /// that still lies there would steer as soon as the menu closes.
+    /// </summary>
     public void Hold(string action, double value)
     {
+        if (!_input.Enabled) value = 0;
         var before = _held[action]; // an unknown action is a mistake
         _held[action] = Math.Clamp(value, 0, 1);
         if (before <= PressedFrom && value > PressedFrom) _pressed.Add(action);
@@ -75,8 +79,8 @@ public sealed class TouchState
     /// <summary>The view goes on turning while a finger rests away from where it came down, −1…1 like the right stick of a gamepad.</summary>
     public void Turn(double x, double y)
     {
-        _rateX = Math.Clamp(x, -1, 1);
-        _rateY = Math.Clamp(y, -1, 1);
+        _rateX = _input.Enabled ? Math.Clamp(x, -1, 1) : 0;
+        _rateY = _input.Enabled ? Math.Clamp(y, -1, 1) : 0;
     }
 
     /// <summary>Steps of the mouse wheel; parts of a step are fine.</summary>
@@ -89,7 +93,7 @@ public sealed class TouchState
     public bool FreeLook
     {
         get => _freeLook && _input.Enabled;
-        set => _freeLook = value;
+        set => _freeLook = value && _input.Enabled;
     }
 
     // ---------- For GameInput ----------
