@@ -42,12 +42,58 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         if (open is not null) shell.Choose(open);
     }
 
-    /// <summary>Asks before the game ends, if this is the main menu without an open page.</summary>
-    public bool AskToQuit(MenuScreen top)
+    /// <summary>
+    /// The back gesture where Esc is not enough: the main menu and the lobby ask whether to leave, and writing ends before its page closes.
+    /// False = Esc does it.
+    /// </summary>
+    public bool GoBack(MenuScreen top)
     {
+        if (top is LobbyScreen lobby)
+        {
+            LeaveLobby(lobby.Model);
+            return true;
+        }
+        if (top is Shell { Open: { Field: not null } writing })
+        {
+            writing.Leave();
+            return true;
+        }
         if (top != _main || _main is not { Open: null } shell) return false;
         Ask(shell, MenuTexts.QuitGame, () => actions.Quit?.Invoke());
         return true;
+    }
+
+    /// <summary>On the desktop Esc puts the keys on the button that leaves. A finger sees nothing of that, so it is asked.</summary>
+    private void LeaveLobby(LobbyModel lobby)
+    {
+        if (lobby.Begun) return;
+        if (lobby.Over is not null)
+        {
+            // Not aboard: there is nothing to leave.
+            lobby.Quit();
+            return;
+        }
+        QuestionShell shell = null!;
+        shell = new QuestionShell(() => ui.Pop(shell));
+        ui.Push(shell);
+        var question = CrewPage.LeavingLobby(lobby.Crew, Boarding.Carries);
+        var pane = new Pane(question.Title).Text(question.Text).Buttons(
+            new UiButton(UiButton.Look.Go, question.Yes, lobby.Quit),
+            new UiButton(UiButton.Look.Plain, MenuTexts.Cancel, () => ui.Pop(shell)));
+        shell.ShowPane(pane);
+        pane.Enter();
+    }
+
+    /// <summary>A question alone, without a menu around it.</summary>
+    private sealed partial class QuestionShell(Action no) : Shell(title: false)
+    {
+        public override bool Pauses => false;
+
+        public override bool Back()
+        {
+            no();
+            return true;
+        }
     }
 
     /// <summary>
@@ -179,8 +225,8 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
             "controls" => () => shell.ShowPane(ControlsPane()),
             "menu" => () => Ask(shell, MenuTexts.Interrupt("menu"), BackToMain),
             "crew" => () => ShowCrew(shell, g.Crew!),
-            "leave" => () => Ask(shell, CrewPage.Leaving(g.Crew!, Boarding.Carries), LeaveShip),
-            "quit" => () => Ask(shell, g.Crew is { } crew ? MenuTexts.QuitCrew(crew, Boarding.Carries) : MenuTexts.Interrupt("quit"), () =>
+            "leave" => () => Ask(shell, CrewPage.Leaving(g.Crew!, Boarding.Carries, g.Input.TouchDevice), LeaveShip),
+            "quit" => () => Ask(shell, g.Crew is { } crew ? MenuTexts.QuitCrew(crew, Boarding.Carries, g.Input.TouchDevice) : MenuTexts.Interrupt("quit"), () =>
             {
                 actions.Autosave?.Invoke();
                 actions.Quit?.Invoke();

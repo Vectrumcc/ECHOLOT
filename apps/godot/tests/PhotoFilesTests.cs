@@ -28,6 +28,14 @@ public sealed class PhotoFilesTests : IDisposable
         Assert.Null(PhotoFiles.Store([Path.Combine(file, "ECHOLOT")], "bild.png", [1]));
     }
 
+    /// <summary>What the engine gives if it cannot pack the picture.</summary>
+    [Fact]
+    public void AnEmptyPictureIsNotStored()
+    {
+        Assert.Null(PhotoFiles.Store([_dir], "bild.png", []));
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
     [Theory]
     [InlineData("/storage/emulated/0/Pictures/ECHOLOT/bild.png", "Pictures/ECHOLOT/bild.png")]
     [InlineData("/home/lea/Bilder/ECHOLOT/bild.png", "/home/lea/Bilder/ECHOLOT/bild.png")]

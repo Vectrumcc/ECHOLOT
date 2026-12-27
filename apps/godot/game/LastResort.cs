@@ -33,7 +33,8 @@ internal static partial class LastResort
     public static void Arm(int code)
     {
         var windows = OperatingSystem.IsWindows();
-        if (!windows && !OperatingSystem.IsLinux() || Interlocked.Exchange(ref _armed, 1) == 1) return;
+        // On Android, which .NET does not count as Linux, a game that hangs would stay in the list of apps with a black picture.
+        if (!windows && !OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid() || Interlocked.Exchange(ref _armed, 1) == 1) return;
         // Bound now: later the engine may have taken down what is needed for that.
         Marshal.Prelink(typeof(LastResort).GetMethod(windows ? nameof(TerminateProcess) : nameof(ExitNow), BindingFlags.NonPublic | BindingFlags.Static)!);
         new Thread(() =>

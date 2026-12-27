@@ -407,13 +407,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (!MenuOpen) _menus.Pause(page);
     }
 
-    /// <summary>The back gesture of a phone: like Esc, but in the main menu, where Esc does nothing, it asks whether to leave the game.</summary>
+    /// <summary>The back gesture of a phone: like Esc, but in the main menu and in the lobby, where Esc leads nowhere, it asks whether to leave.</summary>
     public void GoBack()
     {
         if (Booting || _flow.Leaving) return;
         if (_screens.Count > 0)
         {
-            if (!_menus.AskToQuit(_screens[^1])) Send("Escape");
+            if (!_menus.GoBack(_screens[^1])) Send("Escape");
         }
         else if (State.Playing)
         {
@@ -425,6 +425,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (!MenuOpen && g.Mode != "cruise") Push(new PhotoScreen(g, this));
     }
+
+    /// <summary>The main menu fades out and a game begins.</summary>
+    public bool Starting => _flow.Leaving;
 
     /// <summary>What lies on top, for tests.</summary>
     public MenuScreen? TopScreen => _screens.Count > 0 ? _screens[^1] : null;

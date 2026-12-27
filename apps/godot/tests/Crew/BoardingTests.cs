@@ -298,6 +298,24 @@ public sealed class BoardingTests : RelayBench
         Assert.Null(memory.Net);
     }
 
+    /// <summary>Android stops an app nobody sees, and with it the connection of all others.</summary>
+    [Fact]
+    public void At_home_a_phone_says_that_it_has_to_show_the_game()
+    {
+        const string stays = "The ship is there as long as this device shows the game.";
+        var a = Sit("Ada", "");
+        a.G.Input.TouchDevice = true;
+        a.Do(() => a.Boarding.GoHome(true));
+        a.Do(a.Boarding.Open);
+        Until(() => a.Lobby is not null, "opening");
+        a.Do(a.Lobby!.Refresh);
+        if (a.Lobby.Addresses.Count > 0) Assert.Contains(stays, a.Lobby.Help);
+        Assert.DoesNotContain(a.Lobby.Help, h => h.Contains("computer"));
+        a.Do(a.Lobby.Quit);
+        Until(() => a.Left, "leaves");
+        a.Memory.Close();
+    }
+
     [Fact]
     public void Alone_it_is_the_normal_journey()
     {

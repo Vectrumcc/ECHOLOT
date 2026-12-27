@@ -30,6 +30,8 @@ public sealed partial class GameSession : Node
     private bool _loaded, _silent;
     /// <summary>A phone shows something else; frames may still come for a moment, or none.</summary>
     private bool _away;
+    /// <summary>It was put away while the main menu faded out: the pause comes as soon as there is a game.</summary>
+    private bool _pauseLater;
     /// <summary>Behind a closed window: since when, how many frames in this span, and whether somebody else has taken over.</summary>
     private double _hiddenFor;
     private int _hiddenFrames;
@@ -42,8 +44,10 @@ public sealed partial class GameSession : Node
     /// <summary>Frames are stepped by somebody else (tests).</summary>
     public bool Manual { get; init; }
     public required IStorage Storage { get; init; }
-    /// <summary>A phone or tablet: touch is the default, and the first start begins with low quality. Tests say it themselves.</summary>
+    /// <summary>A phone or tablet: touch is the default. Tests say it themselves.</summary>
     public bool Phone { get; init; } = TouchScreen.Phone;
+    /// <summary>The first start chooses the settings of a phone. Not on a computer that only plays one (--touch): they would stay.</summary>
+    public bool NewPhone { get; init; } = OS.HasFeature("mobile");
     public uint Seed { get; init; } = (uint)System.Random.Shared.Next();
     /// <summary>The player wants to go back to the main menu, or out of the program.</summary>
     public required Action Leave { get; init; }
@@ -63,7 +67,7 @@ public sealed partial class GameSession : Node
     public override void _Ready()
     {
         Loc.Lang = Loc.Parse(Storage.Get(Settings.LangKey), OS.GetLocaleLanguage() == "de" ? Lang.De : Lang.En);
-        Settings.FirstStart(Storage, Phone);
+        Settings.FirstStart(Storage, NewPhone);
         G = new GameCore(Storage, Seed) { Warn = Report };
         G.Input.TouchDevice = Phone;
         Host = Main.BuildPicture(this, G);
@@ -216,6 +220,12 @@ public sealed partial class GameSession : Node
         if (G.Crew is { } crew) Behind(crew, unseen, delta);
         var hidden = unseen && G.Crew is null;
         var silent = hidden || _away;
+        if (_pauseLater && !_away && !Ui.Starting)
+        {
+            // The game had not begun when the app left the screen.
+            _pauseLater = false;
+            if (Ui.State.Playing) Ui.OpenPause();
+        }
         if (silent != _silent)
         {
             _silent = silent;
@@ -275,13 +285,22 @@ public sealed partial class GameSession : Node
         try
         {
             Save();
+        }
+        catch (Exception e)
+        {
+            Report("saving", e);
+        }
+        try
+        {
             (G.Crew as CrewSystem)?.StepAside();
         }
         catch (Exception e)
         {
-            Report("putting the app away", e);
+            Report("handing over the ship", e);
         }
-        if (Ui.State.Playing) Ui.OpenPause();
+        // While the main menu fades out, a pause would stop the game before it has begun.
+        _pauseLater = Ui.Starting;
+        if (Ui.State.Playing && !_pauseLater) Ui.OpenPause();
     }
 
     /// <summary>The window closes: the others are told at once.</summary>
