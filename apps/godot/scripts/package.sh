@@ -1,11 +1,11 @@
 #!/bin/bash
-# Makes the packages for Linux out of apps/godot/build/echolot-linux (tools/build.sh first):  apps/godot/tools/package.sh [version]
+# Makes the packages for Linux out of apps/godot/build/echolot-linux (scripts/build.sh first):  apps/godot/scripts/package.sh [version]
 # Result: apps/godot/build/echolot_<version>_amd64.deb and apps/godot/build/ECHOLOT-<version>-x86_64.AppImage.
 # Needs dpkg-deb, mksquashfs, magick, curl and the .NET SDK (for its licence).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:-0.9.0+$(date +%Y%m%d)}; game=$PWD/build/echolot-linux; here=$PWD/tools/linux
-[ -s "$game/echolot.pck" ] || { echo "run tools/build.sh first"; exit 1; }
+version=${1:-0.9.0+$(date +%Y%m%d)}; game=$PWD/build/echolot-linux; here=$PWD/scripts/linux
+[ -s "$game/echolot.pck" ] || { echo "run scripts/build.sh first"; exit 1; }
 if grep -rlaF "$HOME/" "$game"; then echo "these files contain the path of this computer"; exit 1; fi
 work=$(mktemp -d "$PWD/build/package.XXXXXX"); trap 'rm -rf "$work"' EXIT
 

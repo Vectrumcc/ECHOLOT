@@ -6,10 +6,10 @@ step() { # name, command …
   local start=$SECONDS log; log=$(mktemp); local name=$1; shift
   if "$@" > "$log" 2>&1; then echo "ok    $name ($((SECONDS - start)) s)"; rm -f "$log"; else echo "BAD   $name, log: $log"; tail -20 "$log"; exit 1; fi
 }
-command -v dotnet > /dev/null && command -v godot > /dev/null || { echo "dotnet or godot is missing. Run as root: bash apps/godot/cloud/setup.sh"; exit 1; }
+command -v dotnet > /dev/null && command -v godot > /dev/null || { echo "dotnet or godot is missing. Run as root: bash apps/godot/scripts/setup-ubuntu.sh"; exit 1; }
 # npm writes this file at the end of an install; it is older than the lock file when packages have changed.
 # Never through a link: "npm ci" would empty the folder of the other checkout.
 [ -L node_modules ] || [ node_modules/.package-lock.json -nt package-lock.json ] || step "npm packages" npm ci --no-audit --no-fund
 step "assets" node apps/godot/tools/assets.mjs
 step "build" dotnet build apps/godot/Echolot.sln
-step "import" apps/godot/tools/import.sh
+step "import" apps/godot/scripts/import.sh

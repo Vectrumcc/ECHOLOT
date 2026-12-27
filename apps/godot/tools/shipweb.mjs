@@ -1,6 +1,6 @@
 // Records how the browser version shows the ship, as a reference for game/Entities/ShipView (plan task B5).
 //
-//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/shipweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-b5/web]
+//   SIZE=1400x900 apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh node apps/godot/tools/shipweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-b5/web]
 //
 //   --numbers  writes apps/godot/goldens/shipview.json.gz: ports, bones in several poses, collider, lamps, chase camera, suspension
 //   --views    pictures: <name>.png as on the screen, <name>.rgba16f with the scene in linear light before all post effects

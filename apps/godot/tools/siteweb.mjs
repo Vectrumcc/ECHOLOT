@@ -1,6 +1,6 @@
 // Records the Daedalus station and the figure of the browser version, as a reference for game/Entities (plan tasks B6, B7).
 //
-//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/siteweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-site/web]
+//   SIZE=1400x900 apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh node apps/godot/tools/siteweb.mjs [--numbers] [--views a,b] [--out /tmp/echolot-site/web]
 //
 //   --numbers  writes apps/godot/goldens/site-daedalus.json.gz: place, anchors, meshes, obstacles, circles without rocks, walks against the station
 //   --views    pictures of the scenes in site_scenes.json: <name>.png, and <name>.json with the state of the game and what the picture costs

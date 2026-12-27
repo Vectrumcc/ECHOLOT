@@ -14,7 +14,7 @@ Paths such as `src/`, `public/`, `tests/` and `credits/` in documents and commen
 - Use `GameTask` for every async method of the game, never `Task`. `Math.random()` becomes `g.Rng.Next()`, called in the same order.
 - `DVec3` is a value type. `a.add(b)` in TypeScript changes `a`: watch for aliases such as `const p = s.pos`.
 - Allocate nothing per frame in `Update` and `Late`. The slowest computer to support has an Intel UHD 620, so judge every full-screen pass by that.
-- Co-op is built (`apps/godot/core/Crew`, `apps/godot/core/Story/Coop`). `docs/CREW.md` is its contract. Whatever you change must work alone and with a crew: `apps/godot/cloud/crew.sh` runs the long tests.
-- Import with `apps/godot/tools/import.sh`, never with `godot --import`.
+- Co-op is built (`apps/godot/core/Crew`, `apps/godot/core/Story/Coop`). `docs/CREW.md` is its contract. Whatever you change must work alone and with a crew: `apps/godot/scripts/crew-tests.sh` runs the long tests.
+- Import with `apps/godot/scripts/import.sh`, never with `godot --import`.
 - No invented results. If something failed or was not run, say so. A test may only be loosened with a reason in the report.
 - No personal data and no details of anybody's computer in the repository: it is public.

@@ -1,5 +1,5 @@
 // Records how three.js lights spheres with the environment of src/render/env.ts, for the check EnvMatchesThree.
-//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/envref.mjs     writes apps/godot/goldens/env.json
+//   SIZE=1400x900 apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh node apps/godot/tools/envref.mjs     writes apps/godot/goldens/env.json
 import fs from 'node:fs';
 import { ensureServer, launch, openGame, ROOT } from './webscene.mjs';
 

@@ -231,6 +231,6 @@ Differences below about 0.05 ms are noise. Worth setting: cluster elements 32, a
 
 ## Running the spikes
 ```bash
-R=apps/godot/tools; $R/gpu-lock.sh $R/offscreen.sh godot --display-driver wayland --path apps/godot/game res://spikes/s2.tscn -- --msaa 4 --out /tmp/s2.png
+R=apps/godot/scripts; $R/gpu-lock.sh $R/offscreen.sh godot --display-driver wayland --path apps/godot/game res://spikes/s2.tscn -- --msaa 4 --out /tmp/s2.png
 ```
 `s1` … `s5`, `extras` (b, c, d), `msaa` (e), `bench` (S6, a). Exit code 0 means all checks passed. `s5` needs `s5_prepare.sh` first.

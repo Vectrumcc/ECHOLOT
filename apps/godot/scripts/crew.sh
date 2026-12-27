@@ -1,6 +1,6 @@
 #!/bin/bash
 # Opens 2 to 4 windows of the game on this computer, already aboard the same ship and in the lobby. The first window casts off.
-#   tools/crew.sh [2|3|4] [--from stage] [--bot] [--keep] [--pictures seconds] [-- options of godot]
+#   scripts/crew.sh [2|3|4] [--from stage] [--bot] [--keep] [--pictures seconds] [-- options of godot]
 # --from m3/schuerfer  begin there instead of a new journey (the lobby offers "your own journey", it is chosen already).
 #                      Missions: m0 to m10; a wrong stage prints the list of the mission.
 # --bot                bots cast off and play in all windows, to look on. Each window writes what it knows into FOLDER/<seat>/state.

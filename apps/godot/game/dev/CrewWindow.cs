@@ -64,7 +64,7 @@ public sealed record CrewWindowOptions(string Folder, int Seat, string? Relay, s
 
 /// <summary>
 /// Takes one of several games on this computer through the pages a player would use: "Fly together", the name, opening or joining, the card.
-/// Then a person goes on from the lobby, or a bot casts off and plays (apps/godot/tools/crew.sh, apps/godot/tools/crewgame.py).
+/// Then a person goes on from the lobby, or a bot casts off and plays (apps/godot/scripts/crew.sh, apps/godot/scripts/crewgame.py).
 /// </summary>
 public sealed partial class CrewWindow(Func<GameSession> current, CrewWindowOptions o) : Node
 {

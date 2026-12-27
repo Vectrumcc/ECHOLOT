@@ -4,16 +4,16 @@ Axes, units and system behaviour are fixed by `docs/ENGINE.md`, playing together
 `src/`, `public/` and `tests/` (in `apps/web/`) are the reference and are never changed.
 
 ## Layout
-`core/` simulation without Godot · `tests/` xUnit · `game/` the Godot project · `goldens/` reference data from the browser version · `tools/` scripts. The relay as a program of its own is in `server/relay/`.
+`core/` simulation without Godot · `tests/` xUnit · `game/` the Godot project · `goldens/` reference data from the browser version · `scripts/` everything you run: build, tests, checks, several players · `tools/` converters for the assets, exporters for the reference data. The relay as a program of its own is in `server/relay/`.
 
 ## Commands (from the repository root)
 ```bash
 dotnet test apps/godot/tests --filter <Name>             # logic
 dotnet build apps/godot/Echolot.sln                      # everything
 node apps/godot/tools/assets.mjs                         # fills apps/godot/game/assets (needed once, and after asset changes)
-apps/godot/tools/import.sh                               # import after new assets or changed .glsl/.glslinc files
-apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --shot <view> <out.png>
-apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --check <Name>
+apps/godot/scripts/import.sh                               # import after new assets or changed .glsl/.glslinc files
+apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --shot <view> <out.png>
+apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-driver wayland --path apps/godot/game -- --check <Name>
 ```
 - `gpu-lock.sh` lets only one Godot or browser window render at a time. Hold it only while rendering, never while building.
 - `offscreen.sh` gives the window an invisible display on the real GPU. Frame times for the gates are measured in a visible window instead.
@@ -47,11 +47,11 @@ apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-drive
 - `godot --gpu-profile … --check GroundCost` prints triangles, draw calls and times of the ground. `dotnet test --filter "Category!=Slow"` leaves out the 45 s descent.
 - **After the scene:** `Render/Post/EcholotPost` is the port of `pipeline.ts`. Order: stars (-10), atmosphere (0), stages below 14, Godot's transparent objects, stages from 14 on, bloom, meter, final, edge smoothing. A new full-screen stage implements `IPostStage` and is added with `host.Post.AddStage(order, stage)`. If it only dims the picture and adds light, it draws with `PassBlend.Veil` (colour = colour * T + L) and needs no copy of the scene; otherwise it asks for `PostFrame.Copy()`.
 - Post shaders are `.glsl` files in `shaders/post`. They share the uniform buffer of `common.glslinc`; `Render/Post/PostUniforms` fills it in the same order. Rows run downwards there: `vUv` (0, 0) is the upper left corner. Read depth with `depth.glslinc`.
-- **Always import with `tools/import.sh`.** The engine does not notice when an included file changed and goes on with the old shader: wrong numbers, no error.
+- **Always import with `scripts/import.sh`.** The engine does not notice when an included file changed and goes on with the old shader: wrong numbers, no error.
 - Transparent objects behind an atmosphere are drawn after it, so they apply the haze themselves: include `behind_air.gdshaderinc` and `Attach` the material to `Render/AirVeil`, which also knows the clouds in front.
 - Distant bodies: `Render/FarBodies` draws every body as a ball. A body with a picture of its own gets an `IBodyView` through `SetView` (`EarthView`, `GasView`). Rings and aurora belong into its `Node`.
 - Light from the surroundings for models comes from `Render/EnvSky`; the finest shadows from `View.FineShadows` (2.5 m in the cockpit, 12.5 outside, 9 on foot).
-- The program ends only through `Main.Quit`: answers of the GPU and loading threads that are still in the engine while it shuts down would crash it. So work on threads goes through `Assets.Run`, never `Task.Run`. On Linux `LastResort` then ends the process without the engine's own shutdown, which hangs or crashes now and then. `tools/quit.sh` tests it.
+- The program ends only through `Main.Quit`: answers of the GPU and loading threads that are still in the engine while it shuts down would crash it. So work on threads goes through `Assets.Run`, never `Task.Run`. On Linux `LastResort` then ends the process without the engine's own shutdown, which hangs or crashes now and then. `scripts/quit.sh` tests it.
 - A C# class derived from an engine resource (such as `PostEffect`) must let go of whatever leads back to it when the session closes. No garbage collector sees such a circle, and the whole session stays in memory (check `SessionsComeAndGo`).
 - What is first drawn during play is drawn once behind the loading screen, or the picture stops while the driver compiles: `WarmUp`, for the ground `GroundWarmUp`.
 - Shaders and fonts of the project come from `Assets.Keep`, never from `GD.Load` (the reason is written there).
@@ -67,8 +67,8 @@ apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh godot --display-drive
 - Texts are never kept in static fields: the language can change while the program runs, and only the interface is built anew.
 - Places of the story: `Entities/Sites`. What is calculated from the ground (`core/World/Sites`, on a thread) is separate from what is drawn; how to add one is described at `SiteBase`.
 - Systems that belong to the picture are added in `Main.AddPictureSystems`. `dev/site.tscn` rebuilds the scenes of `tools/site_scenes.json` that `tools/siteweb.mjs` has taken in the browser version.
-- `apps/godot/cloud/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). On a fresh machine first `apps/godot/cloud/setup.sh`, on a fresh clone `apps/godot/cloud/prepare.sh`.
-- `apps/godot/cloud/crew.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew.sh kampf eis` runs only these.
+- `apps/godot/scripts/check.sh` runs everything that needs no graphics card, among it the checks that work with `godot --headless` (shaders, models, ship geometry, sound). On a fresh machine first `apps/godot/scripts/setup-ubuntu.sh`, on a fresh clone `apps/godot/scripts/prepare.sh`.
+- `apps/godot/scripts/crew-tests.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew-tests.sh kampf eis` runs only these.
 - Measured patterns and traps: `game/spikes/RESULTS.md`.
 
 ## Rules for code

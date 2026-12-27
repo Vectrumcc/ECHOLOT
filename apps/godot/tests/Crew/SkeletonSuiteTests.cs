@@ -53,13 +53,13 @@ public sealed class SkeletonSuiteTests
         Assert.Null(b.Storage.Get(CoopSaves.NewestKey));
     }
 
-    /// <summary>apps/godot/cloud/crew.sh runs the long tests by their suite: without this trait nobody would run them.</summary>
+    /// <summary>apps/godot/scripts/crew-tests.sh runs the long tests by their suite: without this trait nobody would run them.</summary>
     [Fact]
     public void Every_long_test_belongs_to_a_suite()
     {
         static IEnumerable<string> Traits(MemberInfo member, string name) => member.GetCustomAttributesData()
             .Where(a => a.AttributeType == typeof(TraitAttribute) && (string)a.ConstructorArguments[0].Value! == name).Select(a => (string)a.ConstructorArguments[1].Value!);
-        var script = File.ReadAllText(Golden.PathOf("cloud", "crew.sh"));
+        var script = File.ReadAllText(Golden.PathOf("scripts", "crew-tests.sh"));
         var suites = new HashSet<string>();
         foreach (var type in typeof(SkeletonSuiteTests).Assembly.GetTypes())
         {

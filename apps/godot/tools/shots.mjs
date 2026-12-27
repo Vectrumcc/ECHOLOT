@@ -1,6 +1,6 @@
 // Takes the reference views of the browser version (plan task A3) and writes down how to build each of them again.
 //
-//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/shots.mjs [view …] [--twice] [--jobs 3] [--cpus 9-11] [--png folder] [--out folder]
+//   SIZE=1400x900 apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh node apps/godot/tools/shots.mjs [view …] [--twice] [--jobs 3] [--cpus 9-11] [--png folder] [--out folder]
 //
 // Without names it takes all views. With names it replaces only those in views.json.
 //   --twice  takes every view a second time in a fresh page and records the difference

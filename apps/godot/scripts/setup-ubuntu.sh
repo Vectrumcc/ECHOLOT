@@ -1,12 +1,11 @@
 #!/bin/bash
-# Setup script of the cloud environment (claude.ai/code, "Setup script"). Runs as root on Ubuntu 24.04 before a session starts;
-# the result is kept for later sessions if it takes less than five minutes. Installs .NET 10, ffmpeg and Godot 4.8 with C#.
-# Everything that belongs to the repository is done by apps/godot/cloud/prepare.sh. Can be repeated.
+# Installs what the port needs on a fresh Ubuntu 24.04: .NET 10, ffmpeg and Godot 4.8 with C#. Run as root. Can be repeated.
+# Then run prepare.sh, which makes the clone ready.
 set -e
 version=4.8-stable
 name=Godot_v${version}_mono_linux_x86_64
 sha512=1f1c74707951bb597000bdeaabf5b2ce3df30db558abb5c6a8acd626893bd2cce17b53bca544e1f5ef7431e24670195220e77c236cf4c6eb84e07b0dd337ca6c
-# The second address is the mirror of the Godot project. It needs the allowed domains downloads.godotengine.org and godot-releases.nbg1.your-objectstorage.com.
+# The second address is the mirror of the Godot project.
 sources=(
   "https://github.com/godotengine/godot/releases/download/$version/$name.zip"
   "https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=mono_linux_x86_64.zip&platform=linux.64"

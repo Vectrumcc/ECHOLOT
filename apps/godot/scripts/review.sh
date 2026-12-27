@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests a branch on a computer with a graphics card, merged into the newest main:
-#   apps/godot/tools/review.sh <branch on GitHub> [view …]       (views: names from goldens/views.json; without any, all of them)
+#   apps/godot/scripts/review.sh <branch on GitHub> [view …]       (views: names from goldens/views.json; without any, all of them)
 # Works in a checkout of its own and never changes your branches. Pictures and logs: <checkout>-results/<branch>/
 cd "$(dirname "$0")/../../.." || exit 1
 main=$PWD; task=$1; shift
@@ -25,7 +25,7 @@ outside=$(git diff --name-only origin/main HEAD | grep -vE '^(apps/godot|server)
 [ -e node_modules ] || ln -s "$main/node_modules" node_modules # prepare.sh installs nothing through a link
 
 echo "== build, unit tests, checks without a picture"
-apps/godot/cloud/prepare.sh && apps/godot/cloud/check.sh || bad=1
+apps/godot/scripts/prepare.sh && apps/godot/scripts/check.sh || bad=1
 
 echo "== speed test"
 if dotnet test apps/godot/tests --no-build --filter "FullyQualifiedName~Under8ms|FullyQualifiedName~Under2ms" > "$out/speed.log" 2>&1; then echo "ok    speed"; else
@@ -33,7 +33,7 @@ if dotnet test apps/godot/tests --no-build --filter "FullyQualifiedName~Under8ms
 fi
 
 echo "== engine checks with the graphics card"
-LIMIT=${LIMIT:-240} apps/godot/tools/checks.sh || bad=1
+LIMIT=${LIMIT:-240} apps/godot/scripts/engine-checks.sh || bad=1
 
 views=("$@")
 if [ ${#views[@]} -eq 0 ]; then
@@ -44,7 +44,7 @@ if [ ${#views[@]} -gt 0 ]; then
   for view in "${views[@]}"; do
     # The fans pulse, and the recorded exposure lags behind their light. A fresh measurement is a fifth brighter, in the browser version too.
     exposure=(); [ "$view" = site_damascus ] && exposure=(--exposure recorded)
-    if ! SIZE=1400x900 apps/godot/tools/gpu-lock.sh timeout 120 apps/godot/tools/offscreen.sh godot --display-driver wayland --path apps/godot/game -- \
+    if ! SIZE=1400x900 apps/godot/scripts/gpu-lock.sh timeout 120 apps/godot/scripts/offscreen.sh godot --display-driver wayland --path apps/godot/game -- \
       --shot "$view" "$out/$view.png" "${exposure[@]}" > "$out/$view.log" 2>&1; then
       bad=1; echo "BAD   $view was not taken, log: $out/$view.log"
       continue

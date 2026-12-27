@@ -1,8 +1,8 @@
 #!/bin/bash
 # The tests of the co-op part with whole games of two to four players, suite by suite, as tests/crewsim.mjs does for the browser version.
 # At most two suites run at once. Exit code 1 if anything fails.
-#   apps/godot/cloud/crew.sh              all suites
-#   apps/godot/cloud/crew.sh kampf eis    only these
+#   apps/godot/scripts/crew-tests.sh              all suites
+#   apps/godot/scripts/crew-tests.sh kampf eis    only these
 # RUN="command" is put before every run, for example a script that waits until the computer has room.
 cd "$(dirname "$0")/.." || exit 1
 # Seconds that each suite takes on four cores while another one runs, the longest first.

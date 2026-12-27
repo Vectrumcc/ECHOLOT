@@ -22,8 +22,8 @@ namespace Echolot.Game;
 /// Arguments after "--": --check Name (test, exit code 0 or 1), --shot view out.png (see Shot),
 /// --autoplay normal|auto|ruhig|eilig [--from m1/anflug] [--until m2] [--speed 4] [--watch] [--pictures folder] (the bot plays, exit code 0 = without
 /// errors; --watch lists long frames and compiled pipelines),
-/// --crew folder [--seat 0…3] [--from stage] (one of several games on this computer, goes aboard by itself; see tools/crew.sh and CrewWindow),
-/// --perf (frame times, see Perf), --quit-after seconds (closes the window like Alt+F4, see tools/quit.sh).
+/// --crew folder [--seat 0…3] [--from stage] (one of several games on this computer, goes aboard by itself; see scripts/crew.sh and CrewWindow),
+/// --perf (frame times, see Perf), --quit-after seconds (closes the window like Alt+F4, see scripts/quit.sh).
 /// </summary>
 public partial class Main : Node
 {

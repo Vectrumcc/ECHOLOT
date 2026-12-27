@@ -8,7 +8,7 @@
 // Needed once: npm install && npm install --no-save playwright && npx playwright install chromium
 //
 // On the build machine, without a window:
-//   SIZE=1400x900 apps/godot/tools/gpu-lock.sh apps/godot/tools/offscreen.sh node apps/godot/tools/webperf.mjs
+//   SIZE=1400x900 apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh node apps/godot/tools/webperf.mjs
 //
 //   --scenes a,b   some of: cockpit landing moon station cave jupiter dive triton (default: all)
 //   --seconds 20   measuring time per scene
