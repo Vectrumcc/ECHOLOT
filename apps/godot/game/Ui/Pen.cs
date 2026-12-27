@@ -73,8 +73,8 @@ public static class Pen
         [(0.3f, 0.05f), (0.16f, 0.07f), (0.06f, 0.16f)],
     ];
 
-    /// <summary>Hears of every text that is drawn, with the box its letters fill; set by checks.</summary>
-    public static Action<CanvasItem, Rect2, string>? Audit { get; set; }
+    /// <summary>Hears of every text that is drawn, with the box its letters fill and its font size; set by checks.</summary>
+    public static Action<CanvasItem, Rect2, int, string>? Audit { get; set; }
 
     internal static void Heard(CanvasItem c, Letters f, float x, float baseline, string text, bool key)
     {
@@ -85,7 +85,7 @@ public static class Pen
     }
 
     private static void Hear(CanvasItem c, float x, float baseline, float width, int size, string text) =>
-        Audit?.Invoke(c, new Rect2(x, baseline - 0.72f * size, width, (text.IndexOfAny(['g', 'j', 'p', 'q', 'y', 'Q', '(', ',']) >= 0 ? 0.92f : 0.74f) * size), text);
+        Audit?.Invoke(c, new Rect2(x, baseline - 0.72f * size, width, (text.IndexOfAny(['g', 'j', 'p', 'q', 'y', 'Q', '(', ',']) >= 0 ? 0.92f : 0.74f) * size), size, text);
 
     public static void Text(CanvasItem c, Letters f, float x, float baseline, string text, Color color, Halo halo = Halo.Hud)
     {

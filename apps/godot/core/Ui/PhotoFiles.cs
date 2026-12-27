@@ -7,8 +7,10 @@ public static class PhotoFiles
     private const string Shared = "/storage/emulated/0/";
 
     /// <summary>Writes the picture into the first folder that takes it and returns its path, or null.</summary>
+    /// <param name="png">Empty if the engine could not pack the picture.</param>
     public static string? Store(IReadOnlyList<string> folders, string name, byte[] png)
     {
+        if (png.Length == 0) return null;
         foreach (var folder in folders)
         {
             if (folder.Length == 0) continue;

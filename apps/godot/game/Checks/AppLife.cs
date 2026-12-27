@@ -15,7 +15,7 @@ namespace Echolot.Game.Checks;
 /// </summary>
 public sealed class AppLife : CrewCheck
 {
-    private MemoryStorage _storage = new();
+    private Disk _storage = new();
     private GameSession _session = null!;
     private int _quits;
 
@@ -34,11 +34,30 @@ public sealed class AppLife : CrewCheck
         await WhileLoading();
         await WithACrew();
         await Close();
+        await StartedLater();
+        await Close();
+        Pages();
+        await NextFrame();
+    }
+
+    /// <summary>A disk that can break in a way nobody has thought of.</summary>
+    private sealed class Disk : IStorage
+    {
+        private readonly MemoryStorage _inside = new();
+        public bool Broken { get; set; }
+        public string? Get(string key) => _inside.Get(key);
+        public void Remove(string key) => _inside.Remove(key);
+
+        public void Set(string key, string value)
+        {
+            if (Broken) throw new InvalidOperationException("broken disk");
+            _inside.Set(key, value);
+        }
     }
 
     private async Task Open(bool load = true)
     {
-        _session = new GameSession { Name = "Session", Storage = _storage, Seed = 1, Manual = true, Phone = true, Unseen = () => false, Leave = () => { }, Quit = () => _quits++ };
+        _session = new GameSession { Name = "Session", Storage = _storage, Seed = 1, Manual = true, Phone = true, NewPhone = true, Unseen = () => false, Leave = () => { }, Quit = () => _quits++ };
         Root.AddChild(_session);
         g = _session.G;
         if (!load) return;
@@ -136,6 +155,16 @@ public sealed class AppLife : CrewCheck
     {
         GoBack(); // closes the question
         Menu!.Choose("new");
+        // Away while the main menu fades into the game: the game waits as soon as there is one.
+        await Frames(3);
+        Expect(g.Mode == "menu", "the main menu does not fade out");
+        PutAway();
+        await Frames(3);
+        TakeOut();
+        await Until(() => Menu is { Heading.Length: > 0 }, "the pause after leaving during the start", 60);
+        await Frames(2);
+        Expect(g.Paused, "the game runs on behind the pause menu");
+        GoBack();
         await Until(() => g.Mode == "flight" && Audio.IsVoicePlaying, "the first line", 180);
         _storage.Remove(SaveGame.Key);
         Finger(0, new Vector2(200, 500), true);
@@ -182,13 +211,92 @@ public sealed class AppLife : CrewCheck
             for (var i = 0; i < 3 && Ui.MenuOpen; i++) GoBack();
             Expect(!Ui.MenuOpen, $"the back gesture does not close {what}");
         }
+        var before = g.Mode;
+        foreach (var mode in (string[])["cruise", "dive", "eva", "cinematic"])
+        {
+            g.SetMode(mode);
+            GoBack();
+            Expect(Menu is { Open: null, Heading.Length: > 0 }, $"the back gesture does not open the pause menu in mode {mode}");
+            GoBack();
+            Expect(!Ui.MenuOpen, $"the back gesture does not close the pause menu in mode {mode}");
+        }
+        g.SetMode(before);
+        // An answer is needed: the question stays.
+        _ = Ui.Choice("?", [new ChoiceOption("a", "A"), new ChoiceOption("b", "B")]);
+        GoBack();
+        Expect(Ui.TopScreen is ChoiceScreen, "the back gesture closes a question of the story");
+        Ui.Pick("a");
+        _ = Ui.Credits();
+        Expect(Ui.TopScreen is RollScreen, "no credits");
+        GoBack();
+        Expect(Ui.TopScreen is not RollScreen, "the back gesture does not end the credits");
+        for (var i = 0; i < 3 && Ui.MenuOpen; i++) GoBack();
+        Expect(!Ui.MenuOpen, "after the credits the back gesture does not lead back into the game");
         Expect(_quits == 1, "the back gesture has ended the game");
+    }
+
+    /// <summary>Who was away in the main menu and begins a game later finds no pause in it.</summary>
+    private async Task StartedLater()
+    {
+        _storage = new Disk();
+        _friend = null!;
+        await Open();
+        PutAway();
+        await Frames(3);
+        TakeOut();
+        await Frames(3);
+        Menu!.Choose("new");
+        await Until(() => g.Mode != "menu" && !Ui.Starting, "the game", 180);
+        await Frames(10);
+        Expect(!Ui.MenuOpen && !g.Paused, "a new game begins with a pause");
+    }
+
+    // ---------- Pages that need a ship ----------
+
+    private void Pages()
+    {
+        var bench = UiBench.Phone(Root, 1280, 720, 320, Cutout.Left);
+        var hand = new Hand(bench);
+        void Set(string state)
+        {
+            bench.Lab.Set(state);
+            bench.Frames(20);
+        }
+
+        Set("lobby");
+        var lobby = bench.Ui.TopScreen;
+        Expect(lobby is LobbyScreen, "no lobby");
+        bench.Ui.GoBack();
+        bench.Frames(5);
+        Expect(bench.Ui.TopScreen is Shell { Open: not null }, "the back gesture does not ask in the lobby");
+        bench.Ui.GoBack();
+        bench.Frames(5);
+        Expect(bench.Ui.TopScreen == lobby, "the back gesture does not close the question in the lobby");
+        bench.Ui.GoBack();
+        bench.Frames(5);
+        if (bench.Ui.TopScreen is Shell { Open: { } question })
+        {
+            hand.Tap(Hand.All<UiButton>(question)[0]);
+            bench.Frames(40);
+        }
+        Expect(bench.Lab.Asked.Contains("leave"), $"whoever says yes stays aboard ({string.Join(' ', bench.Lab.Asked)})");
+
+        // Somebody who writes puts the line away first.
+        Set("together");
+        var page = (Shell)bench.Ui.TopScreen!;
+        var field = Hand.All<TextField>(page)[0];
+        page.Open!.Go(field);
+        bench.Ui.GoBack();
+        Expect(page.Open is { Field: null }, "the back gesture does not end the writing, or closes the page with it");
+        bench.Ui.GoBack();
+        Expect(page.Open is null, "the back gesture does not close the page");
+        bench.Close();
     }
 
     /// <summary>Whoever leaves while the game loads finds it loading.</summary>
     private async Task WhileLoading()
     {
-        _storage = new MemoryStorage();
+        _storage = new Disk();
         await Open(load: false);
         PutAway();
         GoBack();
@@ -205,7 +313,12 @@ public sealed class AppLife : CrewCheck
         await Meet();
         Expect(g.Crew!.Host, "the phone does not lead");
         for (var i = 0; i < 60; i++) Both();
+        // Saving fails, and still somebody else gets the ship.
+        _storage.Broken = true;
         PutAway();
+        _storage.Broken = false;
+        Expect(_session.Failures.Count == 1, $"{_session.Failures.Count} failures instead of the one of the disk");
+        _session.Failures.Clear();
         Expect(!Audio.Running && Menu is not null, "with a crew the game is heard in the background, or no menu waits");
         var frames = 0;
         while (!_friend.Crew!.Host && frames++ < 150) FriendSteps();

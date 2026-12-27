@@ -12,7 +12,7 @@ boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=false
 run/max_fps=0
 run/flush_stdout_on_print=true
-; Android: the back gesture is the Esc key of the game (Main._Notification)
+; Android: the back gesture is the Esc key of the game (GameSession._Notification)
 config/quit_on_go_back=false
 
 [audio]

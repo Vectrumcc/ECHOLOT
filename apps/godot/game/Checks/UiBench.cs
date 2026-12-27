@@ -41,13 +41,14 @@ internal sealed class UiBench
     }
 
     /// <summary>A text on the screen. Owner: what it was drawn by.</summary>
-    public readonly record struct Seen(CanvasItem Owner, Rect2 Box, string Text);
+    /// <param name="Font">Size of the letters in px of the window.</param>
+    public readonly record struct Seen(CanvasItem Owner, Rect2 Box, float Font, string Text);
 
     /// <summary>Has everything drawn once and returns the texts that are visible, with their place in the window.</summary>
     public async Task<List<Seen>> Look()
     {
         var all = new List<Seen>();
-        Pen.Audit = (item, box, text) => all.Add(new Seen(item, box, text));
+        Pen.Audit = (item, box, size, text) => all.Add(new Seen(item, box, size, text));
         try
         {
             Redraw(_window);
@@ -62,7 +63,8 @@ internal sealed class UiBench
         foreach (var seen in all)
         {
             if (!GodotObject.IsInstanceValid(seen.Owner) || seen.Owner.IsQueuedForDeletion() || !Shown(seen.Owner)) continue;
-            visible.Add(seen with { Box = seen.Owner.GetGlobalTransformWithCanvas() * seen.Box });
+            var place = seen.Owner.GetGlobalTransformWithCanvas();
+            visible.Add(seen with { Box = place * seen.Box, Font = seen.Font * place.Scale.Y });
         }
         return visible;
     }
@@ -74,7 +76,7 @@ internal sealed class UiBench
     }
 
     /// <summary>Visible, and not in the middle of fading out.</summary>
-    private static bool Shown(CanvasItem item)
+    public static bool Shown(CanvasItem item)
     {
         var alpha = 1f;
         for (Node? node = item; node is not null; node = node.GetParent())
@@ -88,6 +90,36 @@ internal sealed class UiBench
         return alpha > 0.05f;
     }
 
+    /// <summary>Something a finger can press.</summary>
+    /// <param name="Box">The whole of it.</param>
+    /// <param name="Seen">The part of it that is not scrolled away.</param>
+    public readonly record struct Target(Control? On, Rect2 Box, Rect2 Seen, string Name);
+
+    /// <summary>Everything a finger can press now.</summary>
+    /// <remarks>
+    /// Whatever takes the finger counts, so nothing new is forgotten. Only what covers a whole part of the screen to keep fingers off the picture is
+    /// left out, and the picture itself: a page, the panel of the map, the bar of the photo mode, the loading screen.
+    /// </remarks>
+    public List<Target> Targets()
+    {
+        var all = new List<Target>();
+        Collect(_window, all);
+        return all;
+    }
+
+    private static void Collect(Node node, List<Target> into)
+    {
+        if (node.IsQueuedForDeletion() || node is CanvasItem { Visible: false } or CanvasLayer { Visible: false }) return;
+        if (node is Control { MouseFilter: Control.MouseFilterEnum.Stop } control and not (MenuScreen or MapPanel or PhotoBar or BootScreen) && Shown(control))
+        {
+            var seen = Hand.Seen(control);
+            var name = control switch { UiButton { Label.Length: > 0 } b => $"button \"{b.Label}\"", _ => control.GetType().Name };
+            // Of something that is scrolled away nothing can be pressed.
+            if (seen.Size.X > 1 && seen.Size.Y > 1) into.Add(new Target(control, control.GetGlobalRect(), seen, name));
+        }
+        foreach (var child in node.GetChildren()) Collect(child, into);
+    }
+
     /// <summary>The scrolled part something lies in, or null.</summary>
     public static ScrollArea? AreaOf(CanvasItem item)
     {
@@ -98,17 +130,17 @@ internal sealed class UiBench
     /// <summary>The credits move through the window from below.</summary>
     private static bool Rolls(CanvasItem item) => item is Block && item.GetParent()?.GetParent() is RollScreen;
 
-    /// <summary>What does not fit: beyond the window, outside its button, or over another text.</summary>
+    /// <summary>What does not fit: beyond the window (on a touchscreen beyond its safe area), outside its button, or over another text.</summary>
     public List<string> Problems(List<Seen> texts)
     {
         var bad = new List<string>();
-        var window = new Rect2(Vector2.Zero, Size);
+        var window = Ui.Metrics.Touch ? Ui.Metrics.Safe : new Rect2(Vector2.Zero, Size);
         var plain = new List<(Seen Seen, Rect2 Box)>();
         foreach (var t in texts)
         {
             if (Rolls(t.Owner))
             {
-                if (t.Box.Position.X < 0 || t.Box.End.X > Size.X) bad.Add($"\"{t.Text}\" is wider than the window");
+                if (t.Box.Position.X < window.Position.X || t.Box.End.X > window.End.X) bad.Add($"\"{t.Text}\" is wider than the window");
                 continue;
             }
             var area = AreaOf(t.Owner);
@@ -117,6 +149,7 @@ internal sealed class UiBench
             {
                 var part = area.GetGlobalRect();
                 // Above and below one can get by scrolling, but to the side everything has to fit; the end can be reached.
+                if (Ui.Metrics.Touch) part = part.Intersection(window);
                 room = new Rect2(part.Position.X, part.Position.Y - area.At, part.Size.X, part.Size.Y + area.Range);
             }
             if (!room.Grow(1).Encloses(t.Box) && t.Owner is not (MapCanvas or MarkerNode)) bad.Add($"\"{t.Text}\" at {t.Box} is outside {room} ({t.Owner.GetType().Name})");

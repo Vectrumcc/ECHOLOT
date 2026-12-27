@@ -59,6 +59,7 @@ public sealed class LobbyModel
 
     public CrewSystem Crew { get; }
     private ILobby Lobby => Crew.Lobby;
+    private bool Phone => g.Input.TouchDevice;
 
     public static string Title => Loc.L("Die Kormoran wartet", "The Kormoran is waiting");
     public static string WhoAreYou => Loc.L("Wer bist du?", "Who are you?");
@@ -219,7 +220,8 @@ public sealed class LobbyModel
         Addresses = [.. _boarding.Addresses.Select(a => (a.Name, a.Address.ToString()))];
         if (Addresses.Count == 0)
         {
-            Help = [Loc.L("Dieser Computer hat gerade keine Adresse, unter der andere ihn finden. Ist er mit eurem Netz verbunden?", "This computer has no address right now where others could find it. Is it connected to your network?")];
+            Help = [Phone ? Loc.L("Dieses Gerät hat gerade keine Adresse, unter der andere es finden. Ist das WLAN an?", "This device has no address right now where others could find it. Is Wi-Fi on?")
+                : Loc.L("Dieser Computer hat gerade keine Adresse, unter der andere ihn finden. Ist er mit eurem Netz verbunden?", "This computer has no address right now where others could find it. Is it connected to your network?")];
             return;
         }
         var help = new List<string>
@@ -228,10 +230,13 @@ public sealed class LobbyModel
         };
         if (lead)
         {
-            help.Add(Loc.L("Dieser Computer trägt die Verbindung. Bitte nicht zuklappen.", "This computer carries the connection. Please don't close it."));
+            // Android stops an app nobody sees after a few seconds, and the connection of all others with it.
+            help.Add(Phone ? Loc.L("Das Schiff ist da, solange dieses Gerät das Spiel zeigt.", "The ship is there as long as this device shows the game.")
+                : Loc.L("Dieser Computer trägt die Verbindung. Bitte nicht zuklappen.", "This computer carries the connection. Please don't close it."));
             if (alone && _real() - _born > Alone)
             {
-                help.Add(Loc.L("Noch niemand da? Meist fragt die Firewall auf diesem Rechner nach: ECHOLOT im privaten Netz erlauben.",
+                help.Add(Phone ? Loc.L("Noch niemand da? Alle müssen im selben WLAN sein.", "Nobody here yet? Everyone has to be on the same Wi-Fi.")
+                    : Loc.L("Noch niemand da? Meist fragt die Firewall auf diesem Rechner nach: ECHOLOT im privaten Netz erlauben.",
                     "Nobody here yet? Usually the firewall on this computer is asking: allow ECHOLOT on private networks."));
             }
         }

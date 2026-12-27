@@ -5,6 +5,10 @@
 # debug    signed with the debug key of Godot, which is made if there is none. The engine runs slower than in a release.
 # release  signed with your own key, from GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER (name of the
 #          key in it) and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD.
+# Paths of keys are meant from where the script is called.
+for name in GODOT_ANDROID_KEYSTORE_DEBUG_PATH GODOT_ANDROID_KEYSTORE_RELEASE_PATH; do
+  [ -z "${!name}" ] || export "$name=$(realpath -m "${!name}")"
+done
 cd "$(dirname "$0")/.." || exit 1
 kind=${1:-debug}; version=4.8.stable.mono
 [ "$kind" = debug ] || [ "$kind" = release ] || { echo "usage: android.sh [debug|release]"; exit 1; }
@@ -19,14 +23,14 @@ if ! command -v godot > /dev/null; then need "godot: Godot 4.8 with C# (on Ubunt
 elif [[ $(godot --headless --version 2> /dev/null | tail -1) != $version* ]]; then need "godot: version $version, found $(godot --headless --version 2> /dev/null | tail -1)"; fi
 
 if [ -z "$JAVA_HOME" ] && command -v javac > /dev/null; then JAVA_HOME=$(dirname "$(dirname "$(realpath "$(command -v javac)")")"); fi
-java=$("$JAVA_HOME/bin/java" -version 2>&1 | grep -oE '"[0-9]+' | tr -d '"')
-if [ "${java:-0}" -lt 17 ] || [ ! -x "$JAVA_HOME/bin/keytool" ]; then need "Java 17 or newer, a whole JDK (JAVA_HOME; on Ubuntu: apt install openjdk-21-jdk-headless)"; fi
+java=0; [ -z "$JAVA_HOME" ] || java=$("$JAVA_HOME/bin/java" -version 2>&1 | grep -oE '"[0-9]+' | tr -d '"' | head -1)
+if [ "${java:-0}" -lt 17 ] || [ ! -x "$JAVA_HOME/bin/javac" ] || [ ! -x "$JAVA_HOME/bin/keytool" ]; then need "Java 17 or newer, a whole JDK (JAVA_HOME; on Ubuntu: apt install openjdk-21-jdk-headless)"; fi
 
 for sdk in "${ANDROID_HOME%/}" "$ANDROID_SDK_ROOT" /opt/android-sdk "$HOME/Android/Sdk"; do [ -n "$sdk" ] && [ -d "$sdk" ] && break; sdk=; done
 tools=$(ls -d "$sdk"/build-tools/*/ 2> /dev/null | sort -V | tail -1)
 if [ -z "$sdk" ]; then need "the Android SDK (ANDROID_HOME): https://developer.android.com/studio#command-line-tools-only"
 else
-  [ -x "$tools/apksigner" ] || need "build-tools of the Android SDK: sdkmanager 'build-tools;36.1.0'"
+  [ -x "$tools/apksigner" ] && [[ $(basename "$tools") =~ ^(3[5-9]|[4-9][0-9])\. ]] || need "build-tools of the Android SDK: sdkmanager 'build-tools;36.1.0'"
   [ -x "$sdk/platform-tools/adb" ] || need "platform-tools of the Android SDK: sdkmanager platform-tools"
 fi
 
@@ -100,6 +104,10 @@ unzip -l "$apk" > "$work/files"
 for file in lib/arm64-v8a/libgodot_android.so lib/arm64-v8a/libmonosgen-2.0.so assets/project.binary; do
   expect "$file" 1 "$(grep -c " $file$" "$work/files")"
 done
+# Phones with Android 15 and memory pages of 16 KB start only apps whose libraries are laid out for them, in the file and in themselves.
+"$tools/zipalign" -c -P 16 4 "$apk" > "$work/align" 2>&1; expect "libraries at 16 KB in the APK, exit code of zipalign" 0 $?
+expect "libraries not made for pages of 16 KB" "" "$(node scripts/android-pages.mjs "$apk")"
 expect "assemblies of the game" 2 "$(grep -cE "/(Echolot|Echolot.Core)\.dll$" "$work/files")"
+rm -f "$apk.idsig" # only for "adb install --incremental"
 ls -lh "$apk"
 exit $bad

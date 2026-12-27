@@ -1,0 +1,118 @@
+using Echolot.Core;
+using Echolot.Core.Ui;
+using Echolot.Game.Dev;
+using Echolot.Game.Ui;
+using Godot;
+
+namespace Echolot.Game.Checks;
+
+/// <summary>
+/// Everything the interface can show on phones and tablets, in German and English, with the camera hole left and right: whatever a finger can press is at
+/// least 48 dp wide and high and covers nothing else to press, letters are large enough, everything lies inside of the safe area, and no text lies on
+/// another one or on something to press.
+/// </summary>
+/// <remarks>ECHOLOT_SCREEN=1280x720 looks at one of the screens only: check.sh runs them side by side.</remarks>
+public sealed class Ui_TouchSizes : UiPages
+{
+    /// <summary>In dp. What is said and what can be done right now is larger than the rest.</summary>
+    private const float SmallestSide = 48, SmallestText = 12, SmallestSpeech = 15;
+
+    private readonly HashSet<string> _known = [];
+    private int _texts, _pages, _targets;
+
+    protected override async Task Run()
+    {
+        var before = Loc.Lang;
+        var only = System.Environment.GetEnvironmentVariable("ECHOLOT_SCREEN");
+        var screens = UiBench.Phones.Where(p => string.IsNullOrEmpty(only) || only == $"{p.Width}x{p.Height}").ToArray();
+        Expect(screens.Length > 0, $"there is no screen {only}");
+        try
+        {
+            foreach (var (width, height, dpi) in screens)
+            {
+                foreach (var hole in (Cutout[])[Cutout.Left, Cutout.Right])
+                {
+                    foreach (var language in (Lang[])[Lang.De, Lang.En])
+                    {
+                        Loc.Lang = language;
+                        var bench = UiBench.Phone(Root, width, height, dpi, hole);
+                        await Visit(bench, HudLab.States.Concat(HudLab.OnlyTouch), $"{width} × {height}, hole {hole}, {Loc.Code},");
+                        bench.Close();
+                        await NextFrame();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Loc.Lang = before;
+        }
+        GD.Print($"{_pages} pages with {_texts} texts and {_targets} things to press looked at");
+        Expect(_texts > 3000 * screens.Length && _targets > 2000 * screens.Length, "too little was seen, the check does not work");
+    }
+
+    private protected override async Task Look(UiBench bench, string where)
+    {
+        var texts = await bench.Look();
+        var targets = bench.Targets();
+        _pages++;
+        _texts += texts.Count;
+        _targets += targets.Count;
+        if (texts.Count == 0) Report(where, "nothing to be seen");
+        foreach (var problem in bench.Problems(texts)) Report(where, problem);
+        var dp = bench.Ui.Metrics.Dp;
+        Letters(texts, dp, where);
+        Sides(targets, bench.Ui.Metrics.Safe, dp, where);
+        TextsOnTargets(texts, targets, where);
+    }
+
+    /// <summary>The same thing on many pages is told once for each screen.</summary>
+    private void Report(string where, string problem)
+    {
+        var screen = where[..where.IndexOf(',')];
+        if (_known.Add($"{screen} {problem}")) Fail($"{where}: {problem}");
+    }
+
+    private void Letters(List<UiBench.Seen> texts, float dp, string where)
+    {
+        foreach (var t in texts)
+        {
+            // Half a pixel of rounding.
+            var least = t.Owner is SubtitlePart or PromptsPart ? SmallestSpeech : SmallestText;
+            if (t.Font + 0.5f < least * dp) Report(where, $"\"{t.Text}\" is only {t.Font / dp:0.0} dp high instead of {least} ({t.Owner.GetType().Name})");
+        }
+    }
+
+    private void Sides(List<UiBench.Target> targets, Rect2 safe, float dp, string where)
+    {
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var t = targets[i];
+            var least = SmallestSide * dp - 1;
+            if (t.Box.Size.X < least || t.Box.Size.Y < least) Report(where, $"{t.Name} is only {t.Box.Size.X / dp:0} × {t.Box.Size.Y / dp:0} dp");
+            if (!safe.Grow(1).Encloses(t.Seen)) Report(where, $"{t.Name} at {t.Seen} lies outside of the safe area {safe}");
+            for (var k = 0; k < i; k++)
+            {
+                var both = t.Seen.Intersection(targets[k].Seen);
+                if (both.Size.X > 1 && both.Size.Y > 1) Report(where, $"{t.Name} lies over {targets[k].Name}");
+            }
+        }
+    }
+
+    private void TextsOnTargets(List<UiBench.Seen> texts, List<UiBench.Target> targets, string where)
+    {
+        foreach (var text in texts)
+        {
+            // Names of bodies and of places outside belong to the picture and move with it.
+            if (text.Owner is MapCanvas or MarkerNode or TagNode) continue;
+            var box = UiBench.AreaOf(text.Owner) is { } area ? text.Box.Intersection(area.GetGlobalRect()) : text.Box;
+            if (box.Size.Y < 0.5f * text.Box.Size.Y) continue;
+            foreach (var target in targets)
+            {
+                if (target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner))) continue;
+                var both = box.Intersection(target.Seen);
+                if (both.Size.X > 1.5f && both.Size.Y > 0.12f * box.Size.Y) Report(where, $"\"{text.Text}\" ({text.Owner.GetType().Name}) lies on {target.Name}");
+            }
+        }
+    }
+}
