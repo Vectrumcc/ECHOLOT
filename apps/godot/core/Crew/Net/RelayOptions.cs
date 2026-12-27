@@ -31,6 +31,11 @@ public sealed record RelayOptions
     /// </summary>
     public int EmptyJoinsPerMinute { get; init; }
 
+    /// <summary>
+    /// The secret the login service seals its passes with. Only who shows a valid one gets in. Null = everybody, as at home.
+    /// </summary>
+    public byte[]? PassSecret { get; init; }
+
     /// <summary>Limits of a relay that everybody can reach.</summary>
     public static RelayOptions Server(IPEndPoint listen, Uri publicUrl, IReadOnlyList<IPNetwork> proxies) => new()
     {

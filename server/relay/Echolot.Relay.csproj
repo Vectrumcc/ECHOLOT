@@ -12,6 +12,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The same class as in the game. Only these files: the whole core with its texts and tables would be 20 times as large. -->
-    <Compile Include="../../apps/godot/core/Crew/Net/Relay.cs;../../apps/godot/core/Crew/Net/Relay.Client.cs;../../apps/godot/core/Crew/Net/RelayOptions.cs;../../apps/godot/core/Crew/Net/HttpRequest.cs" LinkBase="Net" />
+    <Compile Include="../../apps/godot/core/Crew/Net/Relay.cs;../../apps/godot/core/Crew/Net/Relay.Client.cs;../../apps/godot/core/Crew/Net/RelayOptions.cs;../../apps/godot/core/Crew/Net/RelayPass.cs;../../apps/godot/core/Crew/Net/HttpRequest.cs" LinkBase="Net" />
   </ItemGroup>
 </Project>

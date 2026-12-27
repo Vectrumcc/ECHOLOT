@@ -73,9 +73,10 @@ public static partial class Nets
     /// Opens nothing and asks nobody yet; only joining does. An online net without an address refuses every join with
     /// <see cref="JoinFail.NotSetUp"/>.
     /// </summary>
-    public static INet OpenNet(NetWay way) => way switch
+    /// <param name="passes">What a relay on the internet asks for. At home nobody needs a pass, and none is shown.</param>
+    public static INet OpenNet(NetWay way, Passes? passes = null) => way switch
     {
-        Online online => new RelayNet(RelayAddress(online.Address)),
+        Online online => new RelayNet(RelayAddress(online.Address), passes),
         Home { Address: { } at } => new RelayNet(new Uri($"ws://{at.Ip}:{at.Port}{Relay.Path}")),
         Home => new HomeNet(),
         _ => throw new ArgumentOutOfRangeException(nameof(way)),
@@ -134,7 +135,7 @@ public static partial class Nets
 }
 
 /// <summary>Port of lanNet in src/crew/net/lan.ts: over a relay that somebody else runs.</summary>
-public sealed class RelayNet(Uri? address) : INet
+public sealed class RelayNet(Uri? address, Passes? passes = null) : INet
 {
     private readonly List<RelayLink> _open = [];
 
@@ -149,7 +150,7 @@ public sealed class RelayNet(Uri? address) : INet
             link.Reject(new JoinRefused(JoinFail.NotSetUp));
             return link;
         }
-        Enter(new RelayLink(address, Nets.RoomOf(code)), link);
+        Enter(new RelayLink(address, Nets.RoomOf(code), passes), link);
         return link;
     }
 
