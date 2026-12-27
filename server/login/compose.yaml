@@ -1,0 +1,67 @@
+# Login service with a database of its own, for trying it out. Start it in this folder with: docker compose up -d --build
+# It works without any settings on http://localhost:8080, and the six digits are in: docker compose logs login
+# The passwords below are no secrets: nothing of this can be reached from outside.
+services:
+  login:
+    build:
+      context: ../..
+      dockerfile: server/login/Dockerfile
+    image: echolot-login
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    # Only for this computer, never for the internet.
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      PUBLIC_URL: http://localhost:8080
+      WEB_URL: http://127.0.0.1:4280
+      DATABASE_URL: postgres://echolot_app:try-app@postgres:5432/echolot
+      OWNER_DATABASE_URL: postgres://echolot_owner:try-owner@postgres:5432/echolot
+      PASS_SECRET: only-for-trying-it-out-0123456789-0123456789
+      # As the container sees this computer: the gateway of the network below.
+      TRUSTED_PROXY: 172.30.43.1
+    networks: [login]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 100
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: { max-size: 1m, max-file: "2" }
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: echolot_admin
+      POSTGRES_PASSWORD: try-admin
+      POSTGRES_DB: echolot
+    configs:
+      - source: setup
+        target: /docker-entrypoint-initdb.d/setup.sh
+    volumes:
+      - ./setup.sql:/setup.sql:ro
+      - saves:/var/lib/postgresql/data
+    networks: [login]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "echolot_admin", "-d", "echolot"]
+      interval: 2s
+      retries: 30
+
+# Runs once, when the database is new.
+configs:
+  setup:
+    content: |
+      psql -U echolot_admin -d echolot -v ON_ERROR_STOP=1 -v owner=try-owner -v app=try-app -f /setup.sql
+
+volumes:
+  saves:
+
+networks:
+  login:
+    ipam:
+      config:
+        - subnet: 172.30.43.0/24
+          gateway: 172.30.43.1
