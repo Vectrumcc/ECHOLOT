@@ -43,7 +43,7 @@ public sealed partial class LogScreen : Shell
     public LogTab Tab => _tab;
 
     protected override bool Listed => true;
-    protected override (float Top, float Bottom) RailRange() => (HeadTop + (M.Height <= 620 ? 8 : 8.2f) * M.Rem, 0.93f * M.Height);
+    protected override (float Top, float Bottom) RailRange() => (HeadTop + (M.Low ? 8 : 8.2f) * M.Rem, 0.93f * M.Height);
 
     private void Show(LogTab tab, string? open = null)
     {
@@ -208,7 +208,7 @@ public sealed partial class EntryBlock : Block
         foreach (var block in _blocks) AddChild(block);
     }
 
-    private bool Pictured => _picture is not null && M.Width > 1080;
+    private bool Pictured => _picture is not null && !M.Narrow;
 
     protected override float Arrange(float width)
     {

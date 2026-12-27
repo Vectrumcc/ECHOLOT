@@ -320,7 +320,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMWindowFocusOut && _screens.Count > 0) _screens[^1].LetGo();
+        if (what != NotificationWMWindowFocusOut) return;
+        Tap.LetGo();
+        if (_screens.Count > 0) _screens[^1].LetGo();
     }
 
     /// <summary>
@@ -496,6 +498,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _real = real;
         _dt = dt;
         FollowShape(real);
+        if (Tap.Follow(g.Input.OnTouch)) Redraw(_top);
         State.Update(dt, real);
         if (State.Clock > _autolandEnded)
         {
@@ -514,6 +517,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
+    }
+
+    /// <summary>Whether something is marked depends on the device.</summary>
+    private static void Redraw(Node node)
+    {
+        if (node is CanvasItem item) item.QueueRedraw();
+        foreach (var child in node.GetChildren()) Redraw(child);
     }
 
     private void Keys()

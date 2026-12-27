@@ -17,7 +17,7 @@ public sealed partial class Pane : Control
     private IStop? _stop;
     private int _place;
     private Metrics _m;
-    private float _left;
+    private float _left, _title, _bottom;
 
     /// <summary>Every frame while the page is open.</summary>
     public Action? Ticked { get; init; }
@@ -55,18 +55,28 @@ public sealed partial class Pane : Control
     public Pane Text(string text) => Add(new TextBlock(text));
     public Pane Buttons(params IReadOnlyList<UiButton> buttons) => Add(new ButtonsBlock(buttons));
 
+    /// <summary>How far one has read, 0…1; 0 as well if everything fits.</summary>
+    public float Read => _area.Range > 0 ? _area.At / _area.Range : 0;
+
+    /// <summary>Once per frame.</summary>
+    public void Tick(float real) => _area.Tick(real);
+
     /// <param name="left">Where the line of the menu ends and the page begins.</param>
-    public void Fit(in Metrics m, float left)
+    /// <param name="title">With fingers: height of the middle of the title, beside the way back.</param>
+    /// <param name="bottom">With fingers: where the page ends.</param>
+    public void Fit(in Metrics m, float left, float title = 0, float bottom = 0)
     {
         // .pane: 0.5 rem of padding on the left (for the frame around what the keys are on) and 1 rem on the right.
-        (_m, _left) = (m, left);
+        (_m, _left, _title, _bottom) = (m, left, title, bottom);
         // Also the fields that only stand there now.
         foreach (var block in _blocks) foreach (var stop in block.Stops) if (stop is TextField field) field.Wanted ??= () => Go(field);
-        float r = m.Rem, x = left - 0.5f * r, right = (m.Width <= 1080 ? 1.4f : 3) * r;
+        float r = m.Rem, x = left - 0.5f * r, right = (m.Narrow ? 1.4f : 3) * r;
+        if (m.Touch) right = m.Width - m.Safe.End.X + m.Edge;
         var width = Mathf.Min((_wide ? 60 : 50) * r, m.Width - right - x);
-        var top = (m.Height <= 620 ? 0.08f : 0.12f) * m.Height;
-        var y = Block.Stack(_blocks, m, 0.5f * r, width - 1.5f * r);
-        _area.Fit(m, new Rect2(x, top, width, 0.93f * m.Height - top), y);
+        _area.Bare = m.Touch; // the bob on the line shows the place
+        var top = m.Touch ? title - 1.42f * r : (m.Low ? 0.08f : 0.12f) * m.Height;
+        var y = Block.Stack(_blocks, m, 0.5f * r, width - (m.Touch ? 0.5f : 1.5f) * r);
+        _area.Fit(m, new Rect2(x, top, width, (m.Touch ? bottom : 0.93f * m.Height) - top), y);
     }
 
     /// <summary>A block has another size or other stops: everything finds its place anew, and the keys stay where they are.</summary>
@@ -74,7 +84,7 @@ public sealed partial class Pane : Control
     public void Refit(Action change)
     {
         change();
-        if (_m.Rem > 0) Fit(_m, _left);
+        if (_m.Rem > 0) Fit(_m, _left, _title, _bottom);
         Settle(Stops);
     }
 

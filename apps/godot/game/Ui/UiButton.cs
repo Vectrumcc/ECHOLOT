@@ -10,15 +10,18 @@ public partial class UiButton : Control, IPress
     /// Rail: entry of a menu left of the line. List: the same in the logbook, over several lines. Tab: heading of a list.
     /// Segment: one of several values. Plain, Go: button, Go stands out. Choice: answer to a question of the story.
     /// Place: destination on the map. Crumb: way back on the map. Play: plays a recording. Small: a little button beside a text.
-    /// Link: underlined text.
+    /// Link: underlined text. Back: the way back for a finger, only an arrow. Aside: entry of a menu that stands apart from the line.
     /// </summary>
-    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link }
+    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link, Back, Aside }
 
     private Look _look;
     private Letters _text = null!, _small = null!;
     private List<FlowLine> _label = [], _detail = [];
     private Metrics _m;
     private bool _hover, _marked, _checked, _disabled;
+    private readonly Tap _tap;
+    /// <summary>What is drawn, in the middle of what can be touched.</summary>
+    private Rect2 _box;
 
     public UiButton(Look look, string label, Action go, string? detail = null)
     {
@@ -26,6 +29,7 @@ public partial class UiButton : Control, IPress
         Label = label;
         Go = go;
         Detail = detail;
+        _tap = new Tap(this, Press);
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         MouseEntered += () => Hover(true);
@@ -56,6 +60,12 @@ public partial class UiButton : Control, IPress
         }
     }
 
+    /// <summary>Gives it another look; Fit it again after that.</summary>
+    internal void Dress(Look look) => _look = look;
+
+    /// <summary>It shows that it would be pressed now: by the keys, the mouse or a finger.</summary>
+    public bool Lit => !_disabled && (_tap.Down || (!Tap.ByFinger && (_marked || _hover)));
+
     /// <summary>Smaller text below the label, or on the right of a destination.</summary>
     public string? Detail { get; }
     public Action Go { get; }
@@ -68,7 +78,7 @@ public partial class UiButton : Control, IPress
         get => _marked;
         set
         {
-            if (value && !_marked && !_disabled) GameUi.SoundOf(this)?.UiMove();
+            if (value && !_marked && !_disabled && !Tap.ByFinger) GameUi.SoundOf(this)?.UiMove();
             Change(ref _marked, value);
         }
     }
@@ -96,7 +106,7 @@ public partial class UiButton : Control, IPress
     private void Hover(bool on)
     {
         Change(ref _hover, on);
-        if (!on || _disabled) return;
+        if (!on || _disabled || Tap.ByFinger) return;
         if (!_marked) GameUi.SoundOf(this)?.UiMove();
         Entered?.Invoke();
     }
@@ -104,13 +114,13 @@ public partial class UiButton : Control, IPress
     public virtual void Press()
     {
         if (_disabled) return;
-        GameUi.SoundOf(this)?.UiSelect();
+        if (_look != Look.Back) GameUi.SoundOf(this)?.UiSelect(); // the way back has a sound of its own
         Go();
     }
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+        if (_tap.Take(e) || e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
         AcceptEvent();
         Press();
     }
@@ -123,6 +133,7 @@ public partial class UiButton : Control, IPress
         _text = _look switch
         {
             Look.Rail => new Letters(Style.Text, m.Font(1.36f)),
+            Look.Aside => new Letters(Style.Text, m.Font(1.1f)),
             Look.List => new Letters(Style.Text, m.Font(1.12f)),
             Look.Segment or Look.Tab or Look.Place or Look.Crumb => new Letters(Style.Text, m.Font(1)),
             Look.Choice => new Letters(Style.Medium, m.Font(1.24f)),
@@ -131,11 +142,13 @@ public partial class UiButton : Control, IPress
             _ => new Letters(Style.Medium, m.Font(1)),
         };
         _small = new Letters(Style.Text, m.Font(_look switch { Look.List => 0.88f, Look.Place => 0.84f, _ => 1 }));
-        Size = (_look switch
+        var size = (_look switch
         {
             Look.Choice => FitChoice(width),
             Look.List => FitList(width),
             Look.Rail => new Vector2(_text.Width(Label) + 2.6f * r, 2.608f * r),
+            Look.Aside => new Vector2(_text.Width(Label), 2 * r),
+            Look.Back => Vector2.Zero,
             Look.Tab => new Vector2(_text.Width(Label), 1.7f * r),
             Look.Segment => new Vector2(width > 0 ? width : _text.Width(Label) + 1.4f * r, 2.13f * r),
             Look.Place => FitPlace(width),
@@ -145,8 +158,14 @@ public partial class UiButton : Control, IPress
             Look.Small => new Vector2(_text.Width(Label) + 1.6f * r, 1.95f * r),
             _ => new Vector2(width > 0 ? width : _text.Width(Label) + 2.6f * r, (width > 0 ? 3.06f : 2.69f) * r),
         }).Round();
+        Size = m.Reach(size);
+        var tall = _look switch { Look.Plain or Look.Go or Look.Back => 44, Look.Segment or Look.Play => 40, Look.Small => 36, _ => 0 } * m.Dp;
+        _box = new Rect2(0, Mathf.Round((Size.Y - Mathf.Max(size.Y, tall)) / 2), _look == Look.Play && m.Touch ? tall : Size.X, Mathf.Round(Mathf.Max(size.Y, tall)));
         QueueRedraw();
     }
+
+    /// <summary>What can be touched may be larger than what is drawn: so much further down the text begins.</summary>
+    private float Drop => _m.Touch ? _box.Position.Y : 0;
 
     private Vector2 FitChoice(float width)
     {
@@ -175,29 +194,39 @@ public partial class UiButton : Control, IPress
     public override void _Draw()
     {
         float r = _m.Rem, line = _m.Line;
-        var box = new Rect2(Vector2.Zero, Size);
+        var box = _m.Touch && _look != Look.Choice ? _box : new Rect2(Vector2.Zero, Size);
         var baseline = _text.Baseline(0, Size.Y);
         var middle = Mathf.Round((Size.X - _text.Width(Label)) / 2);
-        var bright = _marked || (_hover && !_disabled);
+        bool marked = _marked && !Tap.ByFinger, hover = _hover && !Tap.ByFinger, down = _tap.Down && !_disabled;
+        var bright = marked || down || (hover && !_disabled);
         switch (_look)
         {
             case Look.Rail:
-                Pen.Text(this, _text, Mathf.Round(Size.X - 1.6f * r - _text.Width(Label)), baseline, Label, _disabled ? Style.Faint : bright ? Style.Ink : Style.Dim, Halo.None);
-                DrawTick(Size.Y / 2);
+                Pen.Text(this, _text, Mathf.Round(Size.X - 1.6f * r - _text.Width(Label)), baseline, Label, _disabled ? Style.Faint : bright || _m.Touch ? Style.Ink : Style.Dim, Halo.None);
+                DrawTick(Size.Y / 2, marked || down);
+                break;
+            case Look.Aside:
+                Pen.Text(this, _text, 0, baseline, Label, _disabled ? Style.Faint : bright ? Style.Ink : Style.DimHud, Halo.None);
+                if (marked || down) DrawRect(new Rect2(0, Mathf.Round(baseline + 0.5f * r), _text.Width(Label), line), Style.Sig);
+                break;
+            case Look.Back:
+                var way = down || bright ? Style.Sig : Style.Ink;
+                Vector2 c0 = new(Size.X / 2 + 0.22f * r, Size.Y / 2), arm = new(0.62f * r, 0.62f * r);
+                DrawPolyline([c0 + new Vector2(0, -arm.Y), c0 - new Vector2(arm.X, 0), c0 + new Vector2(0, arm.Y)], way, 0.11f * r, true);
                 break;
             case Look.List:
-                var below = Pen.Lines(this, _text, _label, Size.X - 1.6f * r, 0.42f * r, 1.4f * r, line, bright ? Style.Ink : Style.Dim, Halo.None, 1);
+                var below = Pen.Lines(this, _text, _label, Size.X - 1.6f * r, Drop + 0.42f * r, 1.4f * r, line, bright ? Style.Ink : Style.Dim, Halo.None, 1);
                 Pen.Lines(this, _small, _detail, Size.X - 1.6f * r, below, 1.1f * r, line, Style.Dim, Halo.None, 1);
-                DrawTick(Size.Y / 2);
+                DrawTick(Size.Y / 2, marked || down);
                 break;
             case Look.Tab:
-                Pen.Text(this, _text, 0, _text.Baseline(0, 1.45f * r), Label, _checked || bright ? Style.Ink : Style.Dim, Halo.None);
-                if (_checked) DrawRect(new Rect2(0, Size.Y - line, Size.X, line), Style.Sig);
+                Pen.Text(this, _text, _m.Touch ? middle : 0, _text.Baseline(Drop, 1.45f * r), Label, _checked || bright ? Style.Ink : Style.Dim, Halo.None);
+                if (_checked) DrawRect(new Rect2(0, box.End.Y - line, Size.X, line), Style.Sig);
                 break;
             case Look.Segment:
                 DrawRect(box, _checked ? Style.Ink : new Color(Style.Shade, 0.5f));
-                Pen.Frame(this, box, _checked ? Style.Ink : Style.Faint, line);
-                Pen.Text(this, _text, middle, baseline, Label, _checked ? new Color("0a0a0a") : _hover ? Style.Ink : Style.Dim, Halo.None);
+                Pen.Frame(this, box, _checked || down ? Style.Ink : Style.Faint, line);
+                Pen.Text(this, _text, middle, baseline, Label, _checked ? new Color("0a0a0a") : hover || down ? Style.Ink : Style.Dim, Halo.None);
                 break;
             case Look.Choice:
                 DrawRect(box, bright ? new Color(28 / 255f, 14 / 255f, 6 / 255f, 0.8f) : new Color(Style.Shade, 0.66f));
@@ -210,47 +239,49 @@ public partial class UiButton : Control, IPress
                 break;
             case Look.Crumb:
                 var arrow = bright ? Style.Ink : Style.Dim;
-                float tip = 0.12f * r, back = 0.42f * r, mid = 0.725f * r;
+                float tip = 0.12f * r, back = 0.42f * r, mid = Drop + 0.725f * r;
                 DrawPolyline([new Vector2(back, mid - 0.3f * r), new Vector2(tip, mid), new Vector2(back, mid + 0.3f * r)], arrow, 0.084f * r, true);
                 Pen.Text(this, _text, 1.05f * r, baseline, Label, bright ? Style.Ink : Style.Dim, Halo.None);
                 break;
             case Look.Link:
                 Pen.Text(this, _text, 0, _text.Baseline(0, Size.Y), Label, bright ? Style.Ink : Style.Dim, Halo.None);
-                DrawRect(new Rect2(0, Size.Y - line, Size.X, line), Style.Faint);
+                DrawRect(new Rect2(0, box.End.Y - line, Size.X, line), down ? Style.Ink : Style.Faint);
                 break;
             case Look.Play:
-                if (_hover || _checked) DrawRect(box, Style.Ink);
-                Pen.Frame(this, box, _hover || _checked ? Style.Ink : Style.Faint, line);
-                var c = Size / 2;
-                Triangle(c + new Vector2(-0.32f, -0.4f) * r, c + new Vector2(0.4f, 0) * r, c + new Vector2(-0.32f, 0.4f) * r, _hover || _checked ? Colors.Black : Style.Ink);
+                var full = hover || down || _checked;
+                if (full) DrawRect(box, Style.Ink);
+                Pen.Frame(this, box, full ? Style.Ink : Style.Faint, line);
+                var c = box.GetCenter();
+                Triangle(c + new Vector2(-0.32f, -0.4f) * r, c + new Vector2(0.4f, 0) * r, c + new Vector2(-0.32f, 0.4f) * r, full ? Colors.Black : Style.Ink);
                 break;
             default:
                 var go = _look == Look.Go;
                 var alpha = _disabled ? 0.45f : 1;
-                if (go) DrawRect(box, new Color(_hover && !_disabled ? new Color("ff9156") : Style.Sig, alpha));
-                else if (_hover && !_disabled) DrawRect(box, new Color(Style.Ink, 0.12f));
+                var over = (hover || down) && !_disabled;
+                if (go) DrawRect(box, new Color(over ? new Color("ff9156") : Style.Sig, alpha));
+                else if (over) DrawRect(box, new Color(Style.Ink, 0.12f));
                 Pen.Frame(this, box, go ? new Color(Style.Sig, alpha) : Style.Dim, line);
                 Pen.Text(this, _text, middle, baseline, Label, go ? new Color("120600") : new Color(Style.Ink, alpha), Halo.None);
                 break;
         }
         // Rail, list and choices show in other ways which one the keys are on.
-        if (_marked && _look is not (Look.Rail or Look.List or Look.Choice)) Pen.Frame(this, box.Grow(Mathf.Round(0.3f * r)), Style.Sig, line);
+        if (marked && _look is not (Look.Rail or Look.List or Look.Choice or Look.Aside)) Pen.Frame(this, box.Grow(Mathf.Round(0.3f * r)), Style.Sig, line);
     }
 
-    private void DrawTick(float y)
+    private void DrawTick(float y, bool chosen)
     {
-        var tick = (_marked ? 1.1f : 0.7f) * _m.Rem;
-        DrawRect(new Rect2(Size.X - tick, Mathf.Round(y), tick, _m.Line), _marked ? Style.Sig : Style.Dim);
+        var tick = (chosen ? 1.1f : 0.7f) * _m.Rem;
+        DrawRect(new Rect2(Size.X - tick, Mathf.Round(y), tick, _m.Line), chosen ? Style.Sig : Style.Dim);
     }
 
     private void DrawPlace(bool bright)
     {
         var r = _m.Rem;
-        var point = new Vector2(0.32f, 1.14f) * r;
+        var point = new Vector2(0.32f * r, Drop + 1.14f * r);
         Pen.Diamond(this, point, 0.31f * r, _checked ? Style.Sig : Style.Dim);
         if (!_checked) Pen.Diamond(this, point, 0.31f * r - 1.4f * _m.Line, new Color(6 / 255f, 7 / 255f, 8 / 255f));
-        Pen.Lines(this, _text, _label, 1.3f * r, 0.42f * r, 1.45f * r, _m.Line, _checked || bright ? Style.Ink : Style.Dim, Halo.None);
-        if (Detail is { Length: > 0 }) Pen.Text(this, _small, Mathf.Round(Size.X - 0.2f * r - _small.Width(Detail)), _small.Baseline(0.42f * r, 1.43f * r), Detail, Style.Dim, Halo.None);
+        Pen.Lines(this, _text, _label, 1.3f * r, Drop + 0.42f * r, 1.45f * r, _m.Line, _checked || bright ? Style.Ink : Style.Dim, Halo.None);
+        if (Detail is { Length: > 0 }) Pen.Text(this, _small, Mathf.Round(Size.X - 0.2f * r - _small.Width(Detail)), _small.Baseline(Drop + 0.42f * r, 1.43f * r), Detail, Style.Dim, Halo.None);
     }
 
     private static readonly Vector2[] Three = new Vector2[3];

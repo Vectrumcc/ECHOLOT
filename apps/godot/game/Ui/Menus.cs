@@ -121,7 +121,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         g.Crew?.Leave();
     }
 
-    private static MenuItem Item(MenuEntry e, Action go) => new(e.Id, e.Label, go, e.Hint, Disabled: e.Disabled);
+    private static MenuItem Item(MenuEntry e, Action go) => new(e.Id, e.Label, go, e.Hint, Disabled: e.Disabled, Apart: e.Id is "settings" or "controls" or "credits" or "menu" or "leave" or "quit");
 
     private static void Ask(Shell shell, Question q, Action yes)
     {
@@ -243,6 +243,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
     /// <summary>The game goes on behind the last page, and Esc leads back into it.</summary>
     private sealed partial class EndShell(Action free) : Shell(title: false)
     {
+        protected override bool Together => true;
         public override bool Pauses => false;
 
         public override bool Back()
