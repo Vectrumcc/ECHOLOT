@@ -2,14 +2,14 @@
 //   npm run build && node tests/net-browser.mjs --suite lan       drei Browserprofile über start.mjs: 60 s verdeckt (Mitglied, dann Host), neu laden, Vermittlung fort und wieder da
 //   … --suite tab          drei Fenster eines Browsers, ohne Vermittlung (nur mit ?dev)
 // --hide 60 (Sekunden verdeckt) · --shot datei.jpg (am Ende ein gezeichnetes Bild) · --log
-import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { launch } from './chrome.mjs';
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { launch } from './chrome.mjs'; import { fakeLogin } from './fakelogin.mjs';
 const A = process.argv.slice(2), has = (n) => A.includes('--' + n), opt = (n, d) => { const i = A.indexOf('--' + n); return i < 0 || !A[i + 1] ? d : A[i + 1]; }, root = path.resolve(import.meta.dirname, '..'), suite = opt('suite', 'lan'), HIDE = +opt('hide', 60), T0 = Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0; const log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1).padStart(6), ...a), ok = (what, yes, more = '') => { if (!yes) bad++; log(yes ? 'ok    ' : 'FEHLER', what, more); return yes; };
 if (!fs.existsSync(path.join(root, 'dist/index.html'))) { console.error('Erst bauen: npm run build'); process.exit(1); }
 
 // ---------- Vermittlung ----------
-const port = 4300 + (process.pid % 400); let srv = null;
-const serve = () => new Promise((res, no) => { const c = (srv = spawn(process.execPath, ['start.mjs', '--no-open'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })); let t = ''; const d = (x) => { t += x; if (t.includes(`127.0.0.1:${port}`)) res(c); }; c.stdout.on('data', d); c.stderr.on('data', d); c.on('exit', () => no(new Error('start.mjs endet: ' + t))); }), halt = () => new Promise((r) => { srv.on('exit', r); srv.kill('SIGKILL'); });
+const port = 4300 + (process.pid % 400); let srv = null; const login = await fakeLogin();
+const serve = () => new Promise((res, no) => { const c = (srv = spawn(process.execPath, ['start.mjs', '--no-open'], { cwd: root, env: { ...process.env, PORT: String(port), LOGIN_URL: login.url }, stdio: ['ignore', 'pipe', 'pipe'] })); let t = ''; const d = (x) => { t += x; if (t.includes(`127.0.0.1:${port}`)) res(c); }; c.stdout.on('data', d); c.stderr.on('data', d); c.on('exit', () => no(new Error('start.mjs endet: ' + t))); }), halt = () => new Promise((r) => { srv.on('exit', r); srv.kill('SIGKILL'); });
 process.on('exit', () => srv?.kill('SIGKILL'));
 
 // ---------- in der Seite ----------
@@ -30,7 +30,7 @@ const reset = () => all('__w.reset()'), show = async (t) => { const r = await al
 /** an Bord ohne Lobby: über window.__echolot, wie jemand mit offener Konsole */
 const join = (p, i) => p.eval(`(async () => { const B = __echolot.get('ui').menus.boarding; const l = await B.net.join('${CODE}'); await B.enter(l, '${CODE}', '${NAMES[i]}', ${!i}); return l.kind; })()`, 90000), net = (p, ms) => p.until('__echolot.get("ui").menus.boarding.net !== undefined', ms, 'Weg zu anderen geprüft').then(() => p.eval('__echolot.get("ui").menus.boarding.net?.kind ?? null'));
 async function start() {
-  for (let i = 0; i < 3; i++) { const p = await B.page(NAMES[i], { own: suite === 'lan', before: `(${seed})();` }); P.push(p); await p.goto(url()); await ready(p); await light(p); log('       geladen', NAMES[i], url()); }
+  for (let i = 0; i < 3; i++) { const p = await B.page(NAMES[i], { own: suite === 'lan', before: `(${seed})();` }); P.push(p); if (suite === 'lan') { /* jeder ist mit einem eigenen Konto angemeldet */ await p.goto(url() + 'healthz'); await p.eval(`document.cookie = 'echolot-session-${port}=${login.session(NAMES[i])}; path=/'`); } await p.goto(url()); await ready(p); await light(p); log('       geladen', NAMES[i], url()); }
 }
 async function crew(kind) {
   for (let i = 0; i < 3; i++) { ok(`${NAMES[i]}: Weg gefunden`, (await net(P[i], 70000)) === kind); ok(`${NAMES[i]}: an Bord`, (await join(P[i], i)) === kind); await P[i].until('!__echolot.crew.lobby.waiting', 20000, 'Platz'); await P[i].eval(`__echolot.crew.lobby.pick('${WHO[i]}')`); await P[i].until('__echolot.crew.my.picked', 10000, 'Karte'); await P[i].eval('__echolot.crew.lobby.ready(true)'); }
