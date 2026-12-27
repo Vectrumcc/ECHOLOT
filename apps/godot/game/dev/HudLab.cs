@@ -33,6 +33,8 @@ public partial class HudLab : Node
 
     /// <summary>All states, for the checks that go through them.</summary>
     internal static IReadOnlyList<string> States => All;
+    /// <summary>States that exist only on a touchscreen (HudLab.Touch.cs). Without arguments they come after the others when the bench runs with --touch.</summary>
+    internal static IReadOnlyList<string> OnlyTouch => TouchOnly;
     /// <summary>A check sets the states and draws the frames.</summary>
     internal bool Driven { get; init; }
     /// <summary>The touchscreen it runs on, for a size of the window; null = a computer with mouse and keyboard.</summary>
@@ -178,6 +180,11 @@ public partial class HudLab : Node
         {
             if (state.StartsWith("crew", StringComparison.Ordinal)) Board();
             CrewState(state);
+            return;
+        }
+        if (TouchOnly.Contains(state))
+        {
+            TouchState(state);
             return;
         }
         var flight = g.Get<Flight>("flight")!;
@@ -540,8 +547,9 @@ public partial class HudLab : Node
 
     private async Task Pictures(string folder, string[] languages, string[] args)
     {
-        var names = All.Where(args.Contains).ToArray();
-        if (names.Length == 0) names = All;
+        string[] all = Screen is null ? All : [.. All, .. TouchOnly];
+        var names = all.Where(args.Contains).ToArray();
+        if (names.Length == 0) names = all;
         DirAccess.MakeDirRecursiveAbsolute(folder);
         var missing = 0;
         foreach (var language in languages)
