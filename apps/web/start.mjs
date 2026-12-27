@@ -31,7 +31,7 @@ const check = (token) => {
   if (!token) return 'out'; const id = hash(token), k = known.get(id), t = Date.now(); if (k && t < k.until) return k; if (t - (strange.get(id) ?? 0) < MINUTE) return 'out'; const a = asking.get(id); if (a) return a; if (!k && asking.size > 200) return 'down';
   const p = service('GET', '/api/me', { token, ms: 5000 }).then((x) => {
     asking.delete(id); if (strange.has(id) && Date.now() - strange.get(id) < MINUTE) return 'out'; /* inzwischen abgemeldet */ if (x?.code === 401) { forget(token); return 'out'; } if (x?.code === 200 && typeof x.o.account === 'string') return knows(token, x.o);
-    const old = known.get(id); if (!old) return 'down'; old.until = Date.now() + 10000; return old; });
+    const old = known.get(id); if (!old) return 'down'; old.until = Date.now() + MINUTE; return old; });
   asking.set(id, p); return p;
 };
 const knows = (token, o) => { const k = { account: o.account, email: String(o.email ?? ''), until: Date.now() + MINUTE }; strange.delete(hash(token)); put(known, hash(token), k, 20000); return k; };
