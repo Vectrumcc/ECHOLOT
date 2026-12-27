@@ -16,12 +16,12 @@
 html { background: #030405; }
 body { margin: 0; min-height: 100vh; position: relative; font: 400 1rem/1.45 Barlow, "Segoe UI", sans-serif; color: var(--ink); overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
 /* The edge of a planet far below, as on the title screen. */
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 74% 235%, #1d2a33 0, #0d141a 62%, #7d98a5 62.15%, rgba(70, 95, 110, .28) 62.6%, rgba(20, 28, 34, .2) 66%, transparent 74%); opacity: .5; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 74% 290%, #1d2a33 0, #0d141a 62%, #7d98a5 62.15%, rgba(70, 95, 110, .28) 62.6%, rgba(20, 28, 34, .2) 66%, transparent 74%); opacity: .5; }
 
 .lot { position: absolute; left: var(--lot-x); top: 0; bottom: 0; width: var(--line); background: var(--faint); }
 .lot i { position: absolute; left: 50%; top: calc(var(--top) + .65rem); width: 1.1rem; height: 1.9rem; margin-left: -.55rem; background: var(--sig); clip-path: polygon(43% 0, 57% 0, 57% 30%, 86% 30%, 100% 50%, 50% 100%, 0 50%, 14% 30%, 43% 30%); }
 header { position: absolute; top: var(--top); right: calc(100% - var(--lot-x) + 2rem); text-align: right; }
-.mark { margin: 0; font: 400 clamp(3.4rem, 9vw, 7.4rem)/.8 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .035em; white-space: nowrap; }
+.mark { margin: 0; color: var(--ink); font: 400 clamp(3.4rem, 9vw, 7.4rem)/.8 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .035em; white-space: nowrap; }
 .lang { display: flex; justify-content: flex-end; gap: 1.1rem; margin-top: 2.4rem; }
 .lang a, .lang b { padding: .2rem 0; font-weight: 400; border-bottom: var(--line) solid transparent; }
 .lang a { color: var(--dim); text-decoration: none; }
@@ -42,6 +42,8 @@ small { color: var(--dim); font-size: .88rem; }
 input { display: block; width: 100%; padding: .6rem .8rem; font: inherit; color: var(--ink); background: rgba(3, 4, 5, .66); border: var(--line) solid var(--dim); border-radius: 0; }
 input:focus-visible { outline-offset: 0; border-color: var(--sig); }
 input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: 0 0 0 9rem #0d1013 inset; }
+/* Only for password managers: they want to know whose password it is. */
+.who { display: none; }
 .digits { width: 11rem; max-width: 100%; font-size: 1.7rem; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
 .btns { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem; }
 h2 + .btns { margin-top: .8rem; }

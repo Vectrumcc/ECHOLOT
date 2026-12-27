@@ -9,6 +9,7 @@
 <label for="code">{{ v.t("Ziffern aus der Mail", "Digits from the mail") }}</label>
 <input id="code" class="digits" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\s*(\d\s*){6}" title="{{ v.t("sechs Ziffern", "six digits") }}" maxlength="12" required autofocus>
 {% if password %}
+<input class="who" type="text" name="username" value="{{ email }}" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
 <label for="password">{{ v.t("Neues Passwort", "New password") }}<small>{{ v.t("mindestens 10 Zeichen", "at least 10 characters") }}</small></label>
 <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
 {% endif %}

@@ -149,7 +149,7 @@ impl World {
         let mut browser = self.browser();
         let code = self.sign_up(&mut browser, email).await;
         let game = self.exchange(&code).await;
-        Player { browser, game, email: email.to_owned() }
+        Player { browser, game }
     }
 
     /// From /authorize to the code for the game.
@@ -354,11 +354,10 @@ impl Browser {
     }
 
     pub async fn send(&mut self, action: &str, hidden: &[(String, String)], fields: &[(&str, &str)]) -> Answer {
-        let mut body = url::form_urlencoded::Serializer::new(String::new());
-        body.extend_pairs(hidden).extend_pairs(fields);
+        let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(hidden).extend_pairs(fields).finish();
         let origin = self.origin.clone();
         let headers = [("Origin", origin.as_str()), ("Content-Type", "application/x-www-form-urlencoded")];
-        self.ask("POST", action, &headers, &body.finish()).await
+        self.ask("POST", action, &headers, &body).await
     }
 
     /// Address and hidden fields of the n-th form that goes to `path`.
@@ -437,7 +436,6 @@ pub fn upload(turn: &str, base: Option<&str>, version: &str, data: Value) -> Val
 pub struct Player {
     pub browser: Browser,
     pub game: Game,
-    pub email: String,
 }
 
 // ---------- Mails ----------

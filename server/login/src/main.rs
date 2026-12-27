@@ -73,7 +73,7 @@ async fn run() -> Result<(), String> {
     let listener = TcpListener::bind(listen).await.map_err(|e| format!("Cannot listen on {listen}: {}", e.kind()))?;
     log(&format!("Login for {} listens on {listen}.", settings.public_url));
     if settings.mail.is_none() {
-        log("SMTP_HOST is not set: the digits are written into this log instead of a mail.");
+        log("SMTP_HOST is not set: instead of a mail, six digits go into this log.");
     }
     if settings.proxies.is_empty() {
         log("TRUSTED_PROXY is not set: all players behind a proxy count as one computer and share its limits. See README.md.");
