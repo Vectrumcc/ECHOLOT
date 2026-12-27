@@ -85,6 +85,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private int _padBefore;
     private ScreenShape _shape;
     private double _shapeAt;
+    /// <summary>Size of the controls with which Plan was made.</summary>
+    private double _planned;
 
     public GameUi(GameCore game, HudSources? sources = null, MenuActions? actions = null)
     {
@@ -159,6 +161,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var size = GetViewport().GetVisibleRect().Size;
         _shape = Shape(size);
         _m = Metrics.Of(size, _shape);
+        _planned = g.Settings.TouchSize;
         Plan = TouchPlan.Of(size.X, size.Y, _shape, g.Settings.TouchSize, g.Settings.LeftHanded);
         State.PageLength = HudLayout.PageLength(_m.Width, _m.Rem);
         foreach (var part in _parts) part.Fit(_m);
@@ -197,7 +200,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         g.Input.Sensitivity = g.Settings.Sensitivity;
         g.Input.InvertY = g.Settings.InvertY;
         g.Input.Touch.Sensitivity = g.Settings.TouchSensitivity;
-        Resize(); // the size of the controls
+        if (_shape.Touch && (_planned != g.Settings.TouchSize || Plan.LeftHanded != g.Settings.LeftHanded)) Resize();
         g.Settings.Store(g.Storage);
         // Size and quality of the picture follow by themselves; whoever makes the sound listens to this.
         g.Events.Emit("settings", g.Settings);

@@ -231,7 +231,7 @@ public sealed partial class PromptsPart : Part
 
     protected override void Arrange()
     {
-        _text = new Letters(Style.Text, M.Font(1.08f));
+        _text = new Letters(Style.Text, M.Speech(1.08f));
         _cap = new Letters(Style.Medium, M.Font(0.95f));
         _hotText = new Letters(Style.Medium, M.Font(1.32f));
         _hotCap = new Letters(Style.Medium, M.Font(1.08f));
@@ -326,7 +326,7 @@ public sealed partial class SubtitlePart : Part
     protected override void Arrange()
     {
         _who = new Letters(Style.Text, M.Font(0.88f));
-        _say = new Letters(Style.Text, M.Font(1.32f));
+        _say = new Letters(Style.Text, M.Speech(1.32f));
         _skip = new Letters(Style.Text, M.Font(0.8f));
         Break();
     }

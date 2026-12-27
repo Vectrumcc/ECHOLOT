@@ -71,6 +71,8 @@ public readonly record struct Metrics(float Width, float Height, float Rem, Scre
     public float Edge => Touch ? Mathf.Round(16 * Dp) : (float)HudLayout.Edge(Width, Rem);
     /// <summary>A thin line: whole pixels, at least one.</summary>
     public float Line => Mathf.Floor(Mathf.Max(1, Rem / 16));
+    /// <summary>Font size in px of what is said and of what can be done right now: at least 15 dp on a touchscreen.</summary>
+    public int Speech(float rem) => Touch ? HudLayout.FontSize(rem, Rem, Dp, HudLayout.SmallestSpeech) : Font(rem);
     /// <summary>Font size in px.</summary>
     public int Font(float rem) => Touch ? HudLayout.FontSize(rem, Rem, Dp) : Mathf.Max(1, Mathf.RoundToInt(rem * Rem));
 }
