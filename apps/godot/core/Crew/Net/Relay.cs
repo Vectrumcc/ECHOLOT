@@ -255,6 +255,7 @@ public sealed partial class Relay : IDisposable
         var local = (IPEndPoint)socket.LocalEndPoint!;
         if (!FromHere(q, local)) return Reply("403 Forbidden");
         if (q.Method != "GET" || q["Sec-WebSocket-Version"] != "13" || !IsKey(q["Sec-WebSocket-Key"])) return Reply("400 Bad Request");
+        if (_options.PassSecret is { } secret && !RelayPass.Holds(q[RelayPass.Header], secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return Reply("401 Unauthorized");
         var remote = Plain(((IPEndPoint)socket.RemoteEndPoint!).Address);
         var from = Sender(q, remote);
         var mine = _options.PublicUrl is null && IPAddress.IsLoopback(from);

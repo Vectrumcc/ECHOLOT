@@ -27,6 +27,8 @@ public sealed class RelayLink : ILink
     private const int Every = 33, Grace = 3000, Silent = 13000, Answer = 8000;
     /// <summary>Attempts to return (about two minutes), attempts for the first time, and the time these may take in all.</summary>
     private const int Tries = 45, FirstTries = 3, FirstMs = 9000;
+    /// <summary>For a pass; without one it is tried all the same, because the relay may be open to everybody.</summary>
+    private const int PassMs = 3000;
     private const int GoodbyeMs = 1000, FlushMs = 100;
 
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -36,6 +38,7 @@ public sealed class RelayLink : ILink
 
     private readonly Uri _url;
     private readonly byte[] _hello;
+    private readonly Passes? _passes;
     private readonly TaskQueue _game = TaskQueue.Current;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _work = new(0, 1);
@@ -53,9 +56,10 @@ public sealed class RelayLink : ILink
     private double _at = Environment.TickCount64;
     private IReadOnlyList<PeerInfo>? _list;
 
-    public RelayLink(Uri url, string room)
+    public RelayLink(Uri url, string room, Passes? passes = null)
     {
         _url = url;
+        _passes = passes;
         _hello = JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["j"] = room, ["k"] = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24)) });
         Ended = Task.Run(async () =>
         {
@@ -185,11 +189,18 @@ public sealed class RelayLink : ILink
     {
         var deadline = Environment.TickCount64 + FirstMs;
         var tries = 0;
+        // Whether a refused pass has been replaced since the last connection.
+        var renewed = false;
         while (!Over)
         {
             tries++;
             var known = Me.Length > 0;
-            var code = await Connect(known ? Answer : (int)Math.Clamp(deadline - Environment.TickCount64, 1, Answer), () => tries = 0);
+            var pass = await Pass();
+            var code = await Connect(pass, known ? Answer : (int)Math.Clamp(deadline - Environment.TickCount64, 1, Answer), () =>
+            {
+                tries = 0;
+                renewed = false;
+            });
             if (Over) return;
             known = Me.Length > 0;
             switch (code)
@@ -203,6 +214,14 @@ public sealed class RelayLink : ILink
                 case Relay.TooMany when !known:
                     End(LinkEnd.Refused, JoinFail.TooOften);
                     return;
+                case (int)HttpStatusCode.Unauthorized when pass is not null && !renewed:
+                    // It may have another secret by now: at once with a new one.
+                    _passes!.Refused(pass);
+                    renewed = true;
+                    continue;
+                case (int)HttpStatusCode.Unauthorized when !known:
+                    End(LinkEnd.Refused, JoinFail.NoPass);
+                    return;
             }
             var wait = Math.Min(3000, 250 * Math.Pow(1.6, Math.Min(8, tries - 1))) * (0.8 + 0.4 * Random.Shared.NextDouble());
             if (tries >= (known ? Tries : FirstTries) || (!known && Environment.TickCount64 + wait >= deadline))
@@ -214,10 +233,21 @@ public sealed class RelayLink : ILink
         }
     }
 
-    /// <summary>One connection from beginning to end. Returns the close code, 0 = none.</summary>
-    private async Task<int> Connect(int answer, Action joined)
+    private async Task<string?> Pass()
+    {
+        if (_passes is null) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        limit.CancelAfter(PassMs);
+        return await _passes.Get(limit.Token);
+    }
+
+    /// <summary>One connection from beginning to end. Returns the close code, 0 = none, 401 = refused without a valid pass.</summary>
+    private async Task<int> Connect(string? pass, int answer, Action joined)
     {
         using var ws = new ClientWebSocket();
+        // Otherwise the status of a refusal is not kept.
+        ws.Options.CollectHttpResponseDetails = true;
+        if (pass is not null) ws.Options.SetRequestHeader(RelayPass.Header, pass);
         ws.Options.KeepAliveInterval = TimeSpan.Zero;
         ws.Options.SetRequestHeader("Origin", $"{(_url.Scheme == "wss" ? "https" : "http")}://{_url.Authority}");
         // Within the own network no proxy of the system may stand in between.
@@ -257,7 +287,12 @@ public sealed class RelayLink : ILink
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException or InvalidOperationException or JsonException)
         {
-            return ws.HttpStatusCode == HttpStatusCode.TooManyRequests ? Relay.TooMany : (int)(ws.CloseStatus ?? 0);
+            return ws.HttpStatusCode switch
+            {
+                HttpStatusCode.TooManyRequests => Relay.TooMany,
+                HttpStatusCode.Unauthorized => (int)HttpStatusCode.Unauthorized,
+                _ => (int)(ws.CloseStatus ?? 0),
+            };
         }
         finally
         {

@@ -49,6 +49,8 @@ public enum JoinFail
     TooOften,
     /// <summary>There is no address of a relay.</summary>
     NotSetUp,
+    /// <summary>The relay only lets in who has an account, and there was no pass it accepted.</summary>
+    NoPass,
 }
 
 public sealed class JoinRefused(JoinFail why) : Exception(why.ToString())

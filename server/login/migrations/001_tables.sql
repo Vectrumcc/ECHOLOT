@@ -15,9 +15,6 @@ CREATE TABLE accounts (
   -- In small letters: one address, one account.
   email_key   text NOT NULL UNIQUE,
   password    text NOT NULL, -- hash
-  -- Wrong passwords. Here and not in memory, so that a restart does not reset them.
-  fails       int NOT NULL DEFAULT 0,
-  fails_since timestamptz,
   lang        text NOT NULL CHECK (lang IN ('de', 'en')),
   created_at  timestamptz NOT NULL DEFAULT now(),
   -- Last use, to the day. Accounts nobody uses are deleted after two years, with a mail before.
@@ -25,6 +22,15 @@ CREATE TABLE accounts (
   reminded_at timestamptz
 );
 CREATE INDEX accounts_seen ON accounts (seen_at);
+
+-- Wrong passwords, wrong digits and mails, counted for each e-mail address. Here and not in memory, so that a restart does not reset
+-- them; and not in accounts, so that an address without an account is slowed down in exactly the same way.
+CREATE TABLE limits (
+  key        text PRIMARY KEY, -- hash of what is counted and the address
+  count      int NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX limits_expire ON limits (expires_at);
 
 CREATE TABLE sessions (
   id          uuid PRIMARY KEY,
@@ -104,18 +110,21 @@ CREATE INDEX save_history_kept ON save_history (kept_at);
 -- Who is playing: only one game of an account at a time.
 CREATE TABLE plays (
   account_id uuid PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
-  turn       uuid NOT NULL,
+  turn       uuid, -- null = nobody
   session_id uuid NOT NULL REFERENCES sessions ON DELETE CASCADE,
   seen_at    timestamptz NOT NULL DEFAULT now(),
   -- Another game waits for this one to save and let go: its turn, and since when.
   wanted_by  uuid,
-  wanted_at  timestamptz
+  wanted_at  timestamptz,
+  -- Games that waited too and lost to a later one, until they have been told.
+  beaten     uuid[] NOT NULL DEFAULT '{}'
 );
 CREATE INDEX plays_session ON plays (session_id);
 
 -- ---------- Who may see what ----------
 
 ALTER TABLE accounts     ENABLE ROW LEVEL SECURITY; ALTER TABLE accounts     FORCE ROW LEVEL SECURITY;
+ALTER TABLE limits       ENABLE ROW LEVEL SECURITY; ALTER TABLE limits       FORCE ROW LEVEL SECURITY;
 ALTER TABLE sessions     ENABLE ROW LEVEL SECURITY; ALTER TABLE sessions     FORCE ROW LEVEL SECURITY;
 ALTER TABLE login_codes  ENABLE ROW LEVEL SECURITY; ALTER TABLE login_codes  FORCE ROW LEVEL SECURITY;
 ALTER TABLE mail_codes   ENABLE ROW LEVEL SECURITY; ALTER TABLE mail_codes   FORCE ROW LEVEL SECURITY;
@@ -137,12 +146,14 @@ CREATE POLICY shown ON sessions    FOR SELECT TO echolot_app USING (token = (SEL
 CREATE POLICY shown ON login_codes FOR SELECT TO echolot_app USING (code = (SELECT shown()));
 CREATE POLICY spent ON login_codes FOR DELETE TO echolot_app USING (code = (SELECT shown()));
 CREATE POLICY shown ON mail_codes  TO echolot_app USING (secret = (SELECT shown())) WITH CHECK (secret = (SELECT shown()));
+CREATE POLICY shown ON limits      TO echolot_app USING (key = (SELECT shown())) WITH CHECK (key = (SELECT shown()));
 
 -- Housekeeping sees only what has expired.
+CREATE POLICY expired ON limits       TO echolot_owner USING (expires_at < now());
 CREATE POLICY expired ON sessions     TO echolot_owner USING (expires_at < now());
 CREATE POLICY expired ON login_codes  TO echolot_owner USING (expires_at < now());
 CREATE POLICY expired ON mail_codes   TO echolot_owner USING (expires_at < now());
 CREATE POLICY expired ON save_history TO echolot_owner USING (why <> 'hour' AND kept_at < now() - interval '90 days');
 CREATE POLICY unused  ON accounts     TO echolot_owner USING (seen_at < now() - interval '700 days');
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, login_codes, mail_codes, saves, save_history, plays TO echolot_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, limits, sessions, login_codes, mail_codes, saves, save_history, plays TO echolot_app;

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ v.t("Dein Konto", "Your account") }}{% endblock %}
+{% block main %}
+<h1>{{ v.t("Dein Konto", "Your account") }}</h1>
+<p>{{ email }}</p>
+{% if !done.is_empty() %}<p class="note good" role="status">{{ done }}</p>{% endif %}
+<ul class="links">
+<li><a href="{{ v.to("/account/email") }}">{{ v.t("E-Mail ändern", "Change e-mail") }}</a></li>
+<li><a href="{{ v.to("/account/password") }}">{{ v.t("Passwort ändern", "Change password") }}</a></li>
+<li><a href="/account/data" download>{{ v.t("Meine Daten herunterladen", "Download my data") }}</a></li>
+<li><a href="{{ v.to("/account/delete") }}">{{ v.t("Konto löschen", "Delete account") }}</a></li>
+</ul>
+<div class="btns">
+<form method="post" action="{{ v.to("/account/sign-out") }}"><input type="hidden" name="token" value="{{ v.token("/account/sign-out") }}"><button class="btn">{{ v.t("Abmelden", "Sign out") }}</button></form>
+<form method="post" action="{{ v.to("/account/sign-out-everywhere") }}"><input type="hidden" name="token" value="{{ v.token("/account/sign-out-everywhere") }}"><button class="btn">{{ v.t("Überall abmelden", "Sign out everywhere") }}</button></form>
+</div>
+<h2>{{ v.t("Frühere Spielstände", "Earlier saves") }}</h2>
+{% if saves.is_empty() %}
+<p>{{ v.t("Noch keine. Sie sammeln sich beim Spielen an: einer für jede Stunde, die letzten zehn.", "None yet. They gather while you play: one for every hour, the last ten.") }}</p>
+{% else %}
+<p>{{ v.t("Der jetzige Spielstand geht dabei nicht verloren, er liegt danach hier.", "The present save is not lost by this, you will find it here afterwards.") }}</p>
+<ul class="saves">
+{% for s in saves %}
+<li><div><b>{{ s.title }}</b><small>{{ s.about }}</small></div>
+<form method="post" action="{{ v.to("/account/restore") }}"><input type="hidden" name="token" value="{{ v.token("/account/restore") }}"><input type="hidden" name="id" value="{{ s.id }}"><button class="btn" aria-label="{{ v.t("Zurückholen:", "Bring back:") }} {{ s.title }}, {{ s.about }}">{{ v.t("Zurückholen", "Bring back") }}</button></form></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

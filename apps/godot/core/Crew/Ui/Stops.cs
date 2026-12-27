@@ -7,6 +7,8 @@ public enum Stop
     NotSetUp,
     /// <summary>The relay does not answer.</summary>
     NoRelay,
+    /// <summary>The relay only lets in who has an account, and the sign-in could not be confirmed.</summary>
+    NoPass,
     /// <summary>The game under this address at home does not answer.</summary>
     NoShip,
     /// <summary>No port could be opened for the others.</summary>
@@ -34,6 +36,10 @@ public static class Stops
         Stop.NoRelay => new(
             Loc.L("Die Vermittlung im Internet antwortet nicht.", "The relay on the internet isn't answering."),
             Loc.L("Versuch es später noch einmal. Im selben Netz geht es ohne sie, wähle dafür „Zu Hause“.", "Try again later. On the same network you can do without it, choose “At home” for that.")),
+        Stop.NoPass => new(
+            Loc.L("Die Vermittlung im Internet lässt dich gerade nicht hinein.", "The relay on the internet isn't letting you in right now."),
+            Loc.L("Deine Anmeldung ließ sich nicht bestätigen. Versuch es später noch einmal. Im selben Netz geht es ohne Vermittlung, wähle dafür „Zu Hause“.",
+                "Your sign-in couldn't be confirmed. Try again later. On the same network you can do without a relay, choose “At home” for that.")),
         Stop.NoShip => new(
             Loc.L("Unter dieser Adresse antwortet kein Schiff.", "No ship is answering at this address."),
             Loc.L("Stimmt die Adresse, und seid ihr im selben Netz? Oft fragt die Firewall auf dem anderen Computer, ob ECHOLOT im privaten Netz gesehen werden darf.",
