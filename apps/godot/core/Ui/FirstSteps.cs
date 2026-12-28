@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.World;
@@ -9,7 +10,7 @@ namespace Echolot.Core.Ui;
 /// Whoever has done it once never reads about it again; the names are kept in <see cref="Settings.TouchLearned"/>.
 /// </summary>
 /// <remarks>The hints of the story go first. If one of them explains the same, nothing is said here.</remarks>
-public sealed class FirstSteps
+public sealed partial class FirstSteps
 {
     /// <summary>So long a line stays, s; unnoticed so often, it is not needed. In between it rests.</summary>
     private const double Stay = 9, Rest = 75;
@@ -23,8 +24,8 @@ public sealed class FirstSteps
         public double Wait { get; init; }
         /// <summary>Done for so long, it is understood, s.</summary>
         public double Enough { get; init; }
-        /// <summary>The key in hints of the story that explain the same.</summary>
-        public string? Key { get; init; }
+        /// <summary>Finds the key in hints of the story that explain the same.</summary>
+        public Regex? InStory { get; init; }
 
         public double Waiting, Done, Shown, Resting;
         public int Times;
@@ -44,14 +45,14 @@ public sealed class FirstSteps
         _steps =
         [
             new("talk", TalkText, () => _ui.SubtitleShown, () => Pressed("skip")) { Wait = 1.5 },
-            new("aim", AimText, () => _touch.TurnsByDistance, () => _touch.View is { On: true, Rate: true }) { Wait = 4, Enough = 1.2, Key = "MAUS" },
-            new("look", LookText, () => _touch.TurnsWithFinger && g.Mode is "eva" or "cruise", () => _touch.View is { On: true, Rate: false }) { Wait = 4, Enough = 0.6, Key = "MAUS" },
-            new("thrust", ThrustText, () => Flying, () => Flying && Push > 0.4) { Wait = 8, Enough = 0.5, Key = "W" },
-            new("walk", WalkText, () => Walking, () => Walking && Push > 0.4) { Wait = 5, Enough = 0.5, Key = "WASD" },
+            new("aim", AimText, () => _touch.TurnsByDistance, () => _touch.View is { On: true, Rate: true }) { Wait = 4, Enough = 1.2, InStory = Mouse() },
+            new("look", LookText, () => _touch.TurnsWithFinger && g.Mode is "eva" or "cruise", () => _touch.View is { On: true, Rate: false }) { Wait = 4, Enough = 0.6, InStory = Mouse() },
+            new("thrust", ThrustText, () => Flying, () => Flying && Push > 0.4) { Wait = 8, Enough = 0.5, InStory = Ahead() },
+            new("walk", WalkText, () => Walking, () => Walking && Push > 0.4) { Wait = 5, Enough = 0.5, InStory = Walk() },
             new("hold", HoldText, () => Flying && _touch.Stick.Tilt.Y > 0.9 && !_touch.Holding, () => _touch.HeldThrust > 0) { Wait = 3 },
             new("free", FreeText, () => _touch.HeldThrust > 0, () => _held && _touch.HeldThrust <= 0 && _touch.Idle < 0.3) { Wait = 5 },
-            new("run", RunText, () => Walking && Push > 0.9 && !_touch.Stick.Far, () => Walking && _touch.Stick.Far) { Wait = 4, Key = "SHIFT" },
-            new("scan", ScanText, () => Shows("scan"), () => Pressed("scan")) { Wait = 2, Enough = 1, Key = "R" },
+            new("run", RunText, () => Walking && Push > 0.9 && !_touch.Stick.Far, () => Walking && _touch.Stick.Far) { Wait = 4, InStory = Run() },
+            new("scan", ScanText, () => Shows("scan"), () => Pressed("scan")) { Wait = 2, Enough = 1, InStory = Beam() },
             new("zoom", ZoomText, () => _touch.Zooms && g.Mode != "cruise", () => g.Input.Wheel != 0 && g.Input.Touch.Fingers >= 2) { Wait = 10 },
             new("call", CallText, () => Shows("phrase"), () => _touch.CallsOpen) { Wait = 20 },
             new("more", MoreText, () => Shows("more"), () => _touch.DrawerOpen) { Wait = 30 },
@@ -135,18 +136,7 @@ public sealed class FirstSteps
     }
 
     /// <summary>The story explains it at this moment.</summary>
-    private bool Told(Step step)
-    {
-        if (step.Key is not { } key) return false;
-        var hint = _ui.ObjectiveHint;
-        for (var at = hint.IndexOf(key, StringComparison.Ordinal); at >= 0; at = hint.IndexOf(key, at + 1, StringComparison.Ordinal))
-        {
-            var after = at + key.Length;
-            if ((at == 0 || !char.IsLetterOrDigit(hint[at - 1])) && after + 1 < hint.Length && hint[after] == ' ' && hint[after + 1] == ' ') return true;
-        }
-        // The mouse has another name in English.
-        return key == "MAUS" && hint.Contains("MOUSE  ", StringComparison.Ordinal);
-    }
+    private bool Told(Step step) => step.InStory?.IsMatch(_ui.ObjectiveHint) == true;
 
     private void Learned(Step step)
     {
@@ -220,4 +210,21 @@ public sealed class FirstSteps
     private static string ZoomText() => Sign("nearer") + Loc.L("Zwei Finger: näher und weiter weg", "Two fingers: closer and farther away");
     private static string CallText() => Sign("phrase") + Loc.L("Den anderen etwas zurufen", "Call something to the others");
     private static string MoreText() => Sign("more") + Loc.L("Karte, Logbuch und alles Übrige", "Map, logbook and everything else");
+
+    // ---------- Keys in the hints of the story ----------
+
+    [GeneratedRegex(@"\b(MAUS|MOUSE)  ")]
+    private static partial Regex Mouse();
+
+    [GeneratedRegex(@"\bW  ")]
+    private static partial Regex Ahead();
+
+    [GeneratedRegex(@"\bWASD  ")]
+    private static partial Regex Walk();
+
+    [GeneratedRegex(@"\bSHIFT  ")]
+    private static partial Regex Run();
+
+    [GeneratedRegex(@"\bR  ")]
+    private static partial Regex Beam();
 }
