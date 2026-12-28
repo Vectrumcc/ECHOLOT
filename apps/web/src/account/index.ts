@@ -1,4 +1,4 @@
-import type { UI } from '../ui/ui'; import { h } from '../ui/dom'; import { L } from '../core/i18n'; import { useVault } from '../core/settings'; import { type End, type Reply, type Start, Sync } from './sync';
+import type { UI } from '../ui/ui'; import { h } from '../ui/dom'; import { L } from '../core/i18n'; import { useVault } from '../core/settings'; import { MISSIONS } from '../story/missions'; import { type End, type Reply, type Start, Sync } from './sync';
 const TURN = 'echolot.turn', /** steht auch in start.mjs */ INVITE = 'echolot.invite', LIMIT = 60000 /* so viel nimmt der Browser einer Seite beim Schließen noch ab */;
 const tab = { get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string | null) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* privat */ } } };
 /** Das Konto, mit dem gespielt wird. start.mjs schreibt es in die Startseite; ohne (npm run dev, Prüfstände) bleibt alles in diesem Browser. Die Sitzung selbst kennt nur start.mjs */
@@ -9,7 +9,7 @@ export class Account {
     // Die Einladung wartete auf die Rückkehr von der Anmeldung
     const invite = tab.get(INVITE), turn = tab.get(TURN); tab.set(INVITE, null); tab.set(TURN, null); /* ein verdoppelter Tab hat ihn damit nicht */ if (invite && !location.hash) history.replaceState(null, '', location.pathname + location.search + invite);
     let storage: Storage | null = null; try { storage = localStorage; } catch { /* gesperrt */ }
-    this.sync = new Sync(id, { storage, turn, send: (m, p, b, last) => this.send(m, p, b, last), save: () => ui.g.get('story')?.autosave?.(), end: (why) => this.over(why) }); useVault(this.sync);
+    this.sync = new Sync(id, { storage, turn, missions: MISSIONS.map((m) => m.id), send: (m, p, b, last) => this.send(m, p, b, last), save: () => ui.g.get('story')?.autosave?.(), end: (why) => this.over(why) }); useVault(this.sync);
     addEventListener('storage', (e) => this.sync.stored((e as StorageEvent).key)); addEventListener('online', () => this.sync.wake()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.sync.hide(); }); addEventListener('pagehide', () => { if (!this.playing) this.leave(); }); addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) location.reload(); /* der Zug ist vergeben */ });
     this.started = this.start();
   }
