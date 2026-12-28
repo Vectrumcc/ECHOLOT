@@ -56,6 +56,7 @@ public static class TouchGlyphs
         ["more"] = "D-7 0 1.9 D0 0 1.9 D7 0 1.9",
         ["close"] = "M-7 -7 L7 7 M7 -7 L-7 7",
         ["look"] = "O0 0 3 M-4 -7 L0 -10 L4 -7 M-4 7 L0 10 L4 7 M-7 -4 L-10 0 L-7 4 M7 -4 L10 0 L7 4",
+        ["stick"] = "O0 0 9 O0 0 3.4",
         ["lock"] = "M-6 -1 L6 -1 L6 8 L-6 8 Z A0 -1 4 7 180 360",
         ["power"] = "M3 -9 L-5 1 L0 1 L-3 9 L5 -1 L0 -1 Z",
         ["nearer"] = "O-1.5 -1.5 6.5 M3.2 3.2 L9 9 M-4.5 -1.5 L1.5 -1.5 M-1.5 -4.5 L-1.5 1.5",
