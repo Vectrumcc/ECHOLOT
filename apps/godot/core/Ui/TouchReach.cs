@@ -10,9 +10,8 @@ namespace Echolot.Core.Ui;
 /// </summary>
 /// <remarks>
 /// The bot presses blindly now and then. A person would wait for the control. So an action is only missing if there is no control for it
-/// <see cref="Patience"/> seconds of use long, or never while the same goal lasts. Two kinds of presses do not count, because the key would do nothing
-/// either: shortly after the same action has been within reach (the thing is done, only the bot still holds the key), and "use" where there is nothing
-/// to use.
+/// <see cref="Patience"/> seconds of use long, or never while the same goal lasts. Presses do not count where the key would do nothing either:
+/// shortly after the same action has been within reach (the thing is done, only the bot still holds the key), and in the cases of <see cref="Idle"/>.
 /// </remarks>
 public sealed class TouchReach
 {
@@ -44,6 +43,9 @@ public sealed class TouchReach
         bot.Using = Hear;
     }
 
+    /// <summary>Set by a bench that has no controls at some time, because a system of the game is missing in it.</summary>
+    public Func<bool>? Blind { get; init; }
+
     /// <summary>Actions that were used, each once for every goal.</summary>
     public int Count => _uses.Count;
     /// <summary>Different actions that were used.</summary>
@@ -53,9 +55,39 @@ public sealed class TouchReach
     private void Hear(string action)
     {
         var goal = _story.ActiveGoal;
-        if (action == "interact" && goal.Kind is "use" or "enter" or "exit" && g.Get<Interact>("interact") is { Current: null }) return;
+        if (Idle(action, goal) || Blind?.Invoke() == true) return;
         var key = ($"{_story.Step}/{_story.Stage?.Id}", $"{goal.Kind} {goal.Id}".Trim(), g.Mode, action);
         if (!_now.TryGetValue(key, out var why) || why is not null) _now[key] = Missing(action);
+    }
+
+    /// <summary>
+    /// The key does nothing now either. Each line repeats a condition of the system that reads the key: whoever changes it there has to change it here.
+    /// </summary>
+    private bool Idle(string action, Goal goal)
+    {
+        var crew = g.Crew;
+        var heads = crew?.Heads as Heads;
+        var aboard = crew is { Pilot: false, My.Body: null } && g.Mode is "flight" or "cruise";
+        switch (action)
+        {
+            // Interact: nothing within reach. Goals of other kinds listen to the key themselves.
+            case "interact":
+                return goal.Kind is "use" or "enter" or "exit" && g.Get<Interact>("interact") is { Current: null };
+            // Pings.Free.
+            case "mark" or "phrase":
+                return _story.Cine || crew?.Quiet == true;
+            // Scan.Update.
+            case "scan":
+                return _story.Cine || (g.Mode == "flight" && (g.Get<Flight>("flight")?.Locked == true || heads is { On: true, Locked: true }));
+            // Heads.Give, and beside the head only the countdown on the ground hears it.
+            case "up" when aboard:
+                return heads is { On: true } ? heads.Locked || crew!.Now() < heads.Ready || _story.Cine : !(g.Ship.Landed && crew!.AnyOut());
+            // Only the pilot brakes.
+            case "brake":
+                return aboard;
+            default:
+                return false;
+        }
     }
 
     /// <summary>After the frame has been drawn: also what has just appeared counts.</summary>
