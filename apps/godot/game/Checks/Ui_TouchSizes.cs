@@ -129,6 +129,8 @@ public sealed class Ui_TouchSizes : UiPages
         // How far the thumb pushes, beside it.
         TouchStickPart when target.Name == "stick" => true,
         SubtitlePart when target.Name == "skip" => true,
+        // The name of a slider stands in the room that belongs to it.
+        PhotoBar when target.On is Echolot.Game.Ui.Slider => true,
         _ => target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner)),
     };
 }
