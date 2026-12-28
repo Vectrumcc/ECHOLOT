@@ -6,4 +6,5 @@ mod flood;
 mod kit;
 mod limits;
 mod pages;
+mod races;
 mod start;

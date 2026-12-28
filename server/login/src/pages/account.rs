@@ -21,7 +21,7 @@ use super::tries::Who;
 use super::visit::{Cookie, Posted, Visit};
 use super::{Broken, Shown, Wish, ask_for_digits, check_password, spend};
 use crate::api::saves::bring_back;
-use crate::db::{Signed, Tx, reason};
+use crate::db::{Signed, Tx, alone, reason};
 use crate::mail::Mail;
 use crate::secrets::digits;
 use crate::{App, log};
@@ -247,6 +247,7 @@ async fn change_password(p: Posted) -> Shown {
     }
     let new = v.app.passwords.hash(p.get("new")).await?;
     let mut tx = v.app.db.with_account(me.who.account).await?;
+    alone(&mut tx, me.who.account).await?;
     let changed = sqlx::query("UPDATE accounts SET password = $1 WHERE id = $2 AND password = $3")
         .bind(new)
         .bind(me.who.account)
@@ -292,20 +293,19 @@ async fn change_email(p: Posted) -> Shown {
 
 /// The digits for a new address were right. They only count in the browser that is signed in to this account.
 pub async fn finish_email(v: &Visit, secret_key: &str, account: Uuid, email: &str, key: &str) -> Shown {
-    let mut digits = v.app.db.begin().await?;
-    if !spend(&mut digits, secret_key).await? {
+    let Some((mut tx, _)) = v.signed_in().await?.filter(|(_, who)| who.account == account) else { return Ok(v.spent()) };
+    alone(&mut tx, account).await?;
+    if !spend(&mut tx, secret_key).await? {
         return Ok(v.spent());
     }
-    let Some((mut tx, _)) = v.signed_in().await?.filter(|(_, who)| who.account == account) else { return Ok(v.spent()) };
     let (before, lang): (String, String) =
-        sqlx::query_as("SELECT email, lang FROM accounts WHERE id = $1 FOR UPDATE").bind(account).fetch_one(&mut *tx).await?;
+        sqlx::query_as("SELECT email, lang FROM accounts WHERE id = $1").bind(account).fetch_one(&mut *tx).await?;
     let changed = sqlx::query("UPDATE accounts SET email = $1, email_key = $2 WHERE id = $3").bind(email).bind(key).bind(account);
     if let Err(e) = changed.execute(&mut *tx).await {
         // Meanwhile somebody has signed up with it.
         let taken = e.as_database_error().is_some_and(|d| d.is_unique_violation());
         return if taken { Ok(v.spent()) } else { Err(e.into()) };
     }
-    digits.commit().await?;
     tx.commit().await?;
     v.app.send(Mail::moved(&before, Lang::from(lang.as_str())));
     let mut page = done(v, "email");
@@ -320,6 +320,7 @@ async fn delete(p: Posted) -> Shown {
         Err(answer) => return Ok(answer),
     };
     let mut tx = v.app.db.with_account(me.who.account).await?;
+    alone(&mut tx, me.who.account).await?;
     // Everything else hangs on this row and goes with it.
     sqlx::query("DELETE FROM accounts WHERE id = $1").bind(me.who.account).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -347,6 +348,7 @@ fn signed_out(v: &Visit) -> Response {
 
 async fn sign_out(p: Posted) -> Shown {
     if let Some((mut tx, who)) = p.v.signed_in().await? {
+        alone(&mut tx, who.account).await?;
         sqlx::query("DELETE FROM sessions WHERE id = $1").bind(who.session).execute(&mut *tx).await?;
         tx.commit().await?;
     }
@@ -356,7 +358,7 @@ async fn sign_out(p: Posted) -> Shown {
 async fn sign_out_everywhere(p: Posted) -> Shown {
     if let Some((mut tx, who)) = p.v.signed_in().await? {
         // Whoever is signing in right now is let through first and then ended as well.
-        sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE").bind(who.account).execute(&mut *tx).await?;
+        alone(&mut tx, who.account).await?;
         sqlx::query("DELETE FROM sessions WHERE account_id = $1").bind(who.account).execute(&mut *tx).await?;
         tx.commit().await?;
     }

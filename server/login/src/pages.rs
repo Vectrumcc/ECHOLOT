@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use uuid::Uuid;
 
-use crate::db::{Tx, act_as, reason, seen, show};
+use crate::db::{Tx, act_as, alone, reason, seen, show};
 use crate::limits::Try;
 use crate::mail::Mail;
 use crate::secrets::{Busy, Weak, digits, hash, same, token, weak};
@@ -280,6 +280,13 @@ async fn go_on(p: Posted) -> Shown {
 
 /// Back to the game with a code. A page of its own, because browsers refuse to lead a form on to another address.
 async fn go(v: &Visit, goal: &Goal, tx: &mut Tx, account: Uuid, session: Uuid) -> sqlx::Result<Response> {
+    // First the account, as everybody else: with it whoever is ending this session is let through before.
+    sqlx::query("SELECT FROM accounts WHERE id = $1 FOR KEY SHARE").bind(account).execute(&mut **tx).await?;
+    // It has just been ended somewhere else.
+    let there = sqlx::query("SELECT FROM sessions WHERE id = $1 FOR KEY SHARE").bind(session).fetch_optional(&mut **tx).await?;
+    if there.is_none() {
+        return Ok(v.lead("/sign-in"));
+    }
     // Clicking again and again must not fill the table until the next clearing away.
     sqlx::query("DELETE FROM login_codes WHERE account_id = $1 AND expires_at < now()").bind(account).execute(&mut **tx).await?;
     let code = token();
@@ -319,7 +326,8 @@ async fn arrive(v: &Visit, mut tx: Tx, account: Uuid) -> Shown {
     v.set(&mut page, Cookie::Mail, "");
     v.remember(&mut page, account);
     // The one before in this browser is replaced.
-    if let Some((mut tx, before)) = v.signed_in().await? {
+    if let Some((mut tx, before)) = v.session().await? {
+        alone(&mut tx, before.account).await?;
         sqlx::query("DELETE FROM sessions WHERE id = $1").bind(before.session).execute(&mut *tx).await?;
         tx.commit().await?;
     }
@@ -347,7 +355,7 @@ async fn sign_in(p: Posted) -> Shown {
 
     let mut tx = v.app.db.with_account(account).await?;
     // The password may have been changed while this one was checked. This waits for it and keeps the next change waiting.
-    let still = sqlx::query("SELECT FROM accounts WHERE id = $1 AND password = $2 FOR SHARE").bind(account).bind(hash);
+    let still = sqlx::query("SELECT FROM accounts WHERE id = $1 AND password = $2 FOR NO KEY UPDATE").bind(account).bind(hash);
     if still.fetch_optional(&mut *tx).await?.is_none() {
         return again(wrong);
     }
@@ -609,6 +617,7 @@ async fn finish_password(v: &Visit, secret_key: &str, account: Uuid, key: &str, 
     tx.commit().await?;
 
     let mut tx = v.app.db.with_account(account).await?;
+    alone(&mut tx, account).await?;
     if !spend(&mut tx, secret_key).await? {
         return Ok(v.spent());
     }

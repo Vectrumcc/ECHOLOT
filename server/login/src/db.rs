@@ -66,34 +66,52 @@ impl Db {
 
     /// For the owner of a session token. The account always comes from here, never from what a request says.
     pub async fn with_token(&self, token: &str, clients: &[&str]) -> sqlx::Result<Option<(Tx, Signed)>> {
-        let key = hash(&["session", token]);
-        let mut tx = self.with_key(&key).await?;
-        let found: Option<(Uuid, Uuid, String, bool)> = sqlx::query_as(
-            "SELECT id, account_id, client, used_at < now() - interval '1 hour' FROM sessions
-             WHERE token = $1 AND expires_at > now()",
-        )
-        .bind(&key)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((session, account, client, stale)) = found.filter(|f| clients.contains(&f.2.as_str())) else {
-            return Ok(None);
-        };
-        act_as(&mut tx, account).await?;
-        if stale {
-            // Not at every request: games ask every few seconds.
-            sqlx::query("UPDATE sessions SET used_at = now(), expires_at = now() + interval '90 days' WHERE id = $1")
-                .bind(session)
-                .execute(&mut *tx)
-                .await?;
-            seen(&mut tx, account).await?;
+        let mut tx = self.begin().await?;
+        let Some((who, stale)) = signed(&mut tx, token, clients).await? else { return Ok(None) };
+        if !stale {
+            return Ok(Some((tx, who)));
         }
-        Ok(Some((tx, Signed { session, account, client })))
+        // Not at every request: games ask every few seconds. In a transaction of its own, so that the request itself begins without locks.
+        seen(&mut tx, who.account).await?;
+        sqlx::query("UPDATE sessions SET used_at = now(), expires_at = now() + interval '90 days' WHERE id = $1")
+            .bind(who.session)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        let mut tx = self.begin().await?;
+        Ok(signed(&mut tx, token, clients).await?.map(|(who, _)| (tx, who)))
     }
 
     pub async fn alive(&self) -> bool {
         let ask = sqlx::query("SELECT 1").execute(&self.pool);
         matches!(tokio::time::timeout(Duration::from_secs(3), ask).await, Ok(Ok(_)))
     }
+}
+
+/// Whose token is this? From then on the transaction sees this account. True = not used for an hour.
+async fn signed(tx: &mut Tx, token: &str, clients: &[&str]) -> sqlx::Result<Option<(Signed, bool)>> {
+    let key = hash(&["session", token]);
+    show(tx, &key).await?;
+    let found: Option<(Uuid, Uuid, String, bool)> = sqlx::query_as(
+        "SELECT id, account_id, client, used_at < now() - interval '1 hour' FROM sessions
+         WHERE token = $1 AND expires_at > now()",
+    )
+    .bind(&key)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((session, account, client, stale)) = found.filter(|f| clients.contains(&f.2.as_str())) else {
+        return Ok(None);
+    };
+    act_as(tx, account).await?;
+    Ok(Some((Signed { session, account, client }, stale)))
+}
+
+/// Before anything that ends sessions or deletes an account. Everybody locks in the same order, so that no two wait for each other: the
+/// row in `plays`, then the account, then the rest. Games that write only need the first, whoever signs in only the second.
+pub async fn alone(tx: &mut Tx, account: Uuid) -> sqlx::Result<()> {
+    sqlx::query("SELECT FROM plays WHERE account_id = $1 FOR UPDATE").bind(account).execute(&mut **tx).await?;
+    sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE").bind(account).execute(&mut **tx).await?;
+    Ok(())
 }
 
 /// From now on this transaction sees the row that belongs to this key, instead of the one before.
@@ -285,7 +303,8 @@ pub mod housekeeping {
     }
 
     async fn tidy(options: &PgConnectOptions, post: &Post) -> sqlx::Result<()> {
-        let options = options.clone().options([("search_path", "echolot"), ("lock_timeout", "10s")]);
+        // Gives way at once: what is in use now is not in the way next hour either.
+        let options = options.clone().options([("search_path", "echolot"), ("lock_timeout", "500ms")]);
         let mut c = PgConnection::connect_with(&options).await?;
         for sql in [
             "DELETE FROM limits WHERE expires_at < now()",

@@ -96,7 +96,7 @@ pub async fn store(Path(slot): Path<String>, Sent(Game { mut tx, who }, body): S
     let data = checked(slot, u.data)?;
     check_time(u.played_at)?;
 
-    let mine = play::has(&mut tx, u.turn).await?;
+    let mine = play::has(&mut tx, &who, u.turn).await?;
     let current: Option<Save> = read(&mut tx, Some(slot)).await?.pop().map(Save::from);
     if current.as_ref().is_some_and(|c| c.version == u.version) {
         // It arrived the first time already, only the answer was lost.
@@ -133,6 +133,7 @@ pub async fn earlier(Path(slot): Path<String>, Sent(Game { mut tx, who }, body):
     let lost: Lost = body.read()?;
     let data = checked(slot, lost.data)?.ok_or(No::Bad)?;
     check_time(lost.played_at)?;
+    play::lock(&mut tx, &who).await?;
     set_aside(&mut tx, slot, lost.version, data, lost.played_at, &who.client).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())

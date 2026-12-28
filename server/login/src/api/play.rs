@@ -18,8 +18,8 @@ struct Claim {
 }
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    turn: Option<Uuid>,
+pub struct Row {
+    pub turn: Option<Uuid>,
     /// Not heard from for ten seconds: crashed, or without a connection.
     silent: bool,
     wanted_by: Option<Uuid>,
@@ -28,8 +28,9 @@ struct Row {
     beaten: Vec<Uuid>,
 }
 
+/// Also the first step of everything that writes saves (db::alone).
 /// clock_timestamp and not now(): now() is when the transaction began, and it may have waited for the lock since.
-async fn lock(tx: &mut Tx, who: &Signed) -> sqlx::Result<Row> {
+pub async fn lock(tx: &mut Tx, who: &Signed) -> sqlx::Result<Row> {
     sqlx::query_as(
         "INSERT INTO plays AS p (account_id, session_id) VALUES ($1, $2)
          ON CONFLICT (account_id) DO UPDATE SET account_id = excluded.account_id
@@ -135,7 +136,8 @@ pub async fn end(tx: &mut Tx) -> sqlx::Result<()> {
 }
 
 /// Does this game have the turn? Nobody else gets it until the transaction is over.
-pub async fn has(tx: &mut Tx, turn: Uuid) -> sqlx::Result<bool> {
+pub async fn has(tx: &mut Tx, who: &Signed, turn: Uuid) -> sqlx::Result<bool> {
+    lock(tx, who).await?;
     let seen = sqlx::query("UPDATE plays SET seen_at = clock_timestamp() WHERE turn = $1").bind(turn).execute(&mut **tx).await?;
     Ok(seen.rows_affected() == 1)
 }

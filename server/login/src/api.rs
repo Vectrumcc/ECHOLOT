@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::db::{Signed, Tx, act_as, reason, seen};
+use crate::db::{Signed, Tx, act_as, alone, reason, seen};
 use crate::pages::texts::masked;
 use crate::secrets::{challenge, hash, is_token, pass, same, token};
 use crate::{App, log};
@@ -188,9 +188,12 @@ async fn exchange(State(app): State<App>, body: Body) -> Answer {
         sqlx::query_scalar("SELECT account_id FROM login_codes WHERE code = $1").bind(&key).fetch_optional(&mut *tx).await?;
     let account = account.ok_or(No::Bad)?;
     act_as(&mut tx, account).await?;
-    // Waits for a change of the password that is going on: it takes the code away together with the session behind it.
-    let email: Option<String> =
-        sqlx::query_scalar("SELECT email FROM accounts WHERE id = $1 FOR SHARE").bind(account).fetch_optional(&mut *tx).await?;
+    // Waits for a change of the password that is going on: it takes the code away together with the session behind it. Not FOR SHARE: two
+    // at once could then not both note in the account that it is in use.
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM accounts WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(account)
+        .fetch_optional(&mut *tx)
+        .await?;
     let code: Option<(Uuid, String, String, String, bool)> = sqlx::query_as(
         "DELETE FROM login_codes WHERE code = $1 RETURNING session_id, client, redirect_uri, challenge, expires_at > now()",
     )
@@ -231,6 +234,7 @@ async fn me(Game { mut tx, who }: Game) -> Answer {
 /// Also ends the session of the browser it was signed in with, otherwise the next one at this computer would only have to click
 /// "Continue".
 async fn sign_out(Game { mut tx, who }: Game) -> Answer {
+    alone(&mut tx, who.account).await?;
     sqlx::query("DELETE FROM sessions WHERE id = $1 OR id = (SELECT parent FROM sessions WHERE id = $1)")
         .bind(who.session)
         .execute(&mut *tx)

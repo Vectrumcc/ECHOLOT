@@ -179,6 +179,9 @@ impl World {
 impl Drop for World {
     fn drop(&mut self) {
         for s in &mut self.services {
+            if std::thread::panicking() {
+                println!("log of the service:\n{}", s.log.lock().unwrap());
+            }
             s.child.kill().ok();
             s.child.wait().ok();
         }
