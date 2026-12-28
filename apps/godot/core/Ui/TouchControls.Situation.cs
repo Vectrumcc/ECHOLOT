@@ -37,6 +37,13 @@ public sealed partial class TouchControls
     public string? AskedAction => _asked;
     public bool DrawerOpen => _drawer;
     public bool CallsOpen => _calls;
+    /// <summary>There are buttons with words above the subtitle.</summary>
+    public bool ActionsAbove => _row.Count > 0 && !Plan.ActionsAside;
+    /// <summary>A finger on the picture turns the view: with its movement, or by its distance from where it came down.</summary>
+    public bool TurnsWithFinger => _look == Look.Follow;
+    public bool TurnsByDistance => _look == Look.Rate;
+    /// <summary>Two fingers bring the camera closer.</summary>
+    public bool Zooms => _zooms;
 
     /// <summary>The player is at the controls and uses the touchscreen.</summary>
     public bool Playing => Plan.Width > 0 && g.Input.OnTouch && _ui.Playing && !_ui.MenuOpen && g.Ui?.MenuOpen != true && g.Crew?.Ui is not CrewHud { Covered: true };
@@ -76,18 +83,15 @@ public sealed partial class TouchControls
         Cell(_pause, "pause", TouchKind.Lift, "", TouchSpot.Corner, new Zone(Plan.Corner.Right - Plan.Corner.H, Plan.Corner.Y, Plan.Corner.H, Plan.Corner.H));
         Speech(story);
         Prompts(film || !_ui.HudOn);
-        if (cine)
+        if (film)
         {
             _look = Look.Follow;
             AskedFor();
             LayoutActions();
             return;
         }
-        if (!film)
-        {
-            Cell(_more, "more", TouchKind.Tap, "", TouchSpot.Corner, new Zone(Plan.Corner.X, Plan.Corner.Y, Plan.Corner.H, Plan.Corner.H));
-            _more.Lit = _drawer;
-        }
+        Cell(_more, "more", TouchKind.Tap, "", TouchSpot.Corner, new Zone(Plan.Corner.X, Plan.Corner.Y, Plan.Corner.H, Plan.Corner.H));
+        _more.Lit = _drawer;
         switch (g.Mode)
         {
             case "flight" when pilot:
@@ -108,7 +112,7 @@ public sealed partial class TouchControls
         }
         Beam(story, crew);
         AskedFor();
-        if (crew is not null && !film) Team(crew);
+        if (crew is not null) Team(crew);
         if (_lookAround && _look != Look.None) Looking();
         if (_drawer) Drawer(crew, pilot, story);
         HotToo();

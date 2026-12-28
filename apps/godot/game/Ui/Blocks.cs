@@ -254,20 +254,22 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
         return tallest;
     }
 
-    private float KeyWidth(string name) => Mathf.Round(Mathf.Max(1.9f * M.Rem, _key.Width(name) + M.Rem + 2 * M.Line));
+    private static bool IsSign(string name) => name[0] == TouchText.Open;
+
+    private float KeyWidth(string name) => IsSign(name) ? Mathf.Round(2.4f * M.Rem) : Mathf.Round(Mathf.Max(1.9f * M.Rem, _key.Width(name) + M.Rem + 2 * M.Line));
 
     private float Section(ControlGroup group, List<List<string>> labels, float width, float x, float top, bool keep)
     {
         var r = M.Rem;
         var y = top + (1.12f * 1.3f + 0.7f) * r;
-        _keyWidth = 9.3f * r;
+        _keyWidth = labels.TrueForAll(names => names.TrueForAll(IsSign)) ? 0 : 9.3f * r;
         foreach (var names in labels) _keyWidth = Mathf.Max(_keyWidth, names.Sum(n => KeyWidth(n) + 0.3f * r));
         _starts[group] = _keyWidth;
         if (keep) _titles.Add((group.Title, x, top));
         for (var i = 0; i < labels.Count; i++)
         {
             var what = RichText.Layout(group.Rows[i].What, width - _keyWidth - 0.8f * r, _text, rich: false);
-            var height = Mathf.Max(1.8f * r, what.Count * 1.45f * r);
+            var height = Mathf.Max((IsSign(labels[i][0]) ? 2.4f : 1.8f) * r, what.Count * 1.45f * r);
             if (keep) _rows.Add(new Row(labels[i], what, x, y, height));
             y += height + (i < labels.Count - 1 ? 0.3f * r : 0);
         }
@@ -289,6 +291,12 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
                 var x = row.X;
                 foreach (var name in row.Keys)
                 {
+                    if (IsSign(name))
+                    {
+                        TouchGlyphs.Draw(this, name[1..^1], new Vector2(x + 0.8f * r, row.Y + row.Height / 2).Round(), 1.35f * r, Style.Ink, 1.5f * line);
+                        x += KeyWidth(name) + 0.3f * r;
+                        continue;
+                    }
                     var box = new Rect2(x, row.Y + (row.Height - 1.64f * r) / 2, KeyWidth(name), 1.64f * r);
                     box = new Rect2(box.Position.Round(), box.Size.Round());
                     Pen.Frame(this, box, Style.Faint, line);

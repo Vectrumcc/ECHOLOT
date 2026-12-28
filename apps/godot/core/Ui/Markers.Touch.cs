@@ -32,6 +32,8 @@ public sealed partial class Markers
                 y = lastY + (y - lastY) * 0.25;
             }
         }
+        // What stays where it is shines through a button only a little.
+        if (!edge && Covered(new Area(x, x, y, y))) opacity *= 0.25;
         v.Edge = side;
         v.X = x + _width / 2;
         v.Y = y + _height / 2;

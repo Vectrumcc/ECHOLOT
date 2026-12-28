@@ -42,6 +42,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly WarningsPart _warnings = new();
     private readonly NotesPart _notes = new();
     private readonly SubtitlePart _subtitle = new();
+    private readonly FirstStepPart _step = new();
     private readonly TitlePart _title = new();
     private readonly FilmBars _bars = new();
     private readonly VisorPart _visor = new();
@@ -105,6 +106,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _touchQuiet = new TouchPart(Touch, false);
         _touchClear = new TouchPart(Touch, true);
         _touchStick = new TouchStickPart(Touch);
+        FirstSteps = new FirstSteps(g, State, Touch);
         _flow = new MenuFlow(g, State);
         _menus = new Menus(g, this, _flow, actions ?? new MenuActions());
         _markers = new Markers(g, _sources);
@@ -151,7 +153,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         AddChild(_film);
         AddChild(_fingers);
         AddChild(_top);
-        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel]) AddPart(_hud, p);
+        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel, _step]) AddPart(_hud, p);
         foreach (var p in (Part[])[_bars, _title, _filmPrompts, _subtitle, _count]) AddPart(_film, p);
         foreach (var p in (Part[])[_touchStick, _touchQuiet, _touchClear]) AddPart(_fingers, p);
         AddPart(this, _notes); // above the pages: with a crew the news go on there
@@ -200,6 +202,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     /// <summary>The controls while playing by touch; the InputBridge tells them of the fingers.</summary>
     internal TouchControls Touch { get; }
+    internal FirstSteps FirstSteps { get; }
 
     /// <summary>A short vibration of the phone.</summary>
     private void Feel(TouchFeel what)
@@ -646,6 +649,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _touchStick.Refresh(on, _touchAlpha * seen);
         _touchQuiet.Refresh(on, _touchAlpha * seen);
         _touchClear.Refresh(on, 1);
+        FirstSteps.Update(real);
+        _step.Refresh(FirstSteps, Touch.Spoken, Touch.ActionsAbove);
         if (!on) return;
         // Their buttons stand where the keys would be named.
         _prompts.On = _filmPrompts.On = false;

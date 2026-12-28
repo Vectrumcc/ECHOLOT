@@ -167,7 +167,7 @@ public sealed class Ui_TouchOnly : Check
     {
         Set("menu");
         Press(Menu.EntryOf("settings"), "settings");
-        var rows = SettingsPage.Groups(G.Settings, () => { }).SelectMany(g => g.Rows).ToList();
+        var rows = SettingsPage.Groups(G.Settings, () => { }, touch: true).SelectMany(g => g.Rows).ToList();
         var blocks = Hand.All<SettingBlock>(Menu.Open!);
         Good(rows.Count >= 13, $"only {rows.Count} settings");
         foreach (var row in rows)

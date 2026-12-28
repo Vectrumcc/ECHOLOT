@@ -11,7 +11,7 @@ public partial class HudLab
 {
     private static readonly string[] TouchOnly = [
         "glyphs", "touchfly", "touchheld", "touchland", "touchlanded", "touchdrawer", "touchrun", "touchfloat", "touchsuit", "touchcapsule", "touchask", "touchfilm",
-        "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage", "touchwrite", "touchcode",
+        "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage", "touchwrite", "touchcode", "stepaim", "stepwalk", "stephold", "steptalk",
     ];
 
     private void TouchState(string state)
@@ -40,6 +40,9 @@ public partial class HudLab
                 if (state == "touchcode") Tap(lines[1]);
                 for (var i = 0; i < 5; i++) Frame(0.1);
                 AddOver(new LabKeyboardPicture(Keyboard) { ZIndex = 50 });
+                break;
+            case "stepaim" or "stepwalk" or "stephold" or "steptalk":
+                Step(state);
                 break;
             case "logpage" or "funkpage":
                 // With fingers the logbook begins with its list.
@@ -144,6 +147,25 @@ public partial class HudLab
         Frame(0.01);
         PressOn(0, name);
         Lift(0);
+    }
+
+    /// <summary>A hint for whoever plays for the first time, as soon as it comes.</summary>
+    private void Step(string state)
+    {
+        if (state == "stepwalk") Walking();
+        else Set("hud");
+        g.Settings.FirstSteps = true;
+        Ui.Prompt("t", null);
+        Ui.Objective(Loc.L("Fliege zum Mond", "Fly to the Moon"));
+        if (state == "steptalk") Ui.Subtitle("falk", Loc.L("Kurz die Lage. Seit elf Tagen hört unser Teleskop auf der Mondrückseite etwas.", "Here is where we stand. For eleven days our telescope on the far side of the Moon has been hearing something."), 30);
+        else Ui.Subtitle("", "", 0);
+        // Whoever knows the rest already.
+        if (state is "stepwalk" or "stephold") foreach (var name in (string[])["aim", "look", "scan", "zoom"]) g.Settings.TouchLearned.Add(name);
+        Frame(0);
+        if (state == "stephold") Push(0, 0, -1.2f);
+        for (var i = 0; i < 200 && _ui.FirstSteps.Text.Length == 0; i++) Frame(0.1);
+        for (var i = 0; i < 5; i++) Frame(0.1);
+        if (_ui.FirstSteps.Text.Length == 0) GD.PushError("no hint in " + state);
     }
 
     /// <summary>What the bench has instead of the keyboard of a phone.</summary>

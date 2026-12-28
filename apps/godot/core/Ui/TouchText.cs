@@ -87,7 +87,7 @@ public sealed partial class TouchText
         return Lone().Replace(text, m => (m.Groups[3].Success ? " und " : " and ") + m.Groups[2].Value + "  " + (m.Groups[3].Success ? "halten" : "hold"));
     }
 
-    private static string Sign(string name) => Open + name + Close;
+    internal static string Sign(string name) => Open + name + Close;
 
     /// <summary>The symbol of the button that does the same as this key, null = no such key.</summary>
     private string? SignOf(string key)
