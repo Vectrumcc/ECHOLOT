@@ -17,7 +17,9 @@ public sealed class MemoryStorage : IStorage
 }
 
 /// <summary>One file per key. Writes go to a temporary file first, so a crash never leaves half a save game.</summary>
-public sealed class FileStorage(string directory) : IStorage
+/// <param name="directory">Is created when something is stored.</param>
+/// <param name="secret">Other users of the computer can read neither the folder nor the files. On Windows its place takes care of that.</param>
+public sealed class FileStorage(string directory, bool secret = false) : IStorage
 {
     private string PathOf(string key) => Path.Combine(directory, key + ".json");
 
@@ -36,10 +38,20 @@ public sealed class FileStorage(string directory) : IStorage
     /// <summary>Throws IOException or UnauthorizedAccessException if the disk is full or read-only; the old file survives.</summary>
     public void Set(string key, string value)
     {
-        Directory.CreateDirectory(directory);
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (secret && !OperatingSystem.IsWindows())
+        {
+            const UnixFileMode mine = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            Directory.CreateDirectory(directory, mine | UnixFileMode.UserExecute);
+            options.UnixCreateMode = mine;
+        }
+        else
+        {
+            Directory.CreateDirectory(directory);
+        }
         var target = PathOf(key);
         var temporary = target + ".tmp";
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write))
+        using (var stream = new FileStream(temporary, options))
         {
             stream.Write(System.Text.Encoding.UTF8.GetBytes(value));
             stream.Flush(flushToDisk: true);

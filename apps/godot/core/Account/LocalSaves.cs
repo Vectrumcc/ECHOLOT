@@ -42,7 +42,7 @@ internal sealed class LocalSaves
     public LocalSaves(string folder)
     {
         _folder = folder;
-        _files = new FileStorage(folder);
+        _files = new FileStorage(folder, secret: true);
         Load();
     }
 

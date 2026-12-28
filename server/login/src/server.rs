@@ -24,12 +24,16 @@ use tokio::sync::Semaphore;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::timeout::TimeoutLayer;
 
+use crate::line::{Computers, Line};
 use crate::{App, api, log, pages};
 
 const MOST_LINES: usize = 1000;
+/// From one computer. The proxy brings all players and is only held to the sum.
+const MOST_FROM_ONE: usize = 100;
 
 pub async fn serve(listener: TcpListener, app: App) {
-    let router = routes(app);
+    let router = routes(app.clone());
+    let computers = Computers::default();
     let lines = Arc::new(Semaphore::new(MOST_LINES));
     let graceful = GracefulShutdown::new();
     let mut http = hyper::server::conn::http1::Builder::new();
@@ -38,9 +42,12 @@ pub async fn serve(listener: TcpListener, app: App) {
     let mut end = signal(SignalKind::terminate()).expect("signals");
     loop {
         // Without a free place nobody is accepted; the operating system lets them wait.
-        let place = lines.clone().acquire_owned().await.expect("never closed");
-        let accepted = tokio::select! {
-            a = listener.accept() => a,
+        let next = async {
+            let place = lines.clone().acquire_owned().await.expect("never closed");
+            (place, listener.accept().await)
+        };
+        let (place, accepted) = tokio::select! {
+            a = next => a,
             _ = end.recv() => break,
             _ = tokio::signal::ctrl_c() => break,
         };
@@ -49,11 +56,15 @@ pub async fn serve(listener: TcpListener, app: App) {
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
+        let from = peer.ip().to_canonical();
+        let most = if trusted(&app, from) { MOST_LINES } else { MOST_FROM_ONE };
+        // Too many: the line is closed without a word.
+        let Some(own) = computers.enter(from, most) else { continue };
         let service = TowerToHyperService::new(router.clone().layer(Extension(Peer(peer))));
-        let work = graceful.watch(http.serve_connection(TokioIo::new(line), service));
+        let work = graceful.watch(http.serve_connection(TokioIo::new(Line::new(line)), service));
         tokio::spawn(async move {
             work.await.ok();
-            drop(place);
+            drop((place, own));
         });
     }
     drop(listener);
@@ -115,19 +126,22 @@ async fn finish(State(app): State<App>, request: Request, next: Next) -> Respons
 #[derive(Clone, Copy)]
 pub struct Peer(pub SocketAddr);
 
+fn trusted(app: &App, ip: IpAddr) -> bool {
+    app.settings.proxies.iter().any(|net| net.contains(&ip))
+}
+
 /// Address of the player. Behind a proxy we know, it is the last one the proxies did not write for themselves. From everybody else the
 /// header is ignored, otherwise anybody could write a new address into it for every try.
 pub fn sender(app: &App, peer: Peer, headers: &HeaderMap) -> IpAddr {
-    let trusted = |ip: &IpAddr| app.settings.proxies.iter().any(|net| net.contains(ip));
     let mut from = peer.0.ip().to_canonical();
-    if !trusted(&from) {
+    if !trusted(app, from) {
         return from;
     }
     let chain: Vec<&str> = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).collect();
     for part in chain.join(",").rsplit(',') {
         let Ok(ip) = part.trim().parse::<IpAddr>() else { break };
         from = ip.to_canonical();
-        if !trusted(&from) {
+        if !trusted(app, from) {
             break;
         }
     }

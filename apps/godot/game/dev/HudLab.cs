@@ -26,6 +26,7 @@ public partial class HudLab : Node
         "hud", "white", "aid", "eva", "cruise", "choice", "title", "lone", "markers", "dark",
         "dive", "lot", "fight", "ice", "icein",
         "boot", "bootfail", "menu", "menu1", "settings", "controls", "sources", "confirm", "free",
+        .. AccountStates,
         "pause", "pausesettings", "pausecontrols", "pausequit", "map", "jupiter", "saturn", "mapfree",
         "logempty", "log", "funk", "leben", "technik", "photo", "credits", "credits2", "end",
     ];
@@ -143,6 +144,8 @@ public partial class HudLab : Node
             LeaveGame = () => _log.Add("leave"),
             Quit = () => _log.Add("quit"),
             OpenNet = OpenNet,
+            Account = _account = AccountStates.Contains(state) ? new PaperAccount(_log) : null,
+            OpenBrowser = link => _log.Add("browser " + link[..8]),
         };
         _back = new Backdrop { Pipeline = g.Pipeline, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_back);
@@ -173,6 +176,11 @@ public partial class HudLab : Node
         {
             if (state.StartsWith("crew", StringComparison.Ordinal)) Board();
             CrewState(state);
+            return;
+        }
+        if (_account is not null)
+        {
+            AccountState(state);
             return;
         }
         var flight = g.Get<Flight>("flight")!;

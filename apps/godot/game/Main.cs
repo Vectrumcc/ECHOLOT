@@ -1,9 +1,7 @@
-using System.Globalization;
 using Echolot.Core;
+using Echolot.Core.Account;
 using Echolot.Core.Game;
 using Echolot.Core.Story;
-using Echolot.Game.Checks;
-using Echolot.Game.Dev;
 using Echolot.Game.Entities;
 using Echolot.Game.Entities.Crew;
 using Echolot.Game.Entities.Gear;
@@ -19,35 +17,48 @@ namespace Echolot.Game;
 
 /// <summary>
 /// The only node with logic of its own: builds the game and calls its step once per frame.
-/// Arguments after "--": --check Name (test, exit code 0 or 1), --shot view out.png (see Shot),
-/// --autoplay normal|auto|ruhig|eilig [--from m1/anflug] [--until m2] [--speed 4] [--watch] [--pictures folder] (the bot plays, exit code 0 = without
-/// errors; --watch lists long frames and compiled pipelines),
-/// --crew folder [--seat 0…3] [--from stage] (one of several games on this computer, goes aboard by itself; see scripts/crew.sh and CrewWindow),
-/// --perf (frame times, see Perf), --quit-after seconds (closes the window like Alt+F4, see scripts/quit.sh).
+/// The only argument of a finished game stands after "--": --perf (frame times, see Perf). Builds for tests know more, see Main.Tests.cs.
 /// </summary>
 public partial class Main : Node
 {
     /// <summary>Longest time to wait for the last answers of the GPU and for loading threads before quitting, in ms.</summary>
     private const ulong LongestWait = 900;
 
+    /// <summary>So long quitting waits for the last upload, in ms. What is left over goes up with the next start.</summary>
+    private const ulong LongestUpload = 3000;
+
     private static RenderHost? _host;
     private GameSession? _session;
     /// <summary>The ship one belongs to, for the way back aboard.</summary>
     private readonly CrewMemory _memory = new();
-    private bool _quitting;
+    /// <summary>Whoever plays here; stays the same on the way back to the main menu. Null = <see cref="Perf"/>, or a test.</summary>
+    private PlayerAccount? _account;
+    private bool _leaving, _quitting;
+    private Action<string> OpenBrowser { get; set; } = static link => OS.ShellOpen(link);
 
     public override void _Ready()
     {
         GetTree().AutoAcceptQuit = false;
         var args = OS.GetCmdlineUserArgs();
-        if (Option(args, "--check") is { } check) RunCheck(check);
-        else if (Option(args, "--shot") is not null) TakeShots(args);
-        else if (Option(args, "--autoplay") is { } style) RunBot(style, args);
-        else if (Array.IndexOf(args, "--perf") >= 0) RunPerf(args);
-        else if (CrewWindowOptions.Parse(name => Option(args, name)) is { } crew) RunCrew(crew);
-        else if (Option(args, "--quit-after") is { } seconds) QuitAfter(double.Parse(seconds, CultureInfo.InvariantCulture));
-        else Start(new FileStorage(OS.GetUserDataDir()));
+        var taken = Array.IndexOf(args, "--perf") >= 0;
+        if (taken) RunPerf(args);
+        else TestSwitches(args, ref taken);
+        if (!taken) SignIn(new AccountOptions { Folder = OS.GetUserDataDir(), Warn = Report });
     }
+
+    /// <summary>Everything that starts something else than the game for its player. In a finished game this has no body.</summary>
+    partial void TestSwitches(string[] args, ref bool taken);
+
+    private void SignIn(AccountOptions options)
+    {
+        _account = new PlayerAccount(options);
+        Assets.Thread("Account", ThreadPriority.Normal, _account.Run);
+        Start(_account.Storage);
+    }
+
+    /// <summary>Called on the thread of the account.</summary>
+    private static void Report(string what, Exception? error) => GD.PushWarning($"{what}: {error?.GetType().Name} {error?.Message}");
+
 
     private static string? Option(string[] args, string name, int offset = 1)
     {
@@ -61,9 +72,10 @@ public partial class Main : Node
         SaveAndQuit();
     }
 
-    private void SaveAndQuit()
+    private async void SaveAndQuit()
     {
-        if (_quitting) return;
+        if (_leaving || _quitting) return;
+        _leaving = true;
         try
         {
             _session?.Save();
@@ -80,7 +92,19 @@ public partial class Main : Node
         {
             GD.PushError("leaving the crew: " + e);
         }
+        await CloseAccount();
         Quit(0);
+    }
+
+    /// <summary>The last state goes up, if that does not take long.</summary>
+    private async Task CloseAccount()
+    {
+        if (_account is not { } account) return;
+        _session?.Stop();
+        account.Do(Wish.Close);
+        var start = Time.GetTicksMsec();
+        while (account.Stand != Stand.Closed && Time.GetTicksMsec() - start < LongestUpload) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        account.Dispose();
     }
 
     /// <summary>The only way out: lets the GPU finish first.</summary>
@@ -92,6 +116,7 @@ public partial class Main : Node
         try
         {
             Assets.Stopping = true;
+            _account?.Dispose();
             _session?.Stop(); // no further step may touch what is freed below
             var start = Time.GetTicksMsec();
             if (_host is { } host)
@@ -108,22 +133,6 @@ public partial class Main : Node
         }
         LastResort.Leave(code);
         GetTree().Quit(code);
-    }
-
-    private async void RunCheck(string name) => Quit(await Check.Execute(this, name));
-
-    private async void TakeShots(string[] args)
-    {
-        var code = 1;
-        try
-        {
-            code = await new Shot(this, args).Run();
-        }
-        catch (Exception e)
-        {
-            GD.Print("FAILED ", e);
-        }
-        Quit(code);
     }
 
     /// <summary>The whole picture of a game. New parts are added here; they run in this order.</summary>
@@ -208,14 +217,6 @@ public partial class Main : Node
         host.Add(new LabelsView(g));
     }
 
-    private async void QuitAfter(double seconds)
-    {
-        Start(new MemoryStorage());
-        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
-        GD.Print("closing");
-        GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest);
-    }
-
     private void Start(IStorage storage)
     {
         _session = new GameSession
@@ -225,16 +226,11 @@ public partial class Main : Node
             Leave = () => Callable.From(Restart).CallDeferred(),
             Quit = SaveAndQuit,
             Memory = _memory,
+            Account = _account,
+            Passes = _account?.Passes,
+            OpenBrowser = OpenBrowser,
         };
         AddChild(_session);
-    }
-
-    private void RunCrew(CrewWindowOptions options)
-    {
-        // Without a screen a window has 64 × 64 pixels, and the credits would roll for half an hour.
-        if (DisplayServer.GetName() == "headless") GetWindow().Size = new Vector2I(1280, 720);
-        Start(options.Storage());
-        AddChild(new CrewWindow(() => _session!, options));
     }
 
     private async void RunPerf(string[] args)
@@ -257,44 +253,6 @@ public partial class Main : Node
             GD.Print("FAILED ", e);
         }
         Quit(code);
-    }
-
-    private void RunBot(string style, string[] args)
-    {
-        var from = (Option(args, "--from") ?? "").Split('/');
-        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        var errors = new ErrorCounter();
-        OS.AddLogger(errors);
-        FrameWatch? watch = null;
-        _session = new GameSession
-        {
-            Name = "Session",
-            Storage = new MemoryStorage(),
-            Seed = 12345,
-            Leave = () => { },
-            Quit = () => { },
-            Autoplay = new BotOptions
-            {
-                Style = style,
-                From = from[0].Length > 0 ? from[0] : null,
-                Stage = from.Length > 1 ? from[1] : null,
-                Until = Option(args, "--until") ?? "m2",
-            },
-            BotSpeed = int.Parse(Option(args, "--speed") ?? "1"),
-            Pictures = Option(args, "--pictures"),
-            BotDone = result =>
-            {
-                foreach (var note in result.Log) GD.Print($"{note.T,8:0.0}  {note.Kind} {note.What} {note.More}");
-                foreach (var error in result.Errors) GD.Print("ERROR IN STORY ", error);
-                watch?.Summary();
-                var failures = _session!.Failures;
-                foreach (var failure in failures) GD.Print("ERROR ", failure);
-                GD.Print($"{result.Result} after {result.T / 60:0.0} min of play, {errors.Count} errors of the engine {errors.First}");
-                Quit(result.Result == "ok" && result.Errors.Count == 0 && errors.Count == 0 && failures.Count == 0 ? 0 : 1);
-            },
-        };
-        AddChild(_session);
-        if (Array.IndexOf(args, "--watch") >= 0) AddChild(watch = new FrameWatch(_session));
     }
 
     /// <summary>Back to the main menu: a new session. The old one has saved itself.</summary>

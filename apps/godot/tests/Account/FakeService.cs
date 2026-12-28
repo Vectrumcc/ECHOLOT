@@ -68,18 +68,24 @@ internal sealed class FakeService : HttpMessageHandler
     public string Authorize(string link, Player? who)
     {
         var uri = new Uri(link);
-        Assert.Equal("/authorize", uri.AbsolutePath);
+        Require(uri.AbsolutePath, "^/authorize$");
         var q = uri.Query[1..].Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
-        Assert.Equal("godot", q["client"]);
-        Assert.Equal("S256", q["code_challenge_method"]);
-        Assert.Contains(q["lang"], new[] { "de", "en" });
-        Assert.Matches("^[A-Za-z0-9_-]{43}$", q["code_challenge"]);
-        Assert.Matches("^[A-Za-z0-9_-]{16,200}$", q["state"]);
-        Assert.Matches("^http://127\\.0\\.0\\.1:[0-9]{4,5}/callback$", q["redirect_uri"]);
+        Require(q["client"], "^godot$");
+        Require(q["code_challenge_method"], "^S256$");
+        Require(q["lang"], "^(de|en)$");
+        Require(q["code_challenge"], "^[A-Za-z0-9_-]{43}$");
+        Require(q["state"], "^[A-Za-z0-9_-]{16,200}$");
+        Require(q["redirect_uri"], "^http://127\\.0\\.0\\.1:[0-9]{4,5}/callback$");
         if (who is null) return $"{q["redirect_uri"]}?error=access_denied&state={q["state"]}";
         var code = "code" + new string('x', 38) + _codes.Count % 10;
         _codes[code] = (who, q["code_challenge"], q["redirect_uri"]);
         return $"{q["redirect_uri"]}?code={code}&state={q["state"]}";
+    }
+
+    /// <summary>Not an assertion of xUnit: the check AccountWay of the game uses this file as well.</summary>
+    private static void Require(string value, string pattern)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(value, pattern)) throw new InvalidOperationException($"\"{value}\" instead of {pattern}");
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
@@ -134,7 +140,7 @@ internal sealed class FakeService : HttpMessageHandler
             case ("PUT", "saves"):
                 return Put(p, parts[3], body!);
             case ("POST", "saves"):
-                Assert.Contains(parts[3], new[] { "journey", "crew" });
+                Require(parts[3], "^(journey|crew)$");
                 Aside(p, parts[3], Guid.Parse((string)body!["version"]!), body["data"]!.AsObject().ToJsonString());
                 return Say(HttpStatusCode.NoContent);
             default:

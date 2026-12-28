@@ -29,6 +29,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly Menus _menus;
     /// <summary>How to get aboard a ship.</summary>
     internal Boarding Boarding => _menus.Boarding;
+    /// <inheritdoc cref="Menus.AccountWaits"/>
+    internal bool AccountWaits => _menus.AccountWaits;
     private readonly MenuFlow _flow;
     private BootScreen? _boot;
     private Func<double> _loaded = () => 1;
@@ -237,7 +239,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (_boot is not { } boot) return;
         var before = boot.Gone;
-        boot.Tick(real, _begun, before ? 1 : _loaded());
+        boot.Tick(real, _begun && !_menus.Settling, before ? 1 : _loaded());
         // Whoever is choosing a language stays there, or the next Enter would begin the game.
         if (boot.Gone && !before && boot.OnLanguage && TopScreen is Shell menu) menu.GoToExtra();
         if (!boot.Over) return;

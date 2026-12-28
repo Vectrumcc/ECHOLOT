@@ -1,4 +1,5 @@
 using Echolot.Core;
+using Echolot.Core.Account;
 using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Ui;
@@ -21,9 +22,11 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
     public void MainMenu(string? open = null)
     {
         flow.ToMenu();
-        var shell = new Shell(title: true) { Foot = L("Am besten mit Kopfhörern und im Vollbild", "Best with headphones and in full screen") };
+        if (Gate()) return;
+        var best = L("Am besten mit Kopfhörern und im Vollbild", "Best with headphones and in full screen");
+        var shell = new Shell(title: true) { Foot = actions.Account is { } account ? [AccountTexts.SignedInAs(account.Email), best] : [best] };
         var save = actions.Saved();
-        shell.SetItems(MenuTexts.Main(save).Select(e => Item(e, e.Id switch
+        shell.SetItems(MenuTexts.Main(save, actions.Account is not null).Select(e => Item(e, e.Id switch
         {
             "continue" => () => Begin(actions.Continue),
             "new" when save is null => () => Begin(actions.NewGame),
@@ -34,6 +37,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
             "settings" => () => shell.ShowPane(SettingsPane(false)),
             "controls" => () => shell.ShowPane(ControlsPane()),
             "credits" => () => shell.ShowPane(SourcesPane()),
+            "signout" => () => Ask(shell, AccountTexts.SignOut, () => SignOut(Wish.SignOut)),
             "quit" => () => actions.Quit?.Invoke(),
             _ => throw new InvalidOperationException(e.Id),
         })), LanguageRow(false));
@@ -144,6 +148,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
 
     public void Tick(float real)
     {
+        FollowAccount(real);
         if (flow.Leaving && _main is { } menu && GodotObject.IsInstanceValid(menu)) menu.Presence = Mathf.Max(0, menu.Presence - real / 0.9f);
     }
 
@@ -280,7 +285,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         Settings.StoreLanguage(g.Storage);
         ui.PopAll();
         ui.Relabel();
-        if (ui.Booting && _main is null) return;
+        if (ui.Booting && _main is null && _gate is null) return;
         if (g.Crew is { } crew)
         {
             // Says goodbye and comes back aboard by itself: the berth stays.

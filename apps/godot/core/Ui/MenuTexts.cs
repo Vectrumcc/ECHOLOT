@@ -4,7 +4,7 @@ using Echolot.Core.Game;
 
 namespace Echolot.Core.Ui;
 
-/// <summary>Entry of a menu without what it does. Id: continue, new, crew, free, settings, controls, credits, resume, map, log, photo, menu, leave, quit.</summary>
+/// <summary>Entry of a menu without what it does. Id: continue, new, crew, free, settings, controls, credits, resume, map, log, photo, menu, leave, signout, quit.</summary>
 public sealed record MenuEntry(string Id, string Label, string? Hint = null, bool Disabled = false);
 
 /// <summary>A question before something is lost.</summary>
@@ -15,11 +15,12 @@ public sealed record Question(string Title, string Text, string Yes);
 public static class MenuTexts
 {
     public static string Cancel => Loc.L("Abbrechen", "Cancel");
-    private static MenuEntry Quit => new("quit", Loc.L("Beenden", "Quit"));
+    public static MenuEntry Quit => new("quit", Loc.L("Beenden", "Quit"));
 
     // ---------- Main menu ----------
 
-    public static List<MenuEntry> Main(SaveSummary? save)
+    /// <param name="account">Somebody is signed in and can sign out.</param>
+    public static List<MenuEntry> Main(SaveSummary? save, bool account = false)
     {
         var items = new List<MenuEntry>();
         if (save is not null) items.Add(new MenuEntry("continue", Loc.L("Fortsetzen", "Continue"), $"{save.Title}. {SavedOn(save)}"));
@@ -31,6 +32,7 @@ public static class MenuTexts
         items.Add(new MenuEntry("settings", Loc.L("Einstellungen", "Settings")));
         items.Add(new MenuEntry("controls", Loc.L("Steuerung", "Controls")));
         items.Add(new MenuEntry("credits", CreditsText.Title));
+        if (account) items.Add(AccountTexts.SignOutEntry);
         items.Add(Quit);
         return items;
     }

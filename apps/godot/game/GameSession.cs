@@ -1,6 +1,8 @@
 using Echolot.Core;
+using Echolot.Core.Account;
 using Echolot.Core.Audio;
 using Echolot.Core.Crew;
+using Echolot.Core.Crew.Net;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
@@ -32,6 +34,8 @@ public sealed partial class GameSession : Node
     private double _hiddenFor;
     private int _hiddenFrames;
     private bool _handedOver;
+    /// <summary>State of the account in which this game has last saved for somebody else.</summary>
+    private int _madeWay = -1;
 
     public GameCore G { get; private set; } = null!;
     public StorySystem Story { get; private set; } = null!;
@@ -46,6 +50,11 @@ public sealed partial class GameSession : Node
     public required Action Quit { get; init; }
     /// <summary>The ship this game belongs to; outlives the session.</summary>
     public CrewMemory Memory { get; init; } = new();
+    /// <summary>Who plays here, and whether they may. Null = nobody: a measurement or a test.</summary>
+    public IAccount? Account { get; init; }
+    /// <summary>For relays on the internet.</summary>
+    public Passes? Passes { get; init; }
+    public Action<string>? OpenBrowser { get; init; }
     /// <summary>The bot plays instead of a person; the result goes to BotDone.</summary>
     public BotOptions? Autoplay { get; init; }
     public Action<BotResult>? BotDone { get; init; }
@@ -183,6 +192,9 @@ public sealed partial class GameSession : Node
         Autosave = Save,
         LeaveGame = Leave,
         Memory = Memory,
+        OpenNet = way => Nets.OpenNet(way, Passes),
+        Account = Account,
+        OpenBrowser = OpenBrowser,
         Quit = Quit,
     };
 
@@ -208,6 +220,7 @@ public sealed partial class GameSession : Node
     {
         var unseen = _loaded && !Ui.Booting && Autoplay is null && Unseen();
         if (G.Crew is { } crew) Behind(crew, unseen, delta);
+        MakeWay();
         var hidden = unseen && G.Crew is null;
         if (hidden != _hidden)
         {
@@ -215,8 +228,18 @@ public sealed partial class GameSession : Node
             if (hidden) _sound.Engine.Suspend();
             else _sound.Engine.Resume();
         }
-        if (!hidden) Step(delta);
+        // Whoever signs in may have the browser in front of the game, which has to notice when that is done.
+        if (!hidden || Ui.AccountWaits) Step(delta);
         else _sound.Engine.Tick(delta); // until the fade is over
+    }
+
+    /// <summary>Another computer goes on with this journey as soon as it is saved here. The menus close the game afterwards.</summary>
+    private void MakeWay()
+    {
+        if (Account is not { Stand: Stand.Yielding } account || account.Version == _madeWay) return;
+        _madeWay = account.Version;
+        if (_loaded) Save();
+        account.Do(Wish.Yield);
     }
 
     /// <summary>

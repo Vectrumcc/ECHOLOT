@@ -166,6 +166,82 @@ async fn silent_lines() {
     assert!(closed.is_ok(), "still open");
 }
 
+/// Lines that ask for a lot and never read the answer.
+async fn deaf(port: u16, lines: usize) -> Vec<TcpStream> {
+    let request = b"GET /fonts/barlow-latin-400-normal.woff2 HTTP/1.1\r\nHost: x\r\n\r\n".repeat(400);
+    let mut all = Vec::new();
+    for _ in 0..lines {
+        let line = tokio::net::TcpSocket::new_v4().unwrap();
+        line.set_recv_buffer_size(4096).unwrap();
+        let mut line = line.connect(([127, 0, 0, 1], port).into()).await.unwrap();
+        tokio::time::timeout(Duration::from_millis(5), line.write_all(&request)).await.ok();
+        all.push(line);
+    }
+    all
+}
+
+fn open_lines(id: u32) -> usize {
+    let all = std::fs::read_dir(format!("/proc/{id}/fd")).unwrap();
+    all.filter(|f| {
+        f.as_ref().is_ok_and(|f| std::fs::read_link(f.path()).is_ok_and(|to| to.to_string_lossy().starts_with("socket:")))
+    })
+    .count()
+}
+
+#[tokio::test]
+async fn whoever_never_reads_loses_the_line() {
+    let w = World::new().await;
+    let id = w.services[0].child.id();
+    let before = open_lines(id);
+    let _lines = deaf(w.port(), 60).await;
+    for i in 0.. {
+        if open_lines(id) >= before + 50 {
+            break;
+        }
+        assert!(i < 50, "{before}, then {}", open_lines(id));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(40)).await;
+    assert!(open_lines(id) <= before + 5, "{before}, then {}", open_lines(id));
+}
+
+/// All places are taken, and nobody reads: it still ends when it is told to.
+#[tokio::test]
+async fn it_ends_even_when_it_is_full() {
+    let mut w = World::new().await;
+    let mut lines = Vec::new();
+    for _ in 0..1005 {
+        lines.push(TcpStream::connect(("127.0.0.1", w.port())).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let id = w.services[0].child.id().to_string();
+    assert!(std::process::Command::new("kill").arg(&id).status().unwrap().success());
+    for _ in 0..120 {
+        if let Some(status) = w.services[0].child.try_wait().unwrap() {
+            assert!(status.success());
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("still running");
+}
+
+/// Without a proxy in between, one computer cannot take all the places.
+#[tokio::test]
+async fn one_computer_gets_so_many_lines() {
+    let mut w = World::empty().await;
+    w.start(&[("TRUSTED_PROXY", "192.0.2.1")]).await;
+    let mut lines = Vec::new();
+    for _ in 0..100 {
+        lines.push(TcpStream::connect(("127.0.0.1", w.port())).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(http(w.port(), "GET", "/healthz", &[], b"").await.is_err());
+    lines.truncate(50);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    http(w.port(), "GET", "/healthz", &[], b"").await.unwrap().expect(200);
+}
+
 #[tokio::test]
 async fn too_many_requests_of_one_game() {
     let w = World::new().await;
