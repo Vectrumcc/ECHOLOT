@@ -5,8 +5,8 @@ export type Slot = 'journey' | 'crew' | 'crews'; const SLOTS: Slot[] = ['journey
 export type Start = 'on' | 'offline' | 'old' /* Stand aus einer neueren Fassung des Spiels */ | End;
 /** null = nicht erreichbar */ export type Reply = { code: number; body: any; /** Sekunden */ later?: number } | null;
 interface Box { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
-/** Fristen in ms: Hochladen je Platz, Frage nach dem Zug, längste Pause ohne Verbindung, neuer Versuch beim Start, Warten auf den Zug */ const PACE = { every: 5000, ask: 3000, most: 30000, again: 1000, wait: 500 };
-export interface Options { storage: Box | null; send(method: string, path: string, body?: unknown, last?: boolean): Promise<Reply>; /** jetzt sichern, was sonst erst beim nächsten Speicherpunkt käme */ save(): void; end(why: End): void; /** Missionen, die dieses Spiel kennt */ missions: readonly string[]; /** Zug, den die Seite vor dem Neuladen hatte */ turn?: string | null; clock?: () => number; pace?: typeof PACE }
+/** Fristen in ms: Hochladen je Platz, Frage nach dem Zug, längste Pause ohne Verbindung, neuer Versuch beim Start, Warten auf den Zug, Blick auf die Uhr, ab dieser Lücke hat der Rechner geschlafen (verdeckte Tabs kommen nur einmal in der Minute dran) */ const PACE = { every: 5000, ask: 3000, most: 30000, again: 1000, wait: 500, tick: 10000, nap: 90000 };
+export interface Options { storage: Box | null; send(method: string, path: string, body?: unknown, last?: boolean): Promise<Reply>; /** jetzt sichern, was sonst erst beim nächsten Speicherpunkt käme */ save(): void; end(why: End): void; /** Missionen, die dieses Spiel kennt */ missions: readonly string[]; /** Zug, den die Seite vor dem Neuladen hatte */ turn?: string | null; clock?: () => number; pace?: Partial<typeof PACE> }
 /** Stand eines Platzes. Geändert ist er, solange `version` nicht `base` ist */ interface Note { /** hatte der Dienst zuletzt */ base: string | null; version: string | null; /** zuletzt gespielt, nach der Uhr des Dienstes */ at: number; /** nach der eigenen Uhr, der Unterschied war unbekannt */ raw?: 1; keep?: 'new' | 'aside'; /** hinausgegangen, Antwort noch offen */ sent?: string[]; data: any }
 /** kommt zu den früheren Ständen */ interface Lost { slot: Slot; version: string; at: number; data: any }
 interface Save { version: string; played_at: number; data: any }
@@ -15,8 +15,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 export class Sync {
   readonly turn: string; private state: 'start' | 'on' | 'offline' | 'over' = 'start'; private diff: number | null = null; private pace: typeof PACE; private clock: () => number; private memory: Partial<Record<Slot, Note>> = {}; private lostMemory: Lost[] | null = null;
-  private busy: Partial<Record<Slot, Promise<void>>> = {}; private sentAt: Partial<Record<Slot, number>> = {}; private timers: Partial<Record<Slot, ReturnType<typeof setTimeout>>> = {}; /** Fassung, die der Dienst nicht nimmt */ private refused: Partial<Record<Slot, string | null>> = {}; /** seit dem letzten Hochladen begann eine neue Reise */ private renewed: Partial<Record<Slot, boolean>> = {}; private asking: ReturnType<typeof setTimeout> | undefined; /** eine Frage ist unterwegs */ private talking = false; /** danach gleich noch einmal */ private again = false; private fails = 0; /** Zeit des Dienstes, zu der dieses Spiel zuletzt sicher am Zug war */ private sure = 0; /** gesetzt, sobald der Zug oder die Sitzung verloren ist: Länger hat hier niemand gespielt */ private until: number | null = null; private ending = false; private clearing: Promise<void> | null = null;
-  constructor(readonly account: string, private o: Options) { this.turn = o.turn ?? uuid(); this.pace = o.pace ?? PACE; this.clock = o.clock ?? Date.now; }
+  private busy: Partial<Record<Slot, Promise<void>>> = {}; private sentAt: Partial<Record<Slot, number>> = {}; private timers: Partial<Record<Slot, ReturnType<typeof setTimeout>>> = {}; /** Fassung, die der Dienst nicht nimmt */ private refused: Partial<Record<Slot, string | null>> = {}; /** seit dem letzten Hochladen begann eine neue Reise */ private renewed: Partial<Record<Slot, boolean>> = {}; private asking: ReturnType<typeof setTimeout> | undefined; /** eine Frage ist unterwegs */ private talking = false; /** danach gleich noch einmal */ private again = false; private fails = 0; /** Zeit des Dienstes, zu der dieses Spiel zuletzt sicher am Zug war */ private sure = 0; /** gesetzt, sobald der Zug oder die Sitzung verloren ist: Länger hat hier niemand gespielt */ private until: number | null = null; /** letzter Blick auf die eigene Uhr */ private seen = 0; private heart: ReturnType<typeof setInterval> | undefined; /** seit diesem Blick hat der Rechner geschlafen, und der Dienst hat den Zug noch nicht wieder bestätigt */ private slept: number | null = null; private ending = false; private clearing: Promise<void> | null = null;
+  constructor(readonly account: string, private o: Options) { this.turn = o.turn ?? uuid(); this.pace = { ...PACE, ...o.pace }; this.clock = o.clock ?? Date.now; }
 
   // ---------- Speicher dieses Browsers ----------
   private key(k: string) { return `${k}@${this.account}`; }
@@ -28,7 +28,9 @@ export class Sync {
   /** ein anderer Tab hat etwas gespeichert */ stored(k: string | null) { if (k === this.key('echolot.turn') && !this.mine() && (this.state === 'on' || this.state === 'offline')) this.end('taken'); }
   /** Merkt sich dieser Browser etwas? */ get lasting(): boolean { return this.state === 'on' || (this.lasts ??= this.store('echolot.test', 1) && this.store('echolot.test', null)); } private lasts: boolean | undefined;
   /** Hat eine neuere Fassung des Spiels das geschrieben? Andere Form oder eine Mission, die es hier nicht gibt */ private newer(d: any): boolean { const own = (s: any) => s?.v > 1 || (s?.v === 1 && !s.done && typeof s.step === 'string' && !this.o.missions.includes(s.step)); return Array.isArray(d) ? d.some((f) => this.newer(f)) : own(d) || own(d?.save); }
-  /** Wann wurde das gespielt, was jetzt gesichert wird? Ein Rechner, der eine Nacht geschlafen hat, hat in der Zeit nicht gespielt */ private stamp(was: number) { return Math.max(was, this.until ?? (this.state === 'on' && !this.fails ? Math.min(this.now(), this.sure + this.pace.most) : this.now())); }
+  /** Steht zwischen zwei Blicken eine Lücke, hat der Rechner geschlafen. Es zählt die Uhr des Rechners: performance.now() steht im Schlaf mancherorts still */ private look() { const t = this.clock(); if (t - this.seen > this.pace.nap) this.slept ??= this.seen; this.seen = t; }
+  /** Der Dienst hat den Zug bestätigt: Bis jetzt spielt hier jemand, und niemand sonst */ private confirmed() { this.sure = this.now(); this.slept = null; this.seen = this.clock(); }
+  /** Wann wurde das gespielt, was jetzt gesichert wird? Wer geschlafen hat, hat in der Zeit nicht gespielt: Sein Stand soll keinen schlagen, der inzwischen woanders entstand */ private stamp(was: number) { this.look(); return Math.max(was, this.until ?? (this.slept === null ? this.now() : Math.round(this.slept + (this.diff ?? 0)))); }
   private now() { return Math.round(this.clock() + (this.diff ?? 0)); }
   private lost(): Lost[] { const l = this.lostMemory ?? this.load('echolot.earlier'); return Array.isArray(l) ? l : []; }
   private setLost(l: Lost[]) { this.lostMemory = this.store('echolot.earlier', l.length ? l.slice(-20) : null) ? null : l; }
@@ -49,13 +51,13 @@ export class Sync {
     if (SLOTS.some((s) => this.newer(this.read(s).data))) return 'old'; const t0 = this.clock(); let tries = 0;
     for (; ;) {
       const r = await this.o.send('POST', '/api/play', { turn: this.turn });
-      if (r?.code === 200) { const s = r.body?.saves ?? {}; if (typeof r.body?.now === 'number') this.diff = r.body.now - this.clock(); this.sure = this.now(); if (SLOTS.some((k) => this.newer(s[k]?.data))) { void this.o.send('DELETE', `/api/play/${this.turn}`); return 'old'; } this.take(); this.settle(s); this.state = 'on'; this.asking = setTimeout(() => void this.ask(), this.pace.ask); for (const k of SLOTS) this.plan(k); void this.clearLost(); return 'on'; }
+      if (r?.code === 200) { const s = r.body?.saves ?? {}; if (typeof r.body?.now === 'number') this.diff = r.body.now - this.clock(); this.confirmed(); if (SLOTS.some((k) => this.newer(s[k]?.data))) { void this.o.send('DELETE', `/api/play/${this.turn}`); return 'old'; } this.take(); this.settle(s); this.state = 'on'; this.asking = setTimeout(() => void this.ask(), this.pace.ask); for (const k of SLOTS) this.plan(k); void this.clearLost(); return 'on'; }
       const left = t0 + 30000 - this.clock(); /* so lange lässt der Dienst niemanden warten */ if (left > 0 && (r?.code === 202 || r?.code === 429)) { if (r.code === 202) tries = 0; await sleep(r.code === 202 ? this.pace.wait : Math.min(left, (r.later ?? 1) * 1000)); continue; } if (r?.code === 410) return 'taken'; if (r?.code === 401) return 'out';
       if (++tries >= 3 || this.clock() - t0 > 12000) return 'offline'; await sleep(this.pace.again);
     }
   }
   /** Ohne Verbindung spielen, bis zum nächsten Start */ offline() { this.take(); this.state = 'offline'; }
-  private take() { if (!this.store('echolot.turn', this.turn)) this.store('echolot.turn', null); }
+  private take() { this.seen = this.clock(); clearInterval(this.heart); this.heart = setInterval(() => this.look(), this.pace.tick); if (!this.store('echolot.turn', this.turn)) this.store('echolot.turn', null); }
   /** Die Regeln am Anfang: wer hat was, und was gilt */
   private settle(s: Partial<Record<Slot, Save | null>>) {
     if (s.crew?.data && !(s.crew.data.at >= s.crew.played_at)) s = { ...s, crew: { ...s.crew, data: { ...s.crew.data, at: s.crew.played_at } } }; /* auf der Kontoseite zurückgeholt */
@@ -95,7 +97,7 @@ export class Sync {
   /** Wie lange bis zur nächsten Frage? null = es ist vorbei */
   private async question(): Promise<number | null> {
     const r = await this.o.send('GET', `/api/play/${this.turn}`); if (this.state !== 'on') return null;
-    if (r?.code === 200) { const back = this.fails > 0; this.fails = 0; if (typeof r.body?.now === 'number') this.diff = r.body.now - this.clock(); this.sure = this.now(); if (r.body?.wanted) { await this.hand(); return null; } for (const k of SLOTS) this.plan(k); if (back || this.lost().length) void this.clearLost(); }
+    if (r?.code === 200) { const back = this.fails > 0; this.fails = 0; if (typeof r.body?.now === 'number') this.diff = r.body.now - this.clock(); this.confirmed(); if (r.body?.wanted) { await this.hand(); return null; } for (const k of SLOTS) this.plan(k); if (back || this.lost().length) void this.clearLost(); }
     else if (r?.code === 410) { this.until = this.sure; /* Was noch offen ist, legt der Dienst zu den früheren Ständen */ this.keep(); await Promise.all((['journey', 'crew'] as Slot[]).filter((k) => this.open(k)).map((k) => this.o.send('PUT', `/api/saves/${k}`, this.body(k).body))); this.end('taken'); return null; } else if (r?.code === 401) { this.end('out'); return null; } else this.fails++;
     return Math.min(this.pace.most, r?.later ? r.later * 1000 : this.pace.ask * 2 ** this.fails);
   }
@@ -108,7 +110,7 @@ export class Sync {
   private end(why: End) { if (this.state === 'over' || this.ending) return; this.ending = true; if (why === 'out' && this.mine()) { this.until = this.sure; this.keep(); } this.stop(); this.o.end(why); }
 
   // ---------- Ende ----------
-  /** hört auf zu fragen und zu schreiben */ stop() { this.state = 'over'; clearTimeout(this.asking); for (const k of SLOTS) clearTimeout(this.timers[k]); }
+  /** hört auf zu fragen und zu schreiben */ stop() { this.state = 'over'; clearTimeout(this.asking); clearInterval(this.heart); for (const k of SLOTS) clearTimeout(this.timers[k]); }
   /** Vor dem Abmelden oder Schließen: false = es ist nicht alles oben. Der Zug ist danach frei */ async finish(): Promise<boolean> { if (this.state !== 'on') return !SLOTS.some((k) => this.read(k).version !== this.read(k).base) && !this.lost().length; const ok = await this.flush(3000); if (ok && this.state === 'on') { await this.o.send('DELETE', `/api/play/${this.turn}`); this.stop(); } return ok; }
   /** Die Seite ist verdeckt: sichern und gleich hinaus, damit ein anderer Rechner genau hier weitermacht */ hide() { if (this.state !== 'on' || !this.mine()) return; this.keep(); for (const k of SLOTS) if (this.open(k)) { clearTimeout(this.timers[k]); delete this.timers[k]; void this.upload(k, true); } }
   /** Die Seite schließt: Offenes hinaus, auf Antworten wartet niemand mehr. Gibt den Zug zurück, den die nächste Seite dieses Tabs übernimmt, sonst ist er frei */
