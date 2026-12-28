@@ -2,14 +2,14 @@
 //   npm run build && node tests/net-browser.mjs --suite lan       drei Browserprofile über start.mjs: 60 s verdeckt (Mitglied, dann Host), neu laden, Vermittlung fort und wieder da
 //   … --suite tab          drei Fenster eines Browsers, ohne Vermittlung (nur mit ?dev)
 // --hide 60 (Sekunden verdeckt) · --shot datei.jpg (am Ende ein gezeichnetes Bild) · --log
-import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { launch } from './chrome.mjs'; import { fakeLogin } from './fakelogin.mjs';
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { launch } from './chrome.mjs'; import { fakeLogin, scratchHome } from './fakelogin.mjs';
 const A = process.argv.slice(2), has = (n) => A.includes('--' + n), opt = (n, d) => { const i = A.indexOf('--' + n); return i < 0 || !A[i + 1] ? d : A[i + 1]; }, root = path.resolve(import.meta.dirname, '..'), suite = opt('suite', 'lan'), HIDE = +opt('hide', 60), T0 = Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0; const log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1).padStart(6), ...a), ok = (what, yes, more = '') => { if (!yes) bad++; log(yes ? 'ok    ' : 'FEHLER', what, more); return yes; };
 if (!fs.existsSync(path.join(root, 'dist/index.html'))) { console.error('Erst bauen: npm run build'); process.exit(1); }
 
 // ---------- Vermittlung ----------
-const port = 4300 + (process.pid % 400); let srv = null; const login = await fakeLogin();
-const serve = () => new Promise((res, no) => { const c = (srv = spawn(process.execPath, ['start.mjs', '--no-open'], { cwd: root, env: { ...process.env, PORT: String(port), LOGIN_URL: login.url }, stdio: ['ignore', 'pipe', 'pipe'] })); let t = ''; const d = (x) => { t += x; if (t.includes(`127.0.0.1:${port}`)) res(c); }; c.stdout.on('data', d); c.stderr.on('data', d); c.on('exit', () => no(new Error('start.mjs endet: ' + t))); }), halt = () => new Promise((r) => { srv.on('exit', r); srv.kill('SIGKILL'); });
+const port = 4300 + (process.pid % 400); let srv = null; const login = await fakeLogin(), HOME = scratchHome();
+const serve = () => new Promise((res, no) => { const c = (srv = spawn(process.execPath, ['start.mjs', '--no-open'], { cwd: root, env: { ...process.env, ...HOME, PORT: String(port), LOGIN_URL: login.url }, stdio: ['ignore', 'pipe', 'pipe'] })); let t = ''; const d = (x) => { t += x; if (t.includes(`127.0.0.1:${port}`)) res(c); }; c.stdout.on('data', d); c.stderr.on('data', d); c.on('exit', () => no(new Error('start.mjs endet: ' + t))); }), halt = () => new Promise((r) => { srv.on('exit', r); srv.kill('SIGKILL'); });
 process.on('exit', () => srv?.kill('SIGKILL'));
 
 // ---------- in der Seite ----------

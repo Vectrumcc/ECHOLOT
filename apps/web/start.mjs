@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ECHOLOT starten: node start.mjs  (braucht nur Node ≥ 18, keine Installation). Gespielt wird mit einem Konto; das Internet braucht nur das Anmelden und das Abgleichen der Spielstände
 // Auf einem Server hinter einem Proxy mit https: PUBLIC_URL=https://echolot.example.com (nur unter dieser Adresse gibt es dort die Vermittlung), im Container dazu LISTEN=0.0.0.0. Ein eigener Anmeldedienst (server/login): LOGIN_URL. Siehe Dockerfile und README
-import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url'; import { spawn } from 'node:child_process';
+import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url'; import { spawn } from 'node:child_process';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist'), index = path.join(root, 'index.html');
 if (!fs.existsSync(path.join(root, 'index.html'))) { console.error('Ordner "dist" fehlt. Einmalig bauen mit: npm install && npm run build\nFolder "dist" is missing. Build it once with: npm install && npm run build'); process.exit(1); }
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webm': 'audio/webm', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.bin': 'application/octet-stream' };
@@ -11,6 +11,7 @@ const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs
 const ip = (a) => String(a ?? '').replace(/^::ffff:/, ''), loop = (a) => ip(a).startsWith('127.');
 // Mit PUBLIC_URL zählt auch die öffentliche Adresse. Den Rechner des Mitspielers nennt dann der Proxy (letzter Eintrag in X-Forwarded-For)
 const PUB = (() => { const t = process.env.PUBLIC_URL; if (!t) return null; try { const u = new URL(t); if (/^https?:$/.test(u.protocol)) return u; } catch { /* Meldung unten */ } console.error(`PUBLIC_URL muss eine ganze Adresse sein, zum Beispiel https://echolot.example.com, nicht: ${t}\nPUBLIC_URL must be a full address, for example https://echolot.example.com, not: ${t}`); process.exit(1); })(), viaPub = (q) => !!PUB && q.headers.host === PUB.host;
+const LISTEN = process.env.LISTEN || '127.0.0.1';
 const hostOk = (q) => { if (viaPub(q)) return true; const a = ip(q.socket.localAddress), m = /^([a-z0-9.]{1,64})(?::(\d{1,5}))?$/i.exec(q.headers.host ?? ''); return !!m && +(m[2] ?? 80) === q.socket.localPort && (m[1] === a || (loop(a) && m[1].toLowerCase() === 'localhost')); };
 const sameSite = (q) => hostOk(q) && q.headers.origin === (viaPub(q) ? PUB.origin : 'http://' + q.headers.host);
 
@@ -24,8 +25,17 @@ const service = (method, p, { token, body, ms = 10000 } = {}, again = true) => n
   }), timer = setTimeout(() => { again = false; q.destroy(); done(null); }, ms), done = (x) => { clearTimeout(timer); res(x); };
   /* eine alte Verbindung, die der Dienst gerade schloss */ q.on('error', () => { if (again && q.reusedSocket) { clearTimeout(timer); res(service(method, p, { token, body, ms }, false)); } else done(null); }); q.end(body);
 });
-/** Geprüfte Spieler bleiben bekannt, solange dieses Programm läuft: Sie spielen auch, wenn der Dienst gerade fort ist */ const known = new Map(), /** Kekse, die der Dienst nicht kennt */ strange = new Map(), asking = new Map(), MINUTE = 60000, hash = (t) => crypto.createHash('sha256').update(t).digest('base64url'), put = (m, k, v, most) => { m.delete(k); m.set(k, v); if (m.size > most) m.delete(m.keys().next().value); };
-const forget = (token) => { const id = hash(token); known.delete(id); put(strange, id, Date.now(), 5000); for (const c of socks) if (c.token === token) c.s.destroy(); };
+/** Auf dem eigenen Rechner überdauern die letzten geprüften Spieler einen Neustart, damit die Kopie auch ohne Internet startet: ~/.echolot/known.json, nur für den Benutzer lesbar. Darin steht der Hash der Sitzung, nie die Sitzung selbst; herein kommt nur der Browser, der sie im Keks hat. Auf einem Server nie. Was mit der Datei nicht stimmt, zählt als nicht gemerkt */
+const KEPT = (() => { if (PUB || !/^(127(\.\d+){3}|localhost|::1)$/i.test(LISTEN)) return null; try { const d = os.homedir(); return path.isAbsolute(d) ? path.join(d, '.echolot', 'known.json') : null; } catch { return null; } })(), DAYS = 90 * 864e5;
+const kept = () => { try { if (!KEPT || fs.statSync(KEPT).size > 65536) return []; const l = JSON.parse(fs.readFileSync(KEPT, 'utf8')).players, t = Date.now(); return l.filter((x) => x && /^[\w-]{43}$/.test(x.session) && typeof x.account === 'string' && /^[\w-]{1,64}$/.test(x.account) && typeof x.email === 'string' && x.email.length < 320 && typeof x.login === 'string' && Number.isFinite(x.at) && t - x.at < DAYS).map((x) => ({ session: x.session, login: x.login, account: x.account, email: x.email, at: Math.min(x.at, t) })); } catch { return []; } };
+/** Merkt sich einen Spieler (oder vergisst ihn: k = null). Andere Fenster dieses Programms schreiben in dieselbe Datei */
+const keep = (session, k) => {
+  if (!KEPT) return; const l = kept(), was = l.find((x) => x.session === session); if (k ? was && was.account === k.account && was.email === k.email && was.login === LOGIN.origin && Date.now() - was.at < 3600000 : !was) return;
+  const tmp = `${KEPT}.${process.pid}`; try { fs.mkdirSync(path.dirname(KEPT), { recursive: true, mode: 0o700 }); fs.chmodSync(path.dirname(KEPT), 0o700); fs.rmSync(tmp, { force: true }); fs.writeFileSync(tmp, JSON.stringify({ players: [...l.filter((x) => x !== was), ...(k ? [{ session, login: LOGIN.origin, account: k.account, email: k.email, at: Date.now() }] : [])].slice(-8) }), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, KEPT); }
+  catch { for (const f of k ? [tmp] : [tmp, KEPT] /* lieber alle vergessen als einen Abgemeldeten behalten */) try { fs.rmSync(f, { force: true }); } catch { /* dann eben nicht */ } }
+};
+/** Geprüfte Spieler bleiben bekannt, solange dieses Programm läuft: Sie spielen auch, wenn der Dienst gerade fort ist */ const known = new Map(kept().filter((x) => x.login === LOGIN.origin).map((x) => [x.session, { account: x.account, email: x.email, until: 0 }])), /** Kekse, die der Dienst nicht kennt */ strange = new Map(), asking = new Map(), MINUTE = 60000, hash = (t) => crypto.createHash('sha256').update(t).digest('base64url'), put = (m, k, v, most) => { m.delete(k); m.set(k, v); if (m.size > most) m.delete(m.keys().next().value); };
+const forget = (token) => { const id = hash(token); known.delete(id); keep(id, null); put(strange, id, Date.now(), 5000); for (const c of socks) if (c.token === token) c.s.destroy(); };
 /** { account, email }, 'out' = keine Sitzung, 'down' = der Dienst antwortet nicht und der Spieler ist hier unbekannt */
 const check = (token) => {
   if (!token) return 'out'; const id = hash(token), k = known.get(id), t = Date.now(); if (k && t < k.until) return k; if (t - (strange.get(id) ?? 0) < MINUTE) return 'out'; const a = asking.get(id); if (a) return a; if (!k && asking.size > 200) return 'down';
@@ -34,7 +44,7 @@ const check = (token) => {
     const old = known.get(id); if (!old) return 'down'; old.until = Date.now() + MINUTE; return old; });
   asking.set(id, p); return p;
 };
-const knows = (token, o) => { const k = { account: o.account, email: String(o.email ?? ''), until: Date.now() + MINUTE }; strange.delete(hash(token)); put(known, hash(token), k, 20000); return k; };
+const knows = (token, o) => { const k = { account: o.account, email: String(o.email ?? ''), until: Date.now() + MINUTE }; strange.delete(hash(token)); put(known, hash(token), k, 20000); keep(hash(token), k); return k; };
 // Kekse gelten für alle Ports eines Rechners, darum steht er im Namen. Mit https sorgt __Host- dafür, dass keine Nachbarseite sie setzen kann
 const cookieName = (q, what) => (viaPub(q) && PUB.protocol === 'https:' ? `__Host-echolot-${what}` : `echolot-${what}-${q.socket.localPort}`), cookie = (q, what, form) => { if (!hostOk(q)) return ''; const n = cookieName(q, what) + '='; for (const c of String(q.headers.cookie ?? '').split(';')) { const t = c.trim(); if (t.startsWith(n) && form.test(t.slice(n.length))) return t.slice(n.length); } return ''; };
 const bake = (q, what, value, seconds) => `${cookieName(q, what)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${cookieName(q, what).startsWith('__Host-') ? '; Secure' : ''}`, sessionOf = (q) => cookie(q, 'session', /^[\w-]{20,200}$/);
@@ -129,7 +139,7 @@ async function upgrade(q, s, head) {
 const srv = http.createServer((q, r) => void handle(q, r).catch(() => r.destroy())).on('upgrade', (q, s, head) => void upgrade(q, s, head).catch(() => s.destroy()));
 const say = (u) => console.log(`\n  ECHOLOT läuft:       ${u}\n  ECHOLOT is running:  ${u}\n\n  Dieses Fenster offen lassen, solange du spielst. Beenden mit Strg+C\n  Keep this window open while you play. Press Ctrl+C to quit\n`);
 const open = (u) => { if (process.argv.includes('--no-open')) return; const c = process.platform === 'darwin' ? ['open', [u]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : ['xdg-open', [u]]; try { spawn(c[0], c[1], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch { /* Browser bitte selbst öffnen */ } };
-const LISTEN = process.env.LISTEN || '127.0.0.1'; let port = +(process.env.PORT || 4280); const first = port, addr = (n) => `http://127.0.0.1:${n}/`;
+let port = +(process.env.PORT || 4280); const first = port, addr = (n) => `http://127.0.0.1:${n}/`;
 // Läuft ECHOLOT schon, wird dieselbe Adresse benutzt: Spielstand und Einstellungen hängen im Browser an ihr
 const mine = (n) => new Promise((res) => { const q = http.request(addr(n), { method: 'HEAD', timeout: 1500 }, (a) => { a.resume(); res(a.headers['x-echolot'] === '1'); }); q.on('error', () => res(false)); q.on('timeout', () => { q.destroy(); res(false); }); q.end(); });
 srv.on('error', async (e) => {

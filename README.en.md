@@ -49,7 +49,7 @@ First press Ctrl+C to quit any ECHOLOT that is still running, otherwise the old 
 
 To play you need an account: an e-mail address and a password. When you create it you get a mail with six digits. After that your journey goes on where you stopped on every computer, in the browser and in the program for the computer.
 
-- **Without internet** you can go on playing once you have signed in on this computer. Your progress is saved here and synced the next time you start with a connection. In the browser `start.mjs` has to be still running for this: it only remembers until it is closed who is signed in.
+- **Without internet** you can go on playing once you have signed in on this computer. Your progress is saved here and synced the next time you start with a connection. In the browser this works with your own copy (`node start.mjs`): it remembers on this computer for 90 days who was signed in.
 - **On two computers at once** you can't play. Whoever joins goes on; the other one saves first and says so. A second tab counts too.
 - **Earlier saves** can be brought back on the page of your account. There you also change your e-mail address and password, download your data or delete the account.
 - **Signing out** removes the saves from this computer. They stay in your account.

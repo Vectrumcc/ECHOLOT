@@ -49,7 +49,7 @@ Beende vorher mit Strg+C ein ECHOLOT, das noch läuft, sonst öffnet sich wieder
 
 Zum Spielen brauchst du ein Konto: eine E-Mail-Adresse und ein Passwort. Beim Anlegen bekommst du eine Mail mit sechs Ziffern. Danach geht deine Reise auf jedem Computer dort weiter, wo du aufgehört hast, im Browser und im Programm für den Computer.
 
-- **Ohne Internet** spielst du weiter, sobald du dich auf diesem Computer einmal angemeldet hast. Dein Fortschritt wird hier gespeichert und beim nächsten Start mit Verbindung abgeglichen. Im Browser muss dafür `start.mjs` noch laufen: Es merkt sich nur bis zum Beenden, wer angemeldet ist.
+- **Ohne Internet** spielst du weiter, sobald du dich auf diesem Computer einmal angemeldet hast. Dein Fortschritt wird hier gespeichert und beim nächsten Start mit Verbindung abgeglichen. Im Browser geht das mit deiner eigenen Kopie (`node start.mjs`): Sie merkt sich auf diesem Computer 90 Tage lang, wer angemeldet war.
 - **An zwei Computern zugleich** geht es nicht. Wer dazukommt, spielt weiter; der andere speichert vorher und zeigt das an. Auch ein zweiter Tab zählt.
 - **Frühere Spielstände** holst du auf der Seite deines Kontos zurück. Dort änderst du auch E-Mail-Adresse und Passwort, lädst deine Daten herunter oder löschst das Konto.
 - **Abmelden** entfernt die Spielstände von diesem Computer. In deinem Konto bleiben sie.
