@@ -22,12 +22,13 @@ use tokio::sync::mpsc;
 use crate::db::Db;
 use crate::limits::Limits;
 use crate::mail::{Mail, Post};
-use crate::secrets::Passwords;
+use crate::secrets::{Keys, Passwords};
 use crate::settings::Settings;
 
 /// What every request needs.
 pub struct Service {
     settings: Settings,
+    keys: Keys,
     db: Db,
     limits: Limits,
     passwords: Passwords,
@@ -80,7 +81,8 @@ async fn run() -> Result<(), String> {
     }
     let tidy = tokio::spawn(db::housekeeping::run(settings.owner.clone(), post.clone()));
     let (mails, sending) = post.start();
-    let service = Service { settings, db, limits: Limits::default(), passwords: Passwords::new(), mails };
+    let keys = Keys::new(&settings.pass_secret);
+    let service = Service { settings, keys, db, limits: Limits::default(), passwords: Passwords::new(), mails };
     server::serve(listener, Arc::new(service)).await;
     tidy.abort();
     // The last mails still go out, but the end does not wait for them forever.

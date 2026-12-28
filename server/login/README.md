@@ -72,21 +72,26 @@ Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` 
 
 | What | How often |
 |---|---|
-| Wrong passwords | 10 in 15 minutes for an e-mail address, 40 tries in 15 minutes from one computer |
-| Wrong digits | 5 for one mail code, 10 an hour for an e-mail address, 40 tries in 15 minutes from one computer |
-| Mails | 3 for one sign-up, 6 an hour and 12 a day to an e-mail address; 15 sign-ups and 20 other mails an hour from one computer |
+| Wrong passwords | For one e-mail address 10 in 15 minutes from one computer, and 60 an hour from all strangers together. 40 tries in 15 minutes from one computer, whatever the address |
+| Wrong digits | 5 for one mail code, 40 tries in 15 minutes from one computer |
+| Mails | To one e-mail address 6 a day from one computer, and 12 a day from all strangers together. 3 for one sign-up. 15 sign-ups and 20 other mails an hour from one computer |
+| A browser that has signed in to the account before | 10 wrong passwords in 15 minutes and 12 mails a day, counted for this browser alone |
+| Whoever is signed in | 10 wrong passwords in 15 minutes and 6 mails a day, counted for the account |
 | Requests of a game | 600 a minute |
 | Passwords being checked | 2 at once, 40 waiting |
 | Size | 64 KB for a save, 8 KB for a form |
 | Time | 30 seconds for a request, 1000 lines at once |
 
-They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A limit only slows down and never locks for good: after too many wrong passwords "Forgotten password" leads in at once. Somebody who keeps trying with a foreign address can use up its mails too; then its owner has to wait up to a day to sign in anew. Games that are signed in already go on. A whole household counts as one computer, also with IPv6.
+They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A whole household counts as one computer, also with IPv6.
+
+Strangers cannot keep the owner of an account out: one computer alone never uses up what is left for the others, and a browser that has signed in before has limits of its own. It is recognised by a cookie that stays after signing out and opens nothing. One weakness remains: while many computers attack the same address at the same time, its owner cannot sign in from a computer or browser that is new to the account. It has to wait until the attack is over, for the password up to an hour, for a mail up to a day. Games that are signed in already go on.
 
 ## What is stored, and for how long
 
 - the e-mail address, the password as a hash (Argon2id, 64 MiB, 3 passes), language, and the day of the last use
-- where the player is signed in, until 90 days after the last use
+- where the player is signed in, until 90 days after the last use. The browser keeps a cookie for 400 days that says it was here before
 - the saves; the last ten hours of play; and for 90 days whatever was set aside or replaced by a new journey, at most a hundred for each slot
+- for at most a day, how often somebody tried an e-mail address. Address and computer are only there as a hash with a secret key
 - nothing else: no names, no addresses of computers, no statistics
 
 Accounts that nobody uses for two years are deleted, with a mail 30 days before. On the account page (`/account`) players bring earlier saves back, change their e-mail address and password, sign out everywhere, download everything and delete the account with all that belongs to it.

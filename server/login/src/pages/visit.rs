@@ -11,6 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use url::form_urlencoded;
+use uuid::Uuid;
 
 use super::goal::Goal;
 use super::texts::{Lang, soon};
@@ -23,13 +24,18 @@ use crate::server::{Peer, sender};
 /// A page and its forms need little; everything longer is not from one of our pages.
 const MOST_FORM: usize = 8 * 1024;
 
-/// Cookies. `Mail` belongs to the six digits, `Form` to the token in every form.
+/// Cookies. `Mail` belongs to the six digits, `Form` to the token in every form. `Known` stays after signing out and says which accounts
+/// this browser has signed in to before; it opens nothing and only gives it limits of its own (tries.rs).
 #[derive(Clone, Copy)]
 pub enum Cookie {
     Session,
     Mail,
     Form,
+    Known,
 }
+
+/// So many accounts a browser remembers.
+const MOST_KNOWN: usize = 5;
 
 pub struct Visit {
     pub app: App,
@@ -84,6 +90,7 @@ impl Visit {
             Cookie::Session => "echolot-login",
             Cookie::Mail => "echolot-mail",
             Cookie::Form => "echolot-form",
+            Cookie::Known => "echolot-known",
         };
         if self.app.settings.https() { format!("__Host-{name}") } else { name.to_owned() }
     }
@@ -95,10 +102,43 @@ impl Visit {
             Cookie::Session => "; Max-Age=7776000",
             Cookie::Mail => "; Max-Age=3600",
             Cookie::Form => "",
+            // Browsers keep nothing for longer than 400 days.
+            Cookie::Known => "; Max-Age=34560000",
         };
         let secure = if self.app.settings.https() { "; Secure" } else { "" };
         let text = format!("{}={value}; Path=/; HttpOnly; SameSite=Lax{time}{secure}", self.name(which));
-        answer.headers_mut().append(SET_COOKIE, HeaderValue::from_str(&text).expect("only letters and digits"));
+        answer.headers_mut().append(SET_COOKIE, HeaderValue::from_str(&text).expect("only plain characters"));
+    }
+
+    /// The number this browser got when it signed in to this account before.
+    pub fn known(&self, account: Uuid) -> Option<Uuid> {
+        self.remembered().find(|(a, ..)| *a == account).map(|(_, browser, _)| browser)
+    }
+
+    /// Account, number of the browser, and the entry itself. Only what we have sealed ourselves counts.
+    fn remembered(&self) -> impl Iterator<Item = (Uuid, Uuid, &str)> {
+        let all = self.cookies.get(&self.name(Cookie::Known)).map_or("", String::as_str);
+        all.split('~').take(MOST_KNOWN).filter_map(|entry| {
+            let (front, sealed) = entry.rsplit_once('.')?;
+            let (account, browser) = front.split_once('.')?;
+            same(sealed, &seal(&self.app.keys.known, front)).then_some(())?;
+            Some((account.parse().ok()?, browser.parse().ok()?, entry))
+        })
+    }
+
+    /// Somebody has signed in to this account here.
+    pub fn remember(&self, answer: &mut Response, account: Uuid) {
+        let front = format!("{}.{}", account.simple(), self.known(account).unwrap_or_else(Uuid::new_v4).simple());
+        let entry = format!("{front}.{}", seal(&self.app.keys.known, &front));
+        let others = self.remembered().filter(|(a, ..)| *a != account).map(|(.., entry)| entry);
+        let all: Vec<&str> = std::iter::once(entry.as_str()).chain(others).take(MOST_KNOWN).collect();
+        self.set(answer, Cookie::Known, &all.join("~"));
+    }
+
+    /// The account no longer exists.
+    pub fn no_longer(&self, answer: &mut Response, account: Uuid) {
+        let others: Vec<&str> = self.remembered().filter(|(a, ..)| *a != account).map(|(.., entry)| entry).collect();
+        self.set(answer, Cookie::Known, &others.join("~"));
     }
 
     /// The account whose browser this is, with a transaction that sees it.

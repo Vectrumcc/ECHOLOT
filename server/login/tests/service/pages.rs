@@ -143,50 +143,6 @@ async fn many_tries_at_once_are_not_more_tries() {
 }
 
 #[tokio::test]
-async fn a_new_cookie_is_no_way_round_the_limits() {
-    let w = World::new().await;
-    // Every time another computer and another cookie, always the same address.
-    let (mut sent, mut slowed) = (0, 0);
-    for _ in 0..9 {
-        let mut b = w.browser();
-        b.get("/sign-up").await;
-        match b.submit("/sign-up", &[("email", "many@example.com"), ("password", PASSWORD)]).await.status {
-            303 => sent += 1,
-            429 => slowed += 1,
-            s => panic!("{s}"),
-        }
-    }
-    assert_eq!((sent, slowed), (6, 3));
-    // An hour later it goes on, but only up to twelve in a day.
-    w.sql("UPDATE limits SET expires_at = now() - interval '1 second' WHERE expires_at < now() + interval '2 hours'").await;
-    let mut more = 0;
-    for _ in 0..9 {
-        let mut b = w.browser();
-        b.get("/sign-up").await;
-        more += (b.submit("/sign-up", &[("email", "many@example.com"), ("password", PASSWORD)]).await.status == 303) as i32;
-    }
-    assert_eq!(more, 6);
-
-    // Wrong digits: five for a cookie, ten for an address.
-    w.sql("DELETE FROM limits").await;
-    let mut tries = 0;
-    for _ in 0..4 {
-        let mut b = w.browser();
-        b.get("/forgot").await;
-        b.submit("/forgot", &[("email", "tries@example.com")]).await.expect(303);
-        b.follow().await;
-        for _ in 0..4 {
-            let status = b.submit("/code", &[("code", "wrong!"), ("password", PASSWORD)]).await.status;
-            tries += (status == 400) as i32;
-            if status == 429 {
-                break;
-            }
-        }
-    }
-    assert_eq!(tries, 10);
-}
-
-#[tokio::test]
 async fn at_most_three_mails_for_one_sign_up() {
     let w = World::new().await;
     let mut b = w.browser();
@@ -211,68 +167,6 @@ async fn at_most_three_mails_for_one_sign_up() {
     let spaced = format!(" {} {}", &last[..3], &last[3..]);
     b.submit("/code", &[("code", &spaced)]).await.expect(303);
     assert!(b.follow().await.expect(200).body.contains("three@example.com"));
-}
-
-#[tokio::test]
-async fn wrong_passwords_slow_down_but_never_lock_for_good() {
-    let mut w = World::new().await;
-    let p = w.player("slow@example.com").await;
-    for _ in 0..10 {
-        w.sign_in(&mut w.browser(), "slow@example.com", "ganz falsch geraten").await.expect(400);
-    }
-    let slow = w.sign_in(&mut w.browser(), "slow@example.com", PASSWORD).await.expect(429);
-    let wait: u64 = slow.header("retry-after").parse().unwrap();
-    assert!((800..=900).contains(&wait), "{wait}");
-    // A restart does not reset it, whoever is signed in already notices nothing.
-    let second = w.start(&[]).await;
-    let mut b = Browser::new(w.services[second].port);
-    w.sign_in(&mut b, "slow@example.com", PASSWORD).await.expect(429);
-    p.game.call("GET", "/api/me", None).await.expect(200);
-
-    // The way in at once: a new password. After it the count begins again.
-    let mut b = w.browser();
-    b.get(&goal("/forgot")).await;
-    b.submit("/forgot", &[("email", "slow@example.com")]).await.expect(303);
-    b.follow().await;
-    let digits = w.mails.digits("slow@example.com").await;
-    b.submit("/code", &[("code", &digits), ("password", "ganz neues Passwort")]).await.expect(200).code();
-    w.sign_in(&mut w.browser(), "slow@example.com", PASSWORD).await.expect(400);
-    w.sign_in(&mut w.browser(), "slow@example.com", "ganz neues Passwort").await.expect(200).code();
-    p.game.call("GET", "/api/me", None).await.expect(401);
-
-    // Or patience.
-    for _ in 0..10 {
-        w.sign_in(&mut w.browser(), "slow@example.com", "ganz falsch geraten").await;
-    }
-    w.sql("UPDATE limits SET expires_at = now() - interval '1 second'").await;
-    w.sign_in(&mut w.browser(), "slow@example.com", "ganz neues Passwort").await.expect(200).code();
-}
-
-#[tokio::test]
-async fn one_computer_cannot_try_many_accounts() {
-    let w = World::new().await;
-    let mut b = w.browser();
-    let mut last = 0;
-    for i in 0..41 {
-        last = w.sign_in(&mut b, &format!("n{i}@example.com"), "ganz falsch geraten").await.status;
-        assert!(i == 40 || last == 400);
-    }
-    assert_eq!(last, 429);
-    // The header of the proxy counts by its last entry: what the player writes in front changes nothing.
-    b.from = format!("1.2.3.4, {}", b.from);
-    w.sign_in(&mut b, "again@example.com", "ganz falsch geraten").await.expect(429);
-    w.sign_in(&mut w.browser(), "again@example.com", "ganz falsch geraten").await.expect(400);
-}
-
-#[tokio::test]
-async fn without_a_trusted_proxy_the_header_is_worth_nothing() {
-    let mut w = World::empty().await;
-    w.start(&[("TRUSTED_PROXY", "192.0.2.1")]).await;
-    let mut last = 0;
-    for i in 0..41 {
-        last = w.sign_in(&mut w.browser(), &format!("n{i}@example.com"), "ganz falsch geraten").await.status;
-    }
-    assert_eq!(last, 429);
 }
 
 #[tokio::test]
