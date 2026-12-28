@@ -58,6 +58,14 @@ public sealed record SaveFile
     public SavedShip? Ship { get; init; }
     /// <summary>Only in the save game of a crew (<see cref="CoopFile"/>).</summary>
     public CrewSave? Crew { get; init; }
+    /// <summary>
+    /// Fields this version does not know, also those within ship and crew. They go back into the file unchanged: the same save is played
+    /// with the browser version and with newer ones too.
+    /// </summary>
+    public JsonObject? Rest { get; init; }
+
+    private static readonly string[] Fields = ["v", "step", "stage", "title", "date", "done", "flags", "log", "scanned", "heard", "jd", "playTime", "receiver"];
+    private static readonly string[] ShipFields = ["ref", "pos", "quat", "fuel", "gear", "landed", "lights"], CrewFields = ["who", "names", "hands", "shared"];
 
     public bool Store(IStorage storage) => SaveGame.Store(storage, ToJson());
 
@@ -95,7 +103,38 @@ public sealed record SaveFile
         Receiver = o["receiver"].Flag(),
         Ship = o["ship"] is JsonObject ship ? ReadShip(ship) : null,
         Crew = o["crew"] is JsonObject crew ? ReadCrew(crew) : null,
+        Rest = RestOf(o),
     };
+
+    private static JsonObject? RestOf(JsonObject o)
+    {
+        var rest = Unknown(o, Fields) ?? [];
+        foreach (var (name, known) in new[] { ("ship", ShipFields), ("crew", CrewFields) })
+        {
+            rest.Remove(name);
+            if (o[name] is JsonObject part && Unknown(part, known) is { } more) rest[name] = more;
+        }
+        return rest.Count > 0 ? rest : null;
+    }
+
+    /// <summary>Copies of the fields that are not in the list, or null if there are none.</summary>
+    internal static JsonObject? Unknown(JsonObject o, string[] known)
+    {
+        JsonObject? rest = null;
+        foreach (var (name, value) in o) if (!known.Contains(name)) (rest ??= [])[name] = value?.DeepClone();
+        return rest;
+    }
+
+    /// <summary>Puts them back. What the game writes itself always counts.</summary>
+    internal static void Return(JsonObject o, JsonObject? rest)
+    {
+        if (rest is null) return;
+        foreach (var (name, value) in rest)
+        {
+            if (o[name] is JsonObject part && value is JsonObject more) Return(part, more);
+            else if (!o.ContainsKey(name) && name is not ("ship" or "crew")) o[name] = value?.DeepClone();
+        }
+    }
 
     /// <summary>Only what is allowed: the names of the others came over the network once.</summary>
     private static CrewSave ReadCrew(JsonObject o)
@@ -153,6 +192,7 @@ public sealed record SaveFile
                 ["who"] = c.Who is { } who ? who.Id() : null, ["names"] = ByPerson(c.Names), ["hands"] = ByPerson(c.Hands), ["shared"] = List(c.Shared),
             };
         }
+        Return(o, Rest);
         return o;
     }
 

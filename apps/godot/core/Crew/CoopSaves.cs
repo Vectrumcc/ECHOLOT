@@ -14,6 +14,7 @@ public sealed class CoopSaves(IStorage storage)
     public const string NewestKey = "echolot.coop.v1", OthersKey = "echolot.coop.v1.alt";
     private const string TestKey = NewestKey + ".t";
     private const int Keep = 3, IdLength = 8;
+    private static readonly string[] Fields = ["v", "id", "at", "key", "save"];
 
     private List<CoopFile> _memory = [];
     private bool? _stores;
@@ -67,6 +68,7 @@ public sealed class CoopSaves(IStorage storage)
 
     private void Write(CoopFile file)
     {
+        if (file.Rest is null && All().FirstOrDefault(f => f.Id == file.Id)?.Rest is { } rest) file = file with { Rest = rest };
         // First the other journey out of the way, then write. If there are too many, the one with the shortest playing time goes.
         if (Sound(Parse(NewestKey)) is { } was && was.Id != file.Id)
         {
@@ -114,7 +116,7 @@ public sealed class CoopSaves(IStorage storage)
             if (node is not JsonObject f || f["v"].Number() != 1 || f["id"].Text() is not { Length: IdLength } id) return null;
             if (!id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9')) return null;
             if (f["save"] is not JsonObject save || !Good(save) || SaveFile.Parse(save) is not { } read) return null;
-            return new CoopFile(id, f["at"].Number() ?? 0, f["key"].Text() ?? "", read with { Crew = read.Crew ?? Cards.NewBook() });
+            return new CoopFile(id, f["at"].Number() ?? 0, f["key"].Text() ?? "", read with { Crew = read.Crew ?? Cards.NewBook() }) { Rest = SaveFile.Unknown(f, Fields) };
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
@@ -123,7 +125,12 @@ public sealed class CoopSaves(IStorage storage)
         }
     }
 
-    private static JsonObject ToJson(CoopFile f) => new() { ["v"] = 1, ["id"] = f.Id, ["at"] = f.At, ["key"] = f.Key, ["save"] = f.Save.ToJson() };
+    private static JsonObject ToJson(CoopFile f)
+    {
+        var o = new JsonObject { ["v"] = 1, ["id"] = f.Id, ["at"] = f.At, ["key"] = f.Key, ["save"] = f.Save.ToJson() };
+        SaveFile.Return(o, f.Rest);
+        return o;
+    }
 
     /// <summary>What lies in memory must not change with the running game.</summary>
     private static CoopFile Copy(CoopFile f) => f with { Save = SaveFile.Parse(f.Save.ToJson()) ?? f.Save };
