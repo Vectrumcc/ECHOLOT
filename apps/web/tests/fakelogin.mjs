@@ -1,7 +1,10 @@
 // Kleiner Ersatz für den Anmeldedienst, streng nach server/login/README.md: Anmelden, Zug, Spielstände. Alles im Speicher. Genutzt von login.mjs, sync.mjs, relay.mjs, net-browser.mjs und crew.mjs
 //   const dienst = await fakeLogin(); … LOGIN_URL: dienst.url … await dienst.close()
-import http from 'node:http'; import crypto from 'node:crypto';
+import http from 'node:http'; import crypto from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, SLOTS = ['journey', 'crew', 'crews'], MOST = 65536, sha = (t) => crypto.createHash('sha256').update(t).digest('base64url'), rnd = () => crypto.randomBytes(32).toString('base64url');
+
+/** start.mjs merkt sich Spieler im eigenen Ordner des Benutzers. Jede Prüfung, die es startet, gibt ihm dafür einen leeren, der am Ende verschwindet */
+export const scratchHome = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'echolot-')); process.on('exit', () => fs.rmSync(d, { recursive: true, force: true })); return { HOME: d, USERPROFILE: d }; };
 
 export async function fakeLogin({ port = 0, webUrl = 'https://echolot.example.com' } = {}) {
   const F = {

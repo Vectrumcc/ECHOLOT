@@ -520,6 +520,50 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public void A_computer_that_wakes_up_and_saves_at_once_does_not_make_an_old_state_new()
+    {
+        var one = b.Playing();
+        one.Journey = Save("m1");
+        b.Run(6000);
+        var asleep = one.Account;
+        one.Crash();
+        b.Skip(3_600_000);
+        var two = b.Playing();
+        two.Journey = Save("m5");
+        b.Run(100);
+        Stop(two);
+        b.Skip(3_600_000);
+        // The game is quicker than the question whose turn it is.
+        asleep.Storage.Set(SaveGame.Key, Save("m1", 101));
+        asleep.Step();
+        Assert.Equal(Stand.Yielding, asleep.Stand);
+        asleep.Do(Wish.Yield);
+        asleep.Step();
+        asleep.Do(Wish.ContinueHere);
+        for (var i = 0; i < 5 && asleep.Stand != Stand.Playing; i++) asleep.Step();
+        Same(Save("m5"), asleep.Storage.Get(SaveGame.Key));
+        Same(Save("m5"), There()!.Data);
+    }
+
+    [Fact]
+    public void A_journey_with_a_crew_that_was_brought_back_wins_over_what_was_played_before()
+    {
+        var c = b.Playing();
+        c.Set(SaveSlots.Crew, Journey("aaaaaaaa", b.Service.Now, 100));
+        b.Run(6000);
+        c.Set(SaveSlots.Crew, Journey("aaaaaaaa", b.Service.Now, 200));
+        c.Crash();
+        b.Skip(3_600_000);
+        // The account page gives the earlier state a new version and the time now. Its text stays as it was.
+        var was = b.Jo.Saves["crew"];
+        b.Jo.Saves["crew"] = was with { Version = Guid.NewGuid(), PlayedAt = b.Service.Now };
+        c.Start();
+        b.Run(1000);
+        Assert.Equal(100, (double)JsonNode.Parse(c.Storage.Get(SaveSlots.Crew.Key)!)!["save"]!["playTime"]!);
+        Assert.Contains(b.Jo.Earlier, e => JsonNode.Parse(e.Data)!["save"]?["playTime"]?.GetValue<double>() == 200);
+    }
+
+    [Fact]
     public void Nobody_else_on_the_computer_can_read_the_saves()
     {
         if (OperatingSystem.IsWindows()) return;
