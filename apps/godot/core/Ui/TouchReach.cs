@@ -1,3 +1,4 @@
+using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Story;
 
@@ -88,8 +89,8 @@ public sealed class TouchReach
     /// <summary>Why no finger can do it now; null = one can.</summary>
     private string? Missing(string action)
     {
-        if (_controls.Find(action) is not { } place) return _controls.Playing ? "there is no control for it" : "there are no controls at all";
-        if (!place.Enabled) return $"{place.Name} does nothing";
+        if (_controls.Find(action) is not { } place) return (_controls.Playing ? "there is no control for it" : "there are no controls at all") + Situation();
+        if (!place.Enabled) return $"{place.Name} does nothing{Situation()}";
         var (zone, safe) = (place.Zone, _controls.Plan.Safe);
         if (zone.W <= 0 || zone.H <= 0 || zone.X < safe.X - 1 || zone.Y < safe.Y - 1 || zone.Right > safe.Right + 1 || zone.Bottom > safe.Bottom + 1) return $"{place.Name} lies outside of the safe area";
         foreach (var other in _controls.Shown)
@@ -97,6 +98,27 @@ public sealed class TouchReach
             if (other.Name != place.Name && other.Kind != TouchKind.Text && other.Zone.Holds(zone.MiddleX, zone.MiddleY)) return $"{other.Name} lies over {place.Name}";
         }
         return null;
+    }
+
+    /// <summary>For whoever looks for the reason.</summary>
+    private string Situation()
+    {
+        var all = "";
+        void Add(bool on, string word) => all += on ? (all.Length == 0 ? " (" : ", ") + word : "";
+        Add(g.Ship.Landed, "landed");
+        Add(g.Get<Flight>("flight") is { Locked: true }, "flight locked");
+        Add(g.Get<IEva>("eva") is { Active: true, Locked: true }, "locked on foot");
+        Add(g.Get<IEva>("eva") is { Active: true, Busy: true }, "busy on foot");
+        Add(_story.Cine, "film");
+        Add(_story.Recovering, "recovering");
+        if (g.Crew is not { } crew) return all.Length == 0 ? "" : all + ")";
+        Add(!crew.Pilot, "not the pilot");
+        Add(crew.Quiet, "quiet");
+        Add(crew.Heads is Heads { On: true }, "at a head");
+        Add(crew.Heads is Heads { On: true, Locked: true }, "head locked");
+        Add(crew.Heads is Heads { On: true } heads && crew.Now() < heads.Ready, "head recharging");
+        Add(crew.My.Station == Station.Down, "in the wheel");
+        return all.Length == 0 ? "" : all + ")";
     }
 
     /// <summary>What no finger could have done: stage, goal, mode and action.</summary>
