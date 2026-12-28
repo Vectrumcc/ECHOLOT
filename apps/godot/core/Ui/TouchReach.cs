@@ -1,0 +1,111 @@
+using Echolot.Core.Game;
+using Echolot.Core.Story;
+
+namespace Echolot.Core.Ui;
+
+/// <summary>
+/// For checks: whether a finger could do what the bot does, at the moment it does it. The control for the action has to be there, enabled, inside of the
+/// safe area and with nothing over it.
+/// </summary>
+/// <remarks>
+/// The bot presses blindly now and then. A person would wait for the control. So an action is only missing if there is no control for it
+/// <see cref="Patience"/> seconds of use long, or never while the same goal lasts. Two kinds of presses do not count, because the key would do nothing
+/// either: shortly after the same action has been within reach (the thing is done, only the bot still holds the key), and "use" where there is nothing
+/// to use.
+/// </remarks>
+public sealed class TouchReach
+{
+    /// <summary>So long, s of play in which the bot uses it, an action may be without a control.</summary>
+    private const double Patience = 1.5;
+    /// <summary>So long, s, a key may be held on after its control has gone.</summary>
+    private const double After = 0.5;
+
+    private sealed class Use
+    {
+        public double Seconds, Without, Longest;
+        public int Times, Reached;
+        public string Why = "";
+    }
+
+    private readonly GameCore g;
+    private readonly TouchControls _controls;
+    private readonly StorySystem _story;
+    private readonly Dictionary<(string Where, string Goal, string Mode, string Action), Use> _uses = [];
+    private readonly Dictionary<(string Where, string Goal, string Mode, string Action), string?> _now = [];
+    private readonly Dictionary<string, double> _reached = [];
+    private double _last;
+
+    public TouchReach(GameCore game, TouchControls controls, StorySystem story, Bot bot)
+    {
+        g = game;
+        _controls = controls;
+        _story = story;
+        bot.Using = Hear;
+    }
+
+    /// <summary>Actions that were used, each once for every goal.</summary>
+    public int Count => _uses.Count;
+    /// <summary>Different actions that were used.</summary>
+    public IEnumerable<string> Actions => _uses.Keys.Select(k => k.Action).Distinct().Order();
+
+    /// <summary>The bot uses it: on the glass is still what the frame before has left there.</summary>
+    private void Hear(string action)
+    {
+        var goal = _story.ActiveGoal;
+        if (action == "interact" && goal.Kind is "use" or "enter" or "exit" && g.Get<Interact>("interact") is { Current: null }) return;
+        var key = ($"{_story.Step}/{_story.Stage?.Id}", $"{goal.Kind} {goal.Id}".Trim(), g.Mode, action);
+        if (!_now.TryGetValue(key, out var why) || why is not null) _now[key] = Missing(action);
+    }
+
+    /// <summary>After the frame has been drawn: also what has just appeared counts.</summary>
+    public void Frame()
+    {
+        var passed = Math.Clamp(g.Time - _last, 0, 1);
+        _last = g.Time;
+        if (_now.Count == 0) return;
+        foreach (var (key, before) in _now)
+        {
+            var action = key.Action;
+            var why = before is null ? null : Missing(action);
+            if (why is null) _reached[action] = g.Time;
+            else if (_reached.TryGetValue(action, out var last) && g.Time - last < After) continue;
+            if (!_uses.TryGetValue(key, out var use)) _uses[key] = use = new Use();
+            use.Times++;
+            use.Seconds += passed;
+            if (why is null)
+            {
+                use.Reached++;
+                use.Without = 0;
+                continue;
+            }
+            use.Why = why;
+            use.Without += passed;
+            use.Longest = Math.Max(use.Longest, use.Without);
+        }
+        _now.Clear();
+    }
+
+    /// <summary>Why no finger can do it now; null = one can.</summary>
+    private string? Missing(string action)
+    {
+        if (_controls.Find(action) is not { } place) return _controls.Playing ? "there is no control for it" : "there are no controls at all";
+        if (!place.Enabled) return $"{place.Name} does nothing";
+        var (zone, safe) = (place.Zone, _controls.Plan.Safe);
+        if (zone.W <= 0 || zone.H <= 0 || zone.X < safe.X - 1 || zone.Y < safe.Y - 1 || zone.Right > safe.Right + 1 || zone.Bottom > safe.Bottom + 1) return $"{place.Name} lies outside of the safe area";
+        foreach (var other in _controls.Shown)
+        {
+            if (other.Name != place.Name && other.Kind != TouchKind.Text && other.Zone.Holds(zone.MiddleX, zone.MiddleY)) return $"{other.Name} lies over {place.Name}";
+        }
+        return null;
+    }
+
+    /// <summary>What no finger could have done: stage, goal, mode and action.</summary>
+    public IEnumerable<string> Gaps()
+    {
+        foreach (var ((where, goal, mode, action), use) in _uses)
+        {
+            if (use.Reached > 0 && use.Longest <= Patience) continue;
+            yield return FormattableString.Invariant($"{where}, goal {goal}, mode {mode}: {action} used {use.Times} times ({use.Seconds:0.0} s), {use.Reached} times within reach, longest without {use.Longest:0.0} s: {use.Why}");
+        }
+    }
+}
