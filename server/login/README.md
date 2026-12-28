@@ -80,7 +80,8 @@ Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` 
 | Requests of a game | 600 a minute |
 | Passwords being checked | 2 at once, 40 waiting |
 | Size | 64 KB for a save, 8 KB for a form |
-| Time | 30 seconds for a request, 1000 lines at once |
+| Time | 30 seconds for a request; a line on which nobody reads the answer for 30 seconds is closed |
+| Lines | 1000 at once, 100 of them from one computer that is not the proxy |
 
 They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A whole household counts as one computer, also with IPv6.
 
