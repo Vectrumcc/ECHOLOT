@@ -134,7 +134,7 @@ A new table goes into a new file in `migrations/` and into the list in `src/db.r
 
 | | |
 |---|---|
-| Building the image from nothing, on 4 CPU cores | 156 s, at most 760 MB of memory |
+| Building the image from nothing, on 4 CPU cores | 160 to 200 s, at most 760 MB of memory |
 | Size of the image | 11 MB |
 | Memory of the service at rest | 3 MB |
 | Memory with 38 sign-ins at the same moment | at most 132 MB |
