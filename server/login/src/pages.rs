@@ -260,6 +260,8 @@ async fn go_on(p: Posted) -> Shown {
 
 /// Back to the game with a code. A page of its own, because browsers refuse to lead a form on to another address.
 async fn go(v: &Visit, goal: &Goal, tx: &mut Tx, account: Uuid, session: Uuid) -> sqlx::Result<Response> {
+    // Clicking again and again must not fill the table until the next clearing away.
+    sqlx::query("DELETE FROM login_codes WHERE account_id = $1 AND expires_at < now()").bind(account).execute(&mut **tx).await?;
     let code = token();
     sqlx::query(
         "INSERT INTO login_codes (code, account_id, session_id, client, redirect_uri, challenge, expires_at)

@@ -80,7 +80,7 @@ Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` 
 | Size | 64 KB for a save, 8 KB for a form |
 | Time | 30 seconds for a request, 1000 lines at once |
 
-They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A limit only slows down: with "Forgotten password" the owner gets in at any time. A whole household counts as one computer, also with IPv6.
+They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A limit only slows down and never locks for good: after too many wrong passwords "Forgotten password" leads in at once. Somebody who keeps trying with a foreign address can use up its mails too; then its owner has to wait up to a day to sign in anew. Games that are signed in already go on. A whole household counts as one computer, also with IPv6.
 
 ## What is stored, and for how long
 
