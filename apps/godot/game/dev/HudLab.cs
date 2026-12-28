@@ -1,4 +1,5 @@
 using Echolot.Core;
+using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
@@ -39,6 +40,9 @@ public partial class HudLab : Node
     internal GameCore Game => g;
     /// <summary>What the menus have asked for.</summary>
     internal IReadOnlyList<string> Asked => _log;
+
+    /// <summary>The ship this game belongs to.</summary>
+    internal CrewMemory Memory { get; private set; } = new();
 
     private GameCore g = null!;
     private GameUi _ui = null!;
@@ -136,6 +140,7 @@ public partial class HudLab : Node
         };
         var actions = new MenuActions
         {
+            Memory = Memory = new CrewMemory(),
             Saved = () => _saved ? new SaveSummary("Nereus", "2080-09-14", false) : null,
             NewGame = () => Log("new"),
             Continue = () => Log("continue"),
@@ -144,7 +149,7 @@ public partial class HudLab : Node
             LeaveGame = () => _log.Add("leave"),
             Quit = () => _log.Add("quit"),
             OpenNet = OpenNet,
-            Account = _account = AccountStates.Contains(state) ? new PaperAccount(_log) : null,
+            Account = _account = SignedIn || AccountStates.Contains(state) ? new PaperAccount(_log) : null,
             OpenBrowser = link => _log.Add("browser " + link[..8]),
         };
         _back = new Backdrop { Pipeline = g.Pipeline, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -178,7 +183,7 @@ public partial class HudLab : Node
             CrewState(state);
             return;
         }
-        if (_account is not null)
+        if (AccountStates.Contains(state))
         {
             AccountState(state);
             return;

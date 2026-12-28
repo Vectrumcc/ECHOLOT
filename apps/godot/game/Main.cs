@@ -59,7 +59,6 @@ public partial class Main : Node
     /// <summary>Called on the thread of the account.</summary>
     private static void Report(string what, Exception? error) => GD.PushWarning($"{what}: {error?.GetType().Name} {error?.Message}");
 
-
     private static string? Option(string[] args, string name, int offset = 1)
     {
         var i = Array.IndexOf(args, name);
