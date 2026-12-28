@@ -33,6 +33,8 @@ public sealed partial class TouchControls
     private string? _asked;
     private string _mode = "";
 
+    /// <summary>What the story waits for, as an action; null = nothing in particular.</summary>
+    public string? AskedAction => _asked;
     public bool DrawerOpen => _drawer;
     public bool CallsOpen => _calls;
 
@@ -245,7 +247,7 @@ public sealed partial class TouchControls
         _scan.Kind = TouchKind.Hold;
         _scan.Symbol = "scan";
         // The symbol stands for "measure"; what matters is the name of the target.
-        _scan.Word = scan?.Current?.Label() ?? (prompt is { Bare: false } ? prompt.Text : TouchNames.Of("scan", g.Mode));
+        _scan.Word = scan?.Current?.Label() ?? (prompt is { Bare: false } ? prompt.Word : TouchNames.Of("scan", g.Mode));
         _scan.Progress = prompt?.Progress;
         _scan.Looks = true;
         _scan.Enabled = scan?.Jammed != true || _scan.Down;
@@ -297,7 +299,7 @@ public sealed partial class TouchControls
             t.Action = ActionOf(p);
             t.Kind = t.Action.Length == 0 ? TouchKind.Text : TouchKind.Stay;
             t.Symbol = t.Action is "" or "interact" ? "" : TouchNames.Symbol(t.Action, g.Mode);
-            t.Word = p.Text;
+            t.Word = p.Word;
             t.Progress = p.Progress;
             t.Hot = p.Hot;
             t.Enabled = true;
@@ -308,7 +310,8 @@ public sealed partial class TouchControls
         if (g.Crew?.Repair is Repair { Shown: true, Fixed: false } && !HasAction("interact")) Extra("interact", Loc.L("Halten", "Hold"), true);
     }
 
-    private static readonly Dictionary<string, string> Keys = new()
+    /// <summary>What stands for a key in the texts of the game. Hints use it as well (TouchText).</summary>
+    internal static readonly Dictionary<string, string> Keys = new()
     {
         ["F"] = "interact", ["R"] = "scan", ["LEER"] = "up", ["T"] = "cruise", ["I"] = "group", ["K"] = "mark", ["U"] = "phrase", ["V"] = "view", ["G"] = "gear", ["B"] = "autoland",
         ["L"] = "lights", ["N"] = "receiver", ["H"] = "horizon", ["O"] = "visor", ["Z"] = "decouple", ["Q"] = "rollLeft", ["E"] = "rollRight", ["C"] = "down", ["X"] = "brake",

@@ -90,6 +90,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private ScreenShape _shape;
     private double _shapeAt;
     /// <summary>Size of the controls with which Plan was made.</summary>
+    private readonly TouchText _hints = new();
     private double _planned;
     private bool _forCrew;
 
@@ -180,6 +181,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_forCrew) Plan = Plan.ForCrew();
         _markers.Taken = _m.Touch ? [] : null;
         _readouts.InsideToo = _m.Touch;
+        Part.Hints = _m.Touch ? _hints : null;
         Touch.Fit(Plan, _m.Touch ? TouchPart.Words(_m) : null);
         foreach (var part in _parts) part.Fit(_m, Plan);
         State.PageLength = _subtitle.PageLength;
@@ -218,6 +220,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     public void Relabel()
     {
         _readouts.Relabel();
+        _hints.Forget();
         foreach (var part in _parts) part.Fit(_m, Plan);
         _boot?.Relabel();
     }
@@ -588,6 +591,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         var real = (float)_real;
         State.Late();
+        if (_m.Touch) _hints.Set(g.Input.OnPad ? HintWay.Pad : HintWay.Touch, AtHead ? "head" : g.Mode, g.Settings.LeftHanded, Touch.AskedAction);
         var visible = State.HudShown;
         _hudAlpha = Mathf.Clamp(_hudAlpha + (visible ? real : -real) / HudFade, 0, 1);
         var alpha = visible ? _hudAlpha * (float)State.HudOpacity : _hudAlpha;
@@ -718,7 +722,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_m.Touch) _sample.Refresh(State.Talking, new Vector2(UnderMiddle(_sample.Extent.X), (float)Plan.Strip.Bottom + _m.Gap + _warnings.Extent.Y));
         else _sample.Refresh(State.Talking);
         // On a touchscreen goal and instruments stand where the bars of a film are.
-        _goal.Refresh(_m.Touch && State.Boxed ? null : State.ObjectiveText, State.ObjectiveHint, State.ObjectiveFresh);
+        _goal.Refresh(_m.Touch && State.Boxed ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
         if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
         _prompts.Refresh(State, PromptBottom, real);
         _warnings.Refresh(_readouts, real);

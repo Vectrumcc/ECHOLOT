@@ -2,6 +2,7 @@ using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
+using Echolot.Core.Ui;
 using Echolot.Game.Render;
 using Godot;
 
@@ -48,7 +49,7 @@ public sealed class Cockpit
         _telemetry = new ShipTelemetry(g, systems);
         g.Events.On("objective", (ObjectiveChange? o) =>
         {
-            (_objective, _hint) = (Plain(o?.Text), Plain(o?.Hint));
+            (_objective, _hint) = (Plain(o?.Text), Plain(g.Input.TouchDevice && o?.Hint is { } hint ? TouchText.Words(hint) : o?.Hint));
             if (Ready) _screens.SetObjective(_objective, _hint);
         });
         g.Events.On("say", (SayStart? said) =>

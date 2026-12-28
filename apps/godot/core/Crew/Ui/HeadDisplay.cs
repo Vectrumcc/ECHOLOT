@@ -111,7 +111,8 @@ public sealed class HeadDisplay(GameCore g, Heads heads)
         if (_name != name)
         {
             _name = name;
-            Title = $"{(int)head + 2}  {name}";
+            // The number is the key; without a keyboard it says nothing.
+            Title = g.Input.TouchDevice ? name : $"{(int)head + 2}  {name}";
             Version++;
         }
         var times = Math.Tan(g.Settings.Fov * MathX.Deg / 2) / Math.Tan(heads.Fov * MathX.Deg / 2);
