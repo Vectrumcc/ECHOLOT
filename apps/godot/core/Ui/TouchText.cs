@@ -84,6 +84,7 @@ public sealed partial class TouchText
         text = Pressed().Replace(text, m => m.Value[0] == '1' ? "übernimmt" : "takes over");
         text = AnyKey().Replace(text, m => m.Value[0] == 'E' ? "Tippen" : "Tap");
         text = Steers().Replace(text, m => m.Value[0] == 'J' ? "Der Stick" : "The stick");
+        text = Recall().Replace(text, m => m.Value.StartsWith("F  halten", StringComparison.Ordinal) ? "Halte „Von LOT zurückholen lassen“" : "Hold “Let LOT bring you back”");
         text = LetGo().Replace(text, "$1");
         return Lone().Replace(text, m => (m.Groups[3].Success ? " und " : " and ") + m.Groups[2].Value + "  " + (m.Groups[3].Success ? "halten" : "hold"));
     }
@@ -211,6 +212,10 @@ public sealed partial class TouchText
 
     [GeneratedRegex(@"(?<=sobald jemand )1 drückt|(?<=as soon as someone )presses 1")]
     private static partial Regex Pressed();
+
+    /// <summary>What to hold is the button with these words (Eva): it is there for as long as the ship is out of reach.</summary>
+    [GeneratedRegex("F  halten: LOT steuert den Anzug zum Schiff|F  hold: LOT steers the suit to the ship")]
+    private static partial Regex Recall();
 
     /// <summary>How to take over from the autopilot.</summary>
     [GeneratedRegex("Jede Steuertaste(?= übernimmt)|Any control key(?= takes over)")]

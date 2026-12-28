@@ -19,10 +19,12 @@ public sealed partial class LobbyScreen
         _way.Fit(M);
         _way.Position = new Vector2(safe.Position.X + 0.5f * M.Edge, safe.Position.Y + 0.5f * M.Edge).Round();
         var head = _way.GetRect();
-        float top = head.End.Y + 0.6f * r, wide = Mathf.Clamp(0.35f * safe.Size.X, 14.6f * r, 22 * r), lot = Mathf.Round(left + wide);
+        float wide = Mathf.Clamp(0.35f * safe.Size.X, 14.6f * r, 22 * r), lot = Mathf.Round(left + wide);
         _back.Fit(M, lot, head.End.Y);
         _texts.Fit(M);
         ArrangeHead(head, safe.End.X - M.Edge);
+        // Cards scroll up to here, and then the button for the code must still be apart from them.
+        var top = Mathf.Max(head.End.Y, _copyCode.Position.Y + _copyCode.Size.Y) + Mathf.Max(0.6f * r, M.Gap + 1);
         float x = lot + 1.8f * r, width = Mathf.Min(56 * r, safe.End.X - M.Edge - x);
         if (Stopped)
         {

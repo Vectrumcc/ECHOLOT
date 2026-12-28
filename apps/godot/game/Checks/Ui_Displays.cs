@@ -78,8 +78,9 @@ public sealed class Ui_Displays : Check
         var zones = new (string Name, Rect2 Box)[] { ("corner", ui.Plan.Corner.Rect()), ("buttons", ui.Plan.Buttons.Rect()), ("stick", ui.Plan.StickRest.Rect()), ("actions", ui.Plan.Actions.Rect()) };
         foreach (var t in texts)
         {
-            // Names of places in the picture may lie anywhere; held at its edge they have to stand free.
+            // Names of places in the picture may lie anywhere in it; held at its edge they have to stand free.
             var marker = t.Owner as MarkerNode;
+            if (marker is not null && !m.Safe.Grow(1).Encloses(t.Box)) Bad($"the name \"{t.Text}\" at {t.Box} is not inside {m.Safe}");
             if (marker is { View.Edge: MarkerEdge.None } || t.Owner is TagNode) continue;
             // The controls themselves are looked at in Ui_TouchSizes.
             if (t.Owner is TouchPart or TouchStickPart) continue;

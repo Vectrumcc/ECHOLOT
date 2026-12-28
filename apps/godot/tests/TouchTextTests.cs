@@ -98,7 +98,7 @@ public partial class TouchTextTests
     [InlineData("eva", null, "SHIFT  laufen   ·   F  Anker setzen", "[stick] ganz nach außen: laufen   ·   Anker setzen")]
     [InlineData("eva", null, "F  halten, beim Schlag loslassen", "Halten, beim Schlag loslassen")]
     [InlineData("eva", null, "Wenn es knarrt: hin und F halten", "Wenn es knarrt: hin und halten")]
-    [InlineData("eva", null, "Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "Kein Weg zurück? Halten: LOT steuert den Anzug zum Schiff.")]
+    [InlineData("eva", null, "Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "Kein Weg zurück? Halte „Von LOT zurückholen lassen“.")]
     [InlineData("eva", null, "R  oder linke Maustaste halten, Trichter in der Bildmitte", "[scan] halten, Trichter in der Bildmitte")]
     [InlineData("flight", null, "MAUS  Nicken und Gieren   ·   Q  oder E  Rollen", "Rechter Daumen: nicken und gieren   ·   [more+rollLeft] oder [more+rollRight] Rollen")]
     [InlineData("flight", "rollRight", "Noch 7 s   ·   Q  oder E  halten, bis die Marke unten liegt", "Noch 7 s   ·   [rollLeft] oder [rollRight] halten, bis die Marke unten liegt")]
@@ -124,6 +124,25 @@ public partial class TouchTextTests
     [InlineData("Einsteigen", "Einsteigen")]
     [InlineData("Seil knarrt", "Seil knarrt")]
     public void ButtonSaysWhatItDoes(string text, string says) => Assert.Equal(says, TouchText.Button(text));
+
+    /// <summary>The note names the button with exactly the words that stand on it.</summary>
+    [Fact]
+    public void TheWayBackNamesItsButton()
+    {
+        var source = File.ReadAllText(Golden.PathOf("core/Game/Eva.cs"));
+        Loc.Here = Lang.En;
+        try
+        {
+            var hints = new TouchText();
+            hints.Set(HintWay.Touch, "eva", false, null);
+            Assert.Equal("No way back? Hold “Let LOT bring you back”.", hints.Of("No way back? F  hold: LOT steers the suit to the ship."));
+        }
+        finally
+        {
+            Loc.Here = null;
+        }
+        Assert.Contains("Loc.L(\"Von LOT zurückholen lassen\", \"Let LOT bring you back\")", source);
+    }
 
     [Fact]
     public void AnswersChangeWithTheSituation()
