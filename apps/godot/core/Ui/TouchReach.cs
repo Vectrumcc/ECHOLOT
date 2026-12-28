@@ -96,7 +96,7 @@ public sealed class TouchReach
         }
     }
 
-    /// <summary>After the frame has been drawn: also what has just appeared counts.</summary>
+    /// <summary>After the frame has been drawn: also what has just appeared counts, as long as the mode is the same.</summary>
     public void Frame()
     {
         var passed = Math.Clamp(g.Time - _last, 0, 1);
@@ -105,7 +105,8 @@ public sealed class TouchReach
         foreach (var (key, before) in _now)
         {
             var action = key.Action;
-            var why = before is null ? null : Missing(action, key.Held);
+            // In another mode the same action is something else: the button that ends a cruise is not the one that begins it.
+            var why = before is null || g.Mode != key.Mode ? before : Missing(action, key.Held);
             if (why is null) _reached[action] = g.Time;
             else if (_reached.TryGetValue(action, out var last) && g.Time - last < After) continue;
             if (!_uses.TryGetValue(key, out var use)) _uses[key] = use = new Use();
