@@ -1,0 +1,10 @@
+# Only what the service needs; the games would be hundreds of MB.
+*
+!server/login/Cargo.toml
+!server/login/Cargo.lock
+!server/login/src/
+!server/login/migrations/
+!server/login/templates/
+!apps/web/public/assets/fonts/barlow-latin-*.woff2
+!apps/web/public/assets/fonts/barlow-condensed-latin-400-normal.woff2
+!apps/web/public/assets/fonts/LICENSE-barlow*.txt

@@ -431,6 +431,17 @@ async fn continue_or_another_account() {
     let web = Game::new(w.port(), "").call("POST", "/api/token", Some(body)).await.expect(200).json();
     assert_eq!(web["email"], "f…@example.com");
 
+    // Codes nobody fetched do not pile up.
+    for _ in 0..3 {
+        w.sql("UPDATE login_codes SET expires_at = now() - interval '1 second'").await;
+        p.browser.get(&authorize("web", WEB_CALLBACK)).await.expect(200);
+        p.browser.submit("/continue", &[]).await.expect(200);
+    }
+    assert_eq!(
+        w.number("SELECT count(*) FROM login_codes l JOIN accounts a ON a.id = l.account_id WHERE a.email LIKE 'first%'").await,
+        1
+    );
+
     w.sign_in(&mut p.browser, "second@example.com", PASSWORD).await.expect(200);
     assert!(p.browser.get("/account").await.expect(200).body.contains("second@example.com"));
     // The session before is gone from this browser, the games of the first go on.
