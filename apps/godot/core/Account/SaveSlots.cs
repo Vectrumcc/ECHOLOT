@@ -64,6 +64,22 @@ public static class SaveSlots
     /// <param name="texts">"crew" and "crews" from here and from the service; of two equally old states the first counts.</param>
     public static (string? Crew, string? Crews, IReadOnlyList<string> Lost) Merge(params IEnumerable<string?> texts)
     {
+        var (kept, lost) = Pick(Journeys(texts), MostOthers + 1, 1);
+        return kept.Count == 0 ? (null, null, lost) : (kept[0].ToJsonString(), List(kept.Skip(1)), lost);
+    }
+
+    /// <summary>The same for "crews" alone, while the game has the turn.</summary>
+    /// <param name="newest">"crew": this journey is not among the others.</param>
+    internal static (string? Crews, IReadOnlyList<string> Lost) MergeOthers(string? newest, params IEnumerable<string?> texts)
+    {
+        var own = Parse(Crew, newest) is JsonObject o ? Id(o) : null;
+        var (kept, lost) = Pick(Journeys(texts).Where(j => Id(j) != own).ToList(), MostOthers, 0);
+        return (List(kept), lost);
+    }
+
+    /// <summary>Whatever else stands in the texts is not a journey and stays behind.</summary>
+    private static List<JsonObject> Journeys(IEnumerable<string?> texts)
+    {
         var all = new List<JsonObject>();
         foreach (var text in texts)
         {
@@ -79,13 +95,21 @@ public static class SaveSlots
             }
             foreach (var one in node is JsonArray a ? [.. a] : (JsonNode?[])[node]) if (one is JsonObject o && Id(o) is not null) all.Add(o);
         }
+        return all;
+    }
+
+    /// <param name="safe">So many of the newest stay, however short they were played.</param>
+    private static (List<JsonObject> Kept, List<string> Lost) Pick(List<JsonObject> all, int most, int safe)
+    {
         var kept = all.GroupBy(Id).Select(same => same.MaxBy(At)!).OrderByDescending(At).ToList();
-        while (kept.Count > MostOthers + 1) kept.Remove(kept.Skip(1).MinBy(PlayTime)!);
-        var lost = all.Where(o => !kept.Exists(k => k == o || JsonNode.DeepEquals(k, o))).Select(o => o.ToJsonString()).Distinct().ToList();
-        if (kept.Count == 0) return (null, null, lost);
-        // Whatever else stood in the texts is not a journey and stays behind.
-        var others = kept.Skip(1).Select(o => o.ToJsonString()).ToList();
-        return (kept[0].ToJsonString(), others.Count == 0 ? null : "[" + string.Join(',', others) + "]", lost);
+        while (kept.Count > most) kept.Remove(kept.Skip(safe).MinBy(PlayTime)!);
+        return (kept, all.Where(o => !kept.Exists(k => k == o || JsonNode.DeepEquals(k, o))).Select(o => o.ToJsonString()).Distinct().ToList());
+    }
+
+    private static string? List(IEnumerable<JsonObject> files)
+    {
+        var texts = string.Join(',', files.Select(o => o.ToJsonString()));
+        return texts.Length == 0 ? null : $"[{texts}]";
     }
 
     private static string? Id(JsonObject o) => o["id"].Text();

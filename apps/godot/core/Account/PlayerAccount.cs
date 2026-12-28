@@ -35,12 +35,19 @@ public sealed class PlayerAccount : IAccount, IDisposable
     /// <summary>Pauses after a lost connection, waiting for the turn, tries at the start.</summary>
     private const int FirstPause = 1000, LongestPause = 30000, ClaimEvery = 500, LongestClaim = 30000, Tries = 3;
     private const int SignInWithin = 10 * 60 * 1000;
+    /// <summary>While somebody plays, the clock is looked at so often; if it is further ahead than this, the computer slept.</summary>
+    private const int LookEvery = 10000, Slept = 30000;
+    /// <summary>For taking back the question for the turn when the program ends, in ms.</summary>
+    private const int WithdrawWithin = 1000;
     private const int Idle = int.MaxValue;
 
     private readonly AccountOptions _options;
     private readonly LoginApi _api;
     private readonly SessionFile _file;
+    private readonly FolderLock _lock;
     private readonly AutoResetEvent _signal = new(false);
+    /// <summary>The program ends: the first questions of a start are given up.</summary>
+    private readonly CancellationTokenSource _closing = new();
     private volatile bool _stop;
 
     // Between the two threads, guarded by _gate.
@@ -55,8 +62,13 @@ public sealed class PlayerAccount : IAccount, IDisposable
     private long? _offset;
     /// <summary>When the service last confirmed the turn, once it is lost. Whoever saves after that has not played later than this.</summary>
     private long? _playedUntil;
-    /// <summary>When the service last confirmed the turn, as long as it answers. Null = no connection, then only the clock counts.</summary>
-    private long? _sure;
+    /// <summary>The clock of this computer when the program last looked at it.</summary>
+    private long _awake;
+    /// <summary>
+    /// The computer slept, and this is when it was last awake. Until the service has confirmed the turn again, nobody knows whether
+    /// somebody has played elsewhere meanwhile: what is saved until then does not count as played later than this.
+    /// </summary>
+    private long? _asleepSince;
 
     // Only the thread of the account.
     private SignInListener? _listener;
@@ -78,6 +90,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
         _options = options;
         _api = new LoginApi(options.Service, options.Handler);
         _file = new SessionFile(options.Folder, options.Service);
+        _lock = new FolderLock(options.Folder);
         Passes = new Passes(Pass, () => Now);
         Storage = new AccountStorage(this, new FileStorage(options.Folder));
     }
@@ -125,6 +138,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     public void Do(Wish wish)
     {
         lock (_gate) _wishes.Enqueue(wish);
+        if (wish == Wish.Close) _closing.Cancel();
         _signal.Set();
     }
 
@@ -156,7 +170,11 @@ public sealed class PlayerAccount : IAccount, IDisposable
             if (wait > 0) _signal.WaitOne(wait == Idle ? Timeout.Infinite : wait);
         }
         _listener?.Dispose();
+        LetGoOfFolder();
     }
+
+    /// <summary>From now on another game may use it. Tests also call this for a program that is gone.</summary>
+    internal void LetGoOfFolder() => _lock.Dispose();
 
     /// <summary>Gives up everything at once. What has not been uploaded is, the next time.</summary>
     public void Dispose()
@@ -181,8 +199,8 @@ public sealed class PlayerAccount : IAccount, IDisposable
             if (!Playable || _saves is not { } saves) return;
             try
             {
-                // A computer that slept for a night has not played in the meantime.
-                var until = _playedUntil ?? _sure + LongestPause;
+                LookAtClock();
+                var until = _playedUntil ?? _asleepSince;
                 var time = until is { } u && u < Now ? Math.Max(u, saves.Read(slot).Note.PlayedAt) : Now;
                 if (!saves.Write(slot, text, time, _offset is null)) return;
             }
@@ -213,7 +231,25 @@ public sealed class PlayerAccount : IAccount, IDisposable
     private void Confirm(long now)
     {
         _confirmed = now;
-        lock (_gate) _sure = now;
+        lock (_gate)
+        {
+            _asleepSince = null;
+            _awake = _options.Wall();
+        }
+    }
+
+    /// <summary>
+    /// Notices that the computer slept: the clock went on, and this program did not. Every step and every save calls this, also between
+    /// requests that take long, so nothing else makes such a gap.
+    /// </summary>
+    private void LookAtClock()
+    {
+        lock (_gate)
+        {
+            var now = _options.Wall();
+            if (Playable && now - _awake > Slept) _asleepSince ??= _awake + (_offset ?? 0);
+            _awake = now;
+        }
     }
 
     private async Task<(string Text, long Ends)> Pass(CancellationToken stop) =>
@@ -224,6 +260,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     /// <returns>ms until the next one is due, if nothing happens before.</returns>
     internal int Step()
     {
+        LookAtClock();
         Wish? wish;
         lock (_gate) wish = _wishes.TryDequeue(out var next) ? next : null;
         if (wish is { } w && Fulfil(w)) return 0;
@@ -235,7 +272,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
             Stand.Playing or Stand.Yielding => Keep(),
             _ => Idle,
         };
-        lock (_gate) return _wishes.Count > 0 ? 0 : wait;
+        lock (_gate) return _wishes.Count > 0 ? 0 : Playable ? Math.Min(wait, LookEvery) : wait;
     }
 
     /// <summary>A wish that does not fit any more does nothing. True = something has changed.</summary>
@@ -248,7 +285,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
             case (_, Wish.Close):
                 Close();
                 return true;
-            case (Stand.NeedsInternet, Wish.TryAgain):
+            case (Stand.NeedsInternet or Stand.AlreadyRunning, Wish.TryAgain):
                 Set(Stand.Looking);
                 return true;
             case (Stand.SignedOut, Wish.SignIn):
@@ -282,6 +319,11 @@ public sealed class PlayerAccount : IAccount, IDisposable
 
     private int Look()
     {
+        if (!TakeFolder())
+        {
+            Set(Stand.AlreadyRunning);
+            return Idle;
+        }
         if (_file.Load() is { } who)
         {
             Enter(who);
@@ -289,14 +331,30 @@ public sealed class PlayerAccount : IAccount, IDisposable
         }
         try
         {
-            Clock(_api.Time());
+            Clock(_api.Time(_closing.Token));
             Set(Stand.SignedOut);
         }
         catch (LoginException)
         {
+            if (_closing.IsCancellationRequested) return 0;
             Set(Stand.NeedsInternet);
         }
         return Idle;
+    }
+
+    /// <summary>Before the account is used at all. False = another game does that already.</summary>
+    private bool TakeFolder()
+    {
+        try
+        {
+            return _lock.Take();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A folder where nothing can be written, for example. The game works there as well as it can.
+            _options.Warn("folder of the game", e);
+            return true;
+        }
     }
 
     /// <summary>From here on this account counts: its folder, its session.</summary>
@@ -319,7 +377,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
         _turn = Guid.NewGuid();
         _tries = 0;
         _began = _options.Ticks();
-        lock (_gate) _sure = null;
+        lock (_gate) _asleepSince = null;
         Set(Stand.Claiming);
     }
 
@@ -400,7 +458,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     {
         try
         {
-            if (_api.Claim(_turn) is not { } given)
+            if (_api.Claim(_turn, _closing.Token) is not { } given)
             {
                 _tries = 0;
                 if (_options.Ticks() - _began < LongestClaim) return ClaimEvery;
@@ -427,6 +485,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
         }
         catch (LoginException e)
         {
+            if (_closing.IsCancellationRequested) return 0;
             switch (e.Why)
             {
                 case Failure.SignedOut:
@@ -529,8 +588,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
             return;
         }
         var (crew, crews, lost) = SaveSlots.Merge(slots.Select(s => there[s.Index]?.Data).Concat(slots.Select(_saves!.Text)));
-        // The same state gets the same version, so that trying again puts nothing there twice.
-        foreach (var file in lost) _saves!.Aside(SaveSlots.Crew, new ServerSave(new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file))[..16]), SaveSlots.PlayedAt(file), file));
+        SetAside(lost);
         foreach (var (slot, text) in slots.Zip([crew, crews]))
         {
             var s = there[slot.Index];
@@ -605,13 +663,13 @@ public sealed class PlayerAccount : IAccount, IDisposable
     }
 
     private bool Waits(SaveSlot slot) => _saves!.Read(slot).Note.Open is { } open && open != _refused[slot.Index];
+    private bool Refused(SaveSlot slot) => _saves!.Read(slot).Note.Open is { } open && open == _refused[slot.Index];
 
     /// <summary>The connection is lost, or somebody else plays.</summary>
     private int Trouble(LoginException e)
     {
         if (e.Why is Failure.SignedOut or Failure.Gone) return Stop(e.Why);
         // The game goes on, and what it saves waits here.
-        lock (_gate) _sure = null;
         _pause = Math.Clamp(_pause * 2, FirstPause, LongestPause);
         var wait = e.Why == Failure.SlowDown ? e.Wait : _pause;
         _goOnAt = _options.Ticks() + wait;
@@ -621,6 +679,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     /// <summary>The newest state of one slot, if there is something new.</summary>
     private void Upload(SaveSlot slot)
     {
+        LookAtClock();
         if (!Waits(slot) || _saves!.Send(slot) is not var (save, on, keep)) return;
         _uploadAt[slot.Index] = _options.Ticks() + UploadEvery;
         try
@@ -634,9 +693,11 @@ public sealed class PlayerAccount : IAccount, IDisposable
             if (!stored && SaveSlots.TooNew(slot, instead?.Data)) throw new LoginException(Failure.Refused);
             if (!stored)
             {
-                // Something else lies there although this game has the turn. What is being played wins.
-                _saves.Win(slot, instead?.Version);
-                (stored, _) = _api.Put(slot, _turn, instead?.Version, save, "aside");
+                // Something else lies there although this game has the turn. What is being played wins; other journeys with crews stay.
+                if (slot == SaveSlots.Crews) _saves.Combine(slot, instead?.Version, here => WithOthers(here, instead?.Data));
+                else _saves.Win(slot, instead?.Version);
+                (save, on, keep) = _saves.Send(slot)!.Value;
+                (stored, _) = _api.Put(slot, _turn, on, save, keep);
                 if (!stored) throw new LoginException(Failure.NoAnswer);
             }
             _saves.Stored(slot, save.Version);
@@ -652,6 +713,20 @@ public sealed class PlayerAccount : IAccount, IDisposable
             _options.Warn($"{slot.Name}: the service does not take this state", e);
             _refused[slot.Index] = save.Version;
         }
+    }
+
+    /// <summary>Journeys with crews from here and from the service. What does not fit goes to the earlier saves.</summary>
+    private string? WithOthers(string? here, string? there)
+    {
+        var (crews, lost) = SaveSlots.MergeOthers(_saves!.Text(SaveSlots.Crew), here, there);
+        SetAside(lost);
+        return crews;
+    }
+
+    /// <summary>The same state gets the same version, so that trying again puts nothing there twice.</summary>
+    private void SetAside(IEnumerable<string> lost)
+    {
+        foreach (var file in lost) _saves!.Aside(SaveSlots.Crew, new ServerSave(new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file))[..16]), SaveSlots.PlayedAt(file), file));
     }
 
     /// <summary>The address may have been changed on the page of the account.</summary>
@@ -724,6 +799,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     {
         while (_saves!.NextAside() is var (slot, save))
         {
+            LookAtClock();
             try
             {
                 _api.Earlier(slot, save);
@@ -770,7 +846,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
         }
         catch (LoginException e) when (e.Why != Failure.SignedOut || _saves!.AnythingOpen)
         {
-            Set(online ? Stand.Playing : Stand.PlayingOffline, _saves!.AnythingOpen ? Hint.WouldLose : Hint.WouldNotTell);
+            Set(online ? Stand.Playing : Stand.PlayingOffline, !_saves!.AnythingOpen ? Hint.WouldNotTell : SaveSlots.All.Any(Refused) ? Hint.WouldLoseForGood : Hint.WouldLose);
             return;
         }
         Remove();
@@ -809,6 +885,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     {
         _listener?.Dispose();
         _listener = null;
+        if (Stand == Stand.Claiming) Withdraw();
         if (Stand is Stand.Playing or Stand.Yielding)
         {
             try
@@ -822,5 +899,20 @@ public sealed class PlayerAccount : IAccount, IDisposable
             }
         }
         Set(Stand.Closed);
+        LetGoOfFolder();
+    }
+
+    /// <summary>The game on the other computer does not have to stop for nothing. There is little time for it: the window is closing.</summary>
+    private void Withdraw()
+    {
+        using var limit = new CancellationTokenSource(WithdrawWithin);
+        try
+        {
+            _api.LetGo(_turn, limit.Token);
+        }
+        catch (LoginException)
+        {
+            // See LetGo.
+        }
     }
 }

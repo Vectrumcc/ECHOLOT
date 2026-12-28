@@ -72,7 +72,7 @@ public sealed class LoginApi : IDisposable
     /// <summary>Gives up everything that is still under way.</summary>
     public void Dispose() => _stop.Cancel();
 
-    public long Time() => Number(Ask(HttpMethod.Get, "/api/time", signedIn: false), "now");
+    public long Time(CancellationToken stop = default) => Number(Ask(HttpMethod.Get, "/api/time", signedIn: false, stop: stop), "now");
 
     public SignedIn Exchange(string code, string verifier, string redirect)
     {
@@ -101,9 +101,9 @@ public sealed class LoginApi : IDisposable
     public void SignOut() => Ask(HttpMethod.Post, "/api/sign-out");
 
     /// <summary>Null = another game still has the turn: ask again.</summary>
-    public Given? Claim(Guid turn)
+    public Given? Claim(Guid turn, CancellationToken stop = default)
     {
-        var o = Ask(HttpMethod.Post, "/api/play", Json(w => w.WriteString("turn", turn)));
+        var o = Ask(HttpMethod.Post, "/api/play", Json(w => w.WriteString("turn", turn)), stop: stop);
         if (o.TryGetProperty("wait", out var wait) && wait.ValueKind == JsonValueKind.True) return null;
         if (!o.TryGetProperty("saves", out var saves) || saves.ValueKind != JsonValueKind.Object) throw new LoginException(Failure.NoAnswer);
         return new Given(Number(o, "now"), [.. SaveSlots.All.Select(s => saves.TryGetProperty(s.Name, out var save) ? Save(save) : null)]);
@@ -116,7 +116,7 @@ public sealed class LoginApi : IDisposable
         return (o.TryGetProperty("wanted", out var wanted) && wanted.ValueKind == JsonValueKind.True, Number(o, "now"));
     }
 
-    public void LetGo(Guid turn) => Ask(HttpMethod.Delete, "/api/play/" + turn);
+    public void LetGo(Guid turn, CancellationToken stop = default) => Ask(HttpMethod.Delete, "/api/play/" + turn, stop: stop);
 
     /// <summary>Uploads a state.</summary>
     /// <param name="keep">Null, "new" or "aside": puts the state that is replaced under the earlier saves.</param>
@@ -167,8 +167,8 @@ public sealed class LoginApi : IDisposable
     }
 
     /// <summary>The caller is a thread of its own that has nothing else to do.</summary>
-    private JsonElement Ask(HttpMethod method, string path, byte[]? body = null, bool signedIn = true, bool conflict = false) =>
-        Send(method, path, body, signedIn, conflict, CancellationToken.None).GetAwaiter().GetResult();
+    private JsonElement Ask(HttpMethod method, string path, byte[]? body = null, bool signedIn = true, bool conflict = false, CancellationToken stop = default) =>
+        Send(method, path, body, signedIn, conflict, stop).GetAwaiter().GetResult();
 
     /// <returns>The object that came as an answer; an empty one for 204.</returns>
     private async Task<JsonElement> Send(HttpMethod method, string path, byte[]? body, bool signedIn, bool conflict, CancellationToken stop)

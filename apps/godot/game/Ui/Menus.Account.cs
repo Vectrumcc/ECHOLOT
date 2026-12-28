@@ -102,7 +102,7 @@ public sealed partial class Menus
                 MainMenu();
                 Arrive();
             }
-            if (account.Hint is Hint.WouldLose or Hint.WouldNotTell && _main is { } menu) AskAgain(menu, account);
+            if (account.Hint is Hint.WouldLose or Hint.WouldLoseForGood or Hint.WouldNotTell && _main is { } menu) AskAgain(menu, account);
             return;
         }
         actions.Memory.Forget();
@@ -135,7 +135,7 @@ public sealed partial class Menus
 
     private void AskAgain(Shell menu, IAccount account)
     {
-        var question = AccountTexts.SignOutAnyway(account.Hint == Hint.WouldLose);
+        var question = AccountTexts.SignOutAnyway(account.Hint);
         menu.Choose("signout");
         // The question comes a while after the last one: whoever presses Enter once more must not lose anything by it.
         var pane = new Pane(question.Title).Text(question.Text).Buttons(

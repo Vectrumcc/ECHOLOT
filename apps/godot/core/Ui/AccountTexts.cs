@@ -34,6 +34,9 @@ public static class AccountTexts
                 [Entry(Wish.SignIn, SignIn)]),
         },
         Stand.NeedsInternet => (Loc.L("Keine Verbindung", "No connection"), Loc.L("Zum Anmelden brauchst du einmal das Internet.", "You need the internet once to sign in.") + " " + AnswersNot, [Entry(Wish.TryAgain, Loc.L("Noch einmal versuchen", "Try again"))]),
+        Stand.AlreadyRunning => (Loc.L("ECHOLOT läuft schon", "ECHOLOT is already running"),
+            Loc.L("Spiel dort weiter oder beende es zuerst. Zwei gleichzeitig würden sich gegenseitig den Spielstand überschreiben.", "Go on playing there, or quit it first. Two at the same time would overwrite each other's saves."),
+            [Entry(Wish.TryAgain, Loc.L("Noch einmal versuchen", "Try again"))]),
         Stand.Browser => (Loc.L("Weiter geht es im Browser", "Go on in your browser"),
             Loc.L("Melde dich auf der Seite an, die sich gerade geöffnet hat. Danach geht es hier von selbst weiter.", "Sign in on the page that has just opened. After that the game goes on by itself."),
             [new MenuEntry("again", Loc.L("Seite noch einmal öffnen", "Open the page again")), Entry(Wish.Cancel, MenuTexts.Cancel)]),
@@ -63,13 +66,18 @@ public static class AccountTexts
     private static string Anyway => Loc.L("Trotzdem abmelden", "Sign out anyway");
 
     /// <summary>Signing out would lose something, or the service does not hear of it.</summary>
-    public static Question SignOutAnyway(bool loses) => loses
-        ? new(Loc.L("Noch nicht alles ist hochgeladen", "Not everything has been uploaded yet"),
+    public static Question SignOutAnyway(Hint hint) => hint switch
+    {
+        Hint.WouldLoseForGood => new(Loc.L("Nicht alles ist in deinem Konto", "Not everything is in your account"),
+            Loc.L("Dein letzter Stand lässt sich nicht hochladen. Es gibt ihn nur auf diesem Computer, und beim Abmelden geht er verloren.",
+                "Your last save can't be uploaded. It only exists on this computer and is lost when you sign out."), Anyway),
+        Hint.WouldLose => new(Loc.L("Noch nicht alles ist hochgeladen", "Not everything has been uploaded yet"),
             Loc.L("Was auf diesem Computer noch offen ist, geht beim Abmelden verloren. Beim nächsten Start mit Internet lädt das Spiel es von selbst hoch.",
-                "Whatever is still open on this computer is lost when you sign out. The next time you start the game online, it uploads it by itself."), Anyway)
-        : new(Loc.L("Keine Verbindung", "No connection"),
+                "Whatever is still open on this computer is lost when you sign out. The next time you start the game online, it uploads it by itself."), Anyway),
+        _ => new(Loc.L("Keine Verbindung", "No connection"),
             Loc.L("Dein Spielstand ist vollständig in deinem Konto. Auf diesem Computer kannst du dich jetzt abmelden, im Browser bleibst du aber angemeldet.",
-                "Your progress is all in your account. You can sign out on this computer now, but you stay signed in with your browser."), Anyway);
+                "Your progress is all in your account. You can sign out on this computer now, but you stay signed in with your browser."), Anyway),
+    };
 
     public static string SigningOut => Loc.L("Du wirst abgemeldet", "Signing you out");
     public static string SigningOutText => Loc.L("Dein letzter Stand wird noch hochgeladen.", "Your last save is still being uploaded.");

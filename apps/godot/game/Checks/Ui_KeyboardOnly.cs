@@ -110,7 +110,7 @@ public sealed class Ui_KeyboardOnly : Check
         foreach (var (state, id, asked) in ((string, string, string)[])
         [
             ("accwelcome", "SignIn", "SignIn"), ("accended", "SignIn", "SignIn"), ("accfailed", "SignIn", "SignIn"), ("acclate", "SignIn", "SignIn"),
-            ("accinternet", "TryAgain", "TryAgain"), ("accbrowser", "Cancel", "Cancel"), ("accoffline", "PlayOffline", "PlayOffline"),
+            ("accinternet", "TryAgain", "TryAgain"), ("accrunning", "TryAgain", "TryAgain"), ("accrunning", "quit", "quit"), ("accbrowser", "Cancel", "Cancel"), ("accoffline", "PlayOffline", "PlayOffline"),
             ("accelsewhere", "ContinueHere", "ContinueHere"), ("accold", "quit", "quit"), ("accwait", "quit", "quit"), ("accwelcome", "quit", "quit"),
         ])
         {
@@ -162,7 +162,7 @@ public sealed class Ui_KeyboardOnly : Check
         Expect(Lab.Asked.Count == 0, "signing out does not ask first");
         Keys("Enter");
         Expect(Lab.Asked.SequenceEqual(["SignOut"]) && !HasEntry("new"), "signing out does nothing, or leaves the menu open");
-        foreach (var state in (string[])["accloses", "acctells"])
+        foreach (var state in (string[])["accloses", "acclosesall", "acctells"])
         {
             Set(state);
             Expect(Menu.Open is { Active: true }, $"{state}: the question does not have the keys");

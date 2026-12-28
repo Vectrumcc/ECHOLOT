@@ -124,6 +124,17 @@ internal sealed class LocalSaves
         }
     }
 
+    /// <summary>Something else lies on the service, and both are put together.</summary>
+    /// <param name="with">Makes one text of what is here.</param>
+    public void Combine(SaveSlot slot, Guid? on, Func<string?, string?> with)
+    {
+        lock (_gate)
+        {
+            var text = with(_texts[slot.Index]);
+            Change(slot, text, _notes[slot.Index] with { Base = on, Open = Guid.NewGuid(), Sent = null, Empty = text is null });
+        }
+    }
+
     /// <summary>Corrects a time from the clock of this computer as soon as the right one is known.</summary>
     public void Correct(SaveSlot slot, long offset, long now)
     {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Echolot.Core;
 using Echolot.Core.Account;
+using Echolot.Core.Game;
 using Echolot.Core.Story;
 using Echolot.Game.Checks;
 using Echolot.Game.Dev;
@@ -43,10 +44,11 @@ public partial class Main
     internal GameSession Session => _session!;
 
     /// <summary>As if the program ended: the last upload, and nothing stays behind.</summary>
-    internal async Task End()
+    internal async GameTask End()
     {
         _session!.Save();
-        await CloseAccount();
+        var closed = CloseAccount();
+        while (!closed.IsDone) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         RemoveChild(_session);
         _session.QueueFree();
         (_session, _account) = (null, null);

@@ -610,6 +610,258 @@ public sealed class SyncTests : IDisposable
         Same(Save("m5"), There()!.Data);
     }
 
+    /// <summary>"One" sleeps while "two" plays on to m5 and stops.</summary>
+    private (Computer One, PlayerAccount Asleep) Slept(bool offline = false)
+    {
+        var one = b.Playing();
+        one.Journey = Save("m1");
+        b.Run(6000);
+        if (offline)
+        {
+            Stop(one);
+            b.Service.Down = true;
+            one.Start();
+            b.Run(20_000);
+            one.Do(Wish.PlayOffline);
+            b.Run(60_000);
+            b.Service.Down = false;
+        }
+        var asleep = one.Account;
+        one.Crash();
+        b.Skip(3_600_000);
+        var two = b.Playing();
+        two.Journey = Save("m5");
+        b.Run(100);
+        Stop(two);
+        b.Skip(8 * 3_600_000);
+        return (one, asleep);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_computer_that_wakes_up_without_a_network_does_not_make_an_old_state_new(bool asksFirst, bool offline)
+    {
+        var (one, asleep) = Slept(offline);
+        b.Service.Down = true;
+        if (asksFirst) asleep.Step();
+        asleep.Storage.Set(SaveGame.Key, Save("m1", 101));
+        for (var i = 0; i < 10; i++)
+        {
+            b.Skip(5000);
+            asleep.Step();
+        }
+        // Still the same night, however often the game saves and asks.
+        asleep.Storage.Set(SaveGame.Key, Save("m1", 102));
+        asleep.Do(Wish.Close);
+        asleep.Step();
+        b.Service.Down = false;
+        one.Start();
+        b.Run(12_000);
+        Same(Save("m5"), There()!.Data);
+        Same(Save("m5"), one.Journey);
+        Assert.Contains(b.Jo.Earlier, e => SaveSlots.Same(e.Data, Save("m1", 102)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Hours_without_a_connection_count_as_played(bool fromTheStart)
+    {
+        var one = b.Playing();
+        one.Journey = Save("m1");
+        b.Run(6000);
+        if (fromTheStart)
+        {
+            Stop(one);
+            b.Service.Down = true;
+            one.Start();
+            b.Run(20_000);
+            // The page with the warning may stand there for a while.
+            b.Skip(600_000);
+            one.Do(Wish.PlayOffline);
+        }
+        b.Service.Down = true;
+        b.Run(1_800_000);
+        one.Journey = Save("m6");
+        var at = b.Service.Now;
+        Stop(one);
+        Assert.InRange(new LocalSaves(one.SaveFolder(b.Jo)).Read(SaveSlots.Journey).Note.PlayedAt, at - 1000, at);
+    }
+
+    [Fact]
+    public void After_the_service_has_confirmed_the_turn_a_save_counts_as_now_again()
+    {
+        var one = b.Playing();
+        one.Journey = Save("m1");
+        b.Run(6000);
+        b.Skip(3_600_000);
+        one.Wake();
+        b.Run(6000);
+        one.Journey = Save("m2");
+        b.Run(6000);
+        Assert.InRange(There()!.PlayedAt, b.Service.Now - 7000, b.Service.Now);
+    }
+
+    // ---------- The same computer twice ----------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_second_game_on_the_same_computer_touches_nothing(bool offline)
+    {
+        var c = b.Playing();
+        c.Journey = Save("m1");
+        b.Run(6000);
+        if (offline)
+        {
+            Stop(c);
+            b.Service.Down = true;
+            c.Start();
+            b.Run(20_000);
+            c.Do(Wish.PlayOffline);
+            b.Service.Down = false;
+        }
+        var requests = b.Service.Log.Count;
+        var second = b.Second(c);
+        b.Run(0);
+        var stand = c.Account.Stand;
+        Assert.Equal(Stand.AlreadyRunning, second.Account.Stand);
+        Assert.False(second.I.MayPlay);
+        second.Journey = Save("m9");
+        foreach (var wish in Enum.GetValues<Wish>()) if (wish != Wish.Close) second.Do(wish);
+        Assert.Equal((Stand.AlreadyRunning, "", null), (second.Account.Stand, second.Account.Email, second.Journey));
+        Assert.Equal(requests, b.Service.Log.Count);
+        Assert.Equal(stand, c.Account.Stand);
+        c.Journey = Save("m5");
+        second.Do(Wish.Close);
+        // Closing the second one does not open the door for a third.
+        var third = b.Second(c);
+        b.Run(0);
+        Assert.Equal(Stand.AlreadyRunning, third.Account.Stand);
+        Stop(c);
+        third.Do(Wish.TryAgain);
+        b.Run(12_000);
+        Assert.Equal(Stand.Playing, third.Account.Stand);
+        Same(Save("m5"), third.Journey);
+        Same(Save("m5"), There()!.Data);
+    }
+
+    [Fact]
+    public void After_a_crash_the_next_start_is_not_locked_out()
+    {
+        var c = b.Playing();
+        c.Crash();
+        c.Start();
+        b.Run(12_000);
+        Assert.Equal(Stand.Playing, c.Account.Stand);
+    }
+
+    [Fact]
+    public void Without_a_place_for_the_lock_the_game_goes_on()
+    {
+        var c = b.Computer(false);
+        b.SignedIn(c, b.Jo);
+        Directory.CreateDirectory(c.File(FolderLock.Name));
+        c.Start();
+        b.Run(1000);
+        Assert.Equal(Stand.Playing, c.Account.Stand);
+        Assert.NotEmpty(c.Warnings);
+    }
+
+    // ---------- Closing early ----------
+
+    [Fact]
+    public void Closing_while_asking_for_the_turn_withdraws_the_question()
+    {
+        var one = b.Playing();
+        var two = b.Computer(false);
+        b.SignedIn(two, b.Jo);
+        two.Start();
+        b.Run(100);
+        Assert.Equal(Stand.Claiming, two.Account.Stand);
+        two.Do(Wish.Close);
+        Assert.Equal(Stand.Closed, two.Account.Stand);
+        Assert.Equal(1, b.Service.Count("DELETE /api/play/"));
+        one.Do(Wish.Close);
+    }
+
+    private sealed class Silent : HttpMessageHandler
+    {
+        public int Asked;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
+        {
+            Interlocked.Increment(ref Asked);
+            await Task.Delay(Timeout.Infinite, stop);
+            throw new InvalidOperationException();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Closing_does_not_wait_for_a_service_that_says_nothing(bool signedIn)
+    {
+        var c = b.Computer(false);
+        if (signedIn) b.SignedIn(c, b.Jo);
+        var silent = new Silent();
+        using var account = new PlayerAccount(new AccountOptions { Folder = c.Folder, Service = FakeService.Address, Handler = silent });
+        var thread = new Thread(account.Run) { IsBackground = true };
+        thread.Start();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref silent.Asked) > 0, 5000));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        account.Do(Wish.Close);
+        Assert.True(thread.Join(5000));
+        Assert.Equal(Stand.Closed, account.Stand);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1800);
+    }
+
+    // ---------- What the service does not take ----------
+
+    [Theory]
+    [InlineData(true, Hint.WouldLoseForGood)]
+    [InlineData(false, Hint.WouldLose)]
+    public void Signing_out_only_promises_an_upload_that_will_happen(bool tooLarge, Hint hint)
+    {
+        var c = b.Playing();
+        c.Journey = Save("m1", 100, tooLarge ? $",\"x\":\"{new string('x', 70_000)}\"" : "");
+        if (!tooLarge) b.Service.Down = true;
+        b.Run(100);
+        c.Do(Wish.SignOut);
+        Assert.Equal((Stand.Playing, hint), (c.Account.Stand, c.Account.Hint));
+        // Also without a connection the service would not take it the next time.
+        c.Do(Wish.Cancel);
+        b.Service.Down = true;
+        c.Do(Wish.SignOut);
+        Assert.Equal((Stand.Playing, hint), (c.Account.Stand, c.Account.Hint));
+        var upload = Core.Ui.AccountTexts.SignOutAnyway(hint).Text.Contains(Loc.L("lädt", "uploads"), StringComparison.Ordinal);
+        Assert.Equal(!tooLarge, upload);
+    }
+
+    /// <summary>As the browser version does: other crews of another game are not thrown away by the ones here.</summary>
+    [Fact]
+    public void Journeys_with_crews_that_somebody_else_stored_meanwhile_are_kept()
+    {
+        var c = b.Playing();
+        var now = b.Service.Now;
+        c.Set(SaveSlots.Crew, Journey("aaaaaaaa", now, 100));
+        c.Set(SaveSlots.Crews, $"[{Journey("bbbbbbbb", now - 1000, 50)}]");
+        b.Run(6000);
+        b.Jo.Saves["crews"] = new FakeService.Stored(Guid.NewGuid(), now, $"[{Journey("cccccccc", now - 500, 60)},{Journey("bbbbbbbb", now - 5000, 40)},{Journey("aaaaaaaa", now - 5000, 10)},{Journey("dddddddd", now - 9000, 5)}]", "web");
+        c.Set(SaveSlots.Crews, $"[{Journey("bbbbbbbb", now - 1000, 50)},{Journey("eeeeeeee", now - 2000, 70)}]");
+        b.Run(12_000);
+        foreach (var text in new[] { c.Storage.Get(SaveSlots.Crews.Key), There(SaveSlots.Crews)!.Data }) Assert.Equal(["cccccccc", "bbbbbbbb", "eeeeeeee"], Ids(text));
+        Assert.Equal(50, (double)JsonNode.Parse(There(SaveSlots.Crews)!.Data!)![1]!["save"]!["playTime"]!);
+        // What did not fit, and the older state of the same journey, can be brought back.
+        var earlier = b.Jo.Earlier.Where(e => e.Slot == "crew").Select(e => (double)JsonNode.Parse(e.Data)!["save"]!["playTime"]!).ToList();
+        Assert.Contains(5, earlier);
+        Assert.Contains(40, earlier);
+        Assert.DoesNotContain(50, earlier);
+    }
+
     // ---------- Session, disk, clock ----------
 
     [Fact]

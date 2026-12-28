@@ -5,6 +5,8 @@ public enum Stand
 {
     /// <summary>Just started: is somebody signed in, and does the service answer?</summary>
     Looking,
+    /// <summary>Another game on this computer uses the account already.</summary>
+    AlreadyRunning,
     /// <summary>Nobody has signed in here yet, and there is no internet.</summary>
     NeedsInternet,
     SignedOut,
@@ -52,6 +54,8 @@ public enum Hint
     Ended,
     /// <summary>Signing out would lose progress, because the service does not answer.</summary>
     WouldLose,
+    /// <summary>Signing out would lose progress that the service does not take, for example because it is too large.</summary>
+    WouldLoseForGood,
     /// <summary>The service does not answer, but it has everything.</summary>
     WouldNotTell,
 }

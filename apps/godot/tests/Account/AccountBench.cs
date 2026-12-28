@@ -18,8 +18,10 @@ internal sealed class Computer(AccountBench bench, string folder) : IDisposable
     public IStorage Storage => Account.Storage;
     private long _due;
 
+    /// <summary>Whatever ran here before has ended.</summary>
     public Computer Start()
     {
+        Account?.LetGoOfFolder();
         Account = new PlayerAccount(new AccountOptions
         {
             Folder = folder, Service = FakeService.Address, Handler = bench.Service, Wall = () => bench.Service.Now + Wrong, Ticks = () => bench.Ticks,
@@ -33,7 +35,12 @@ internal sealed class Computer(AccountBench bench, string folder) : IDisposable
     }
 
     /// <summary>The program is gone from one moment to the next.</summary>
-    public void Crash() => Account = null!;
+    public void Crash()
+    {
+        // The system does that.
+        Account.LetGoOfFolder();
+        Account = null!;
+    }
 
     public void Do(Wish wish)
     {
@@ -96,6 +103,14 @@ internal sealed class AccountBench : IDisposable
         var c = new Computer(this, Path.Combine(_folder, "pc" + _computers.Count));
         _computers.Add(c);
         return start ? c.Start() : c;
+    }
+
+    /// <summary>The game is started once more on the same computer.</summary>
+    public Computer Second(Computer c)
+    {
+        var second = new Computer(this, c.Folder);
+        _computers.Add(second);
+        return second.Start();
     }
 
     /// <summary>A computer on which this player already plays.</summary>

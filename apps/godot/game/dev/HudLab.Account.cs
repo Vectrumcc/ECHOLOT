@@ -7,7 +7,7 @@ public partial class HudLab
 {
     private static readonly string[] AccountStates =
     [
-        "accwelcome", "accended", "accfailed", "acclate", "accinternet", "accbrowser", "accwait", "accoffline", "accelsewhere", "accold", "accmenu", "accsignout", "accsigning", "accloses", "acctells",
+        "accwelcome", "accended", "accfailed", "acclate", "accinternet", "accbrowser", "accwait", "accoffline", "accelsewhere", "accold", "accmenu", "accsignout", "accsigning", "accloses", "acclosesall", "acctells", "accrunning",
     ];
 
     /// <summary>Does what a test says and writes down what the pages wish.</summary>
@@ -40,6 +40,7 @@ public partial class HudLab
             "accended" => (Stand.SignedOut, Hint.Ended),
             "accfailed" => (Stand.SignedOut, Hint.Failed),
             "acclate" => (Stand.SignedOut, Hint.TooLate),
+            "accrunning" => (Stand.AlreadyRunning, Hint.None),
             "accinternet" => (Stand.NeedsInternet, Hint.None),
             "accbrowser" => (Stand.Browser, Hint.None),
             "accwait" => (Stand.Claiming, Hint.None),
@@ -53,8 +54,8 @@ public partial class HudLab
         _ui.OpenMainMenu();
         if (state is "accsignout" or "accsigning") Choose("signout");
         if (state == "accsigning") Keys("Enter");
-        if (state is not ("accloses" or "acctells")) return;
-        _account.Set(Stand.Playing, state == "accloses" ? Hint.WouldLose : Hint.WouldNotTell);
+        if (state is not ("accloses" or "acclosesall" or "acctells")) return;
+        _account.Set(Stand.Playing, state == "accloses" ? Hint.WouldLose : state == "acclosesall" ? Hint.WouldLoseForGood : Hint.WouldNotTell);
         Frame(0.1);
     }
 }

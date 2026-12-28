@@ -15,7 +15,7 @@ namespace Echolot.Game.Checks;
 /// </summary>
 /// <remarks>
 /// Without more arguments the service of the unit tests answers. "--login address --browser program" plays against a real one: the program
-/// is called with the link that the game opens, and has to sign in there. See scripts/account.sh.
+/// is called with the link that the game opens, and has to sign in there. See tools/account.mjs.
 /// </remarks>
 public sealed class AccountWay : Check
 {
@@ -93,6 +93,15 @@ public sealed class AccountWay : Check
         await Until(() => Program.Session.Story.HasSave() is not null, "nothing is saved");
         await Until(() => !Open(here), "the state is not uploaded");
 
+        // The game is started a second time on this computer: a page of its own, and nothing is touched.
+        var twice = new PlayerAccount(Options(here, New()));
+        new Thread(twice.Run) { IsBackground = true }.Start();
+        await Until(() => twice.Stand == Stand.AlreadyRunning, "a second game on this computer is let in");
+        twice.Do(Wish.Close);
+        await Until(() => twice.Stand == Stand.Closed, "the second game does not close");
+        twice.Dispose();
+        Expect(account.Stand == Stand.Playing, $"the second game disturbs the first: {account.Stand}");
+
         // Another computer: the game here saves once more, and then has to stop.
         var uploaded = Text(here);
         await NextFrame(60);
@@ -121,7 +130,7 @@ public sealed class AccountWay : Check
         var before = Text(here);
         await NextFrame(90);
         var clock = Stopwatch.StartNew();
-        await Program.End();
+        await End();
         Expect(Text(here) != before, "the last state is not saved here");
         Expect(clock.Elapsed.TotalSeconds is > 1 and < 3.6, $"quitting takes {clock.Elapsed.TotalSeconds:0.0} s");
         Expect(Open(here), "what has not been uploaded is not marked");
@@ -139,7 +148,7 @@ public sealed class AccountWay : Check
         await NextFrame(60);
         Expect(account.Stand == Stand.PlayingOffline, "the game goes online in the middle");
         clock.Restart();
-        await Program.End();
+        await End();
         Expect(clock.Elapsed.TotalSeconds < 3.6, $"quitting offline takes {clock.Elapsed.TotalSeconds:0.0} s");
         await Assets();
 
@@ -152,9 +161,17 @@ public sealed class AccountWay : Check
         await Page(Wish.SignIn, "the page after signing out");
         Expect(Text(here) is null && account.Email.Length == 0 && !File.Exists(Path.Combine(here, "echolot.account.v1.json")), "something of the account stays on this computer");
         clock.Restart();
-        await Program.End();
+        await End();
         Expect(clock.Elapsed.TotalSeconds < 1, $"quitting without an account takes {clock.Elapsed.TotalSeconds:0.0} s");
         await Assets();
+    }
+
+    private async Task End()
+    {
+        var ended = Program.End();
+        // Without a session nobody goes through the queue of the game's tasks.
+        while (!ended.IsDone) await NextFrame();
+        if (ended.Error is { } e) throw e;
     }
 
     /// <summary>The next session begins only when the threads of the last one are done.</summary>

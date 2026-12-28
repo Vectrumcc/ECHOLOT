@@ -91,12 +91,14 @@ public partial class Main : Node
         {
             GD.PushError("leaving the crew: " + e);
         }
-        await CloseAccount();
+        var closed = CloseAccount();
+        // Not "await": no game is running any more that would go through the queue of its tasks.
+        while (!closed.IsDone) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         Quit(0);
     }
 
     /// <summary>The last state goes up, if that does not take long.</summary>
-    private async Task CloseAccount()
+    private async GameTask CloseAccount()
     {
         if (_account is not { } account) return;
         _session?.Stop();
