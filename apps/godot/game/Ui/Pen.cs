@@ -20,7 +20,7 @@ public sealed class Letters(Font font, int size) : ITextMeasure
     public float Width(string text) => Measure(Font, Size, text);
     public double Text(string text) => Width(text);
     public double Key(string name) => KeyBox(name) + 2 * KeyMargin * KeySize;
-    private float KeyBox(string name) => Measure(Style.Medium, KeySize, name) + 2 * KeyPadding * KeySize + 2;
+    private float KeyBox(string name) => name[0] == TouchText.Open ? SymbolsWide(name) : Measure(Style.Medium, KeySize, name) + 2 * KeyPadding * KeySize + 2;
 
     /// <summary>
     /// Godot rounds the width of a text up to whole pixels, which adds up over the words of a line. The widths of the letters
@@ -47,6 +47,33 @@ public sealed class Letters(Font font, int size) : ITextMeasure
     /// <summary>Base line of a text whose line box begins at top.</summary>
     public float Baseline(float top, float lineHeight) => Mathf.Round(top + (lineHeight - Ascent - Descent) / 2 + Ascent);
 
+    // ---------- Symbols of the touch controls in place of keys ----------
+
+    private float SymbolBox => Mathf.Round(1.45f * KeySize) + 2;
+    private float SymbolGap => Mathf.Round(0.25f * KeySize);
+
+    private float SymbolsWide(string names)
+    {
+        var n = 1;
+        foreach (var c in names) if (c == TouchText.Then) n++;
+        return n * SymbolBox + (n - 1) * SymbolGap;
+    }
+
+    /// <summary>Each one in a small frame, like the button on which it stands.</summary>
+    private void DrawSymbols(CanvasItem c, float x, float top, string names, Color frame, float line)
+    {
+        for (var from = 1; from < names.Length;)
+        {
+            var to = names.IndexOf(TouchText.Then, from);
+            if (to < 0) to = names.Length;
+            var box = new Rect2(x, top, SymbolBox, SymbolBox);
+            Pen.Frame(c, box, frame, line);
+            TouchGlyphs.Draw(c, names[from..to], box.GetCenter(), 0.95f * KeySize, Style.Ink, 1.3f * line);
+            x += SymbolBox + SymbolGap;
+            from = to + 1;
+        }
+    }
+
     /// <summary>Draws the frame with the name of a key; x is the left end including the margin.</summary>
     public void DrawKey(CanvasItem c, float x, float baseline, string name, Color frame, float line)
     {
@@ -54,6 +81,11 @@ public sealed class Letters(Font font, int size) : ITextMeasure
         var height = Mathf.Round(KeySize * 1.4f) + 2 * line;
         float ascent = Style.Medium.GetAscent(KeySize), descent = Style.Medium.GetDescent(KeySize);
         var top = Mathf.Round(baseline - ascent - (height - ascent - descent) / 2);
+        if (name[0] == TouchText.Open)
+        {
+            DrawSymbols(c, x, Mathf.Round(top + (height - SymbolBox) / 2), name, frame, line);
+            return;
+        }
         Pen.Frame(c, new Rect2(x, top, Mathf.Round(KeyBox(name)), height), frame, line);
         Pen.Heard(c, this, x + line + KeyPadding * KeySize, baseline, name, true);
         c.DrawString(Style.Medium, new Vector2(x + line + KeyPadding * KeySize, baseline), name, HorizontalAlignment.Left, -1, KeySize, Style.Ink);

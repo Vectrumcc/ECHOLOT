@@ -18,6 +18,11 @@ public abstract partial class Part : Control
     /// <summary>Which part of a touchscreen belongs to what; empty without one.</summary>
     protected TouchPlan P { get; private set; }
 
+    /// <summary>On a touchscreen: puts the buttons there in the place of keys. Null without one.</summary>
+    internal static TouchText? Hints { get; set; }
+    /// <summary>A text of the game as it reads here.</summary>
+    internal static string Say(string text) => Hints?.Of(text) ?? text;
+
     protected Part()
     {
         MouseFilter = MouseFilterEnum.Ignore;

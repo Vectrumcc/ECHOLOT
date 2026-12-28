@@ -180,9 +180,9 @@ public sealed partial class CrewSidePart : Part
     {
         var width = M.Touch ? Mathf.Min(Wide * M.Rem, (float)P.Goal.W - M.Rem) : Wide * M.Rem;
         _roleLines = _role is null ? [] : RichText.Layout(_role, width, _big, rich: false);
-        _hintLines = _role is null ? [] : RichText.Layout(_hint, width, _small);
+        _hintLines = _role is null ? [] : RichText.Layout(Say(_hint), width, _small);
         _jobLines.Clear();
-        foreach (var job in _jobs) _jobLines.Add((RichText.Layout(job.Text, width - 1.2f * M.Rem, _job, rich: false), job.Done));
+        foreach (var job in _jobs) _jobLines.Add((RichText.Layout(Say(job.Text), width - 1.2f * M.Rem, _job, rich: false), job.Done));
         if (M.Touch) Fold();
     }
 
@@ -196,6 +196,7 @@ public sealed partial class CrewSidePart : Part
     }
 
     private float _room;
+    private int _said;
 
     private float Tall
     {
@@ -232,9 +233,11 @@ public sealed partial class CrewSidePart : Part
             Break();
             QueueRedraw();
         }
-        if (hud.Version == _version) return;
+        var said = Hints?.Version ?? 0;
+        if (hud.Version == _version && said == _said) return;
         _version = hud.Version;
-        if (_role == hud.RoleText && _hint == hud.RoleHint && ReferenceEquals(_jobs, hud.Jobs)) return;
+        if (said == _said && _role == hud.RoleText && _hint == hud.RoleHint && ReferenceEquals(_jobs, hud.Jobs)) return;
+        _said = said;
         (_role, _hint, _jobs) = (hud.RoleText, hud.RoleHint, hud.Jobs);
         Break();
         QueueRedraw();
@@ -358,7 +361,7 @@ public sealed partial class CoverPart : Part
         if (Modulate.A != _alpha) Modulate = new Color(1, 1, 1, _alpha);
         if (!hud.Covered || hud.Version == _version) return;
         _version = hud.Version;
-        (_sentences, _below) = (hud.SoFar, hud.CoverFoot);
+        (_sentences, _below) = (hud.SoFar, Say(hud.CoverFoot));
         Break();
         QueueRedraw();
     }
