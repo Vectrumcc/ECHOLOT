@@ -59,7 +59,7 @@ public sealed partial class TouchText
 
     private string OnTouch(string text)
     {
-        var (right, left) = (Loc.L("Daumen rechts: ", "Right thumb: "), Loc.L("Daumen links: ", "Left thumb: "));
+        var (right, left) = (Loc.L("Rechter Daumen: ", "Right thumb: "), Loc.L("Linker Daumen: ", "Left thumb: "));
         var thumb = LeftHanded ? left : right;
         text = Clear(text);
         text = Forward().Replace(text, m => Sign("stick") + Loc.L(" vor und zurück", " forward and back"));
@@ -83,6 +83,7 @@ public sealed partial class TouchText
         text = MouseOrKey().Replace(text, "R  ");
         text = Pressed().Replace(text, m => m.Value[0] == '1' ? "übernimmt" : "takes over");
         text = AnyKey().Replace(text, m => m.Value[0] == 'E' ? "Tippen" : "Tap");
+        text = Steers().Replace(text, m => m.Value[0] == 'J' ? "Der Stick" : "The stick");
         text = LetGo().Replace(text, "$1");
         return Lone().Replace(text, m => (m.Groups[3].Success ? " und " : " and ") + m.Groups[2].Value + "  " + (m.Groups[3].Success ? "halten" : "hold"));
     }
@@ -143,6 +144,7 @@ public sealed partial class TouchText
     private static string OnPad(string text)
     {
         text = MouseOrKey().Replace(text, "R  ");
+        text = Steers().Replace(text, m => m.Value[0] == 'J' ? "Der linke Stick" : "The left stick");
         text = Walk().Replace(text, Pad(Loc.L("Linker Stick", "Left stick")) + " ");
         text = Wheel().Replace(text, Pad(Loc.L("Linker Stick", "Left stick")) + " ");
         text = MouseFirst().Replace(text, m => Pad(Loc.L("Rechter Stick", "Right stick")) + " " + m.Groups[1].Value);
@@ -209,6 +211,10 @@ public sealed partial class TouchText
 
     [GeneratedRegex(@"(?<=sobald jemand )1 drückt|(?<=as soon as someone )presses 1")]
     private static partial Regex Pressed();
+
+    /// <summary>How to take over from the autopilot.</summary>
+    [GeneratedRegex("Jede Steuertaste(?= übernimmt)|Any control key(?= takes over)")]
+    private static partial Regex Steers();
 
     [GeneratedRegex(@"Eine Taste drücken|Press any key")]
     private static partial Regex AnyKey();

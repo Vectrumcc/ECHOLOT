@@ -226,6 +226,7 @@ public sealed class Ui_TouchOnly : Check
     private void Settings()
     {
         Set("menu");
+        G.Settings.TouchLearned.Add("aim");
         Press(Menu.EntryOf("settings"), "settings");
         var rows = SettingsPage.Groups(G.Settings, () => { }, touch: true).SelectMany(g => g.Rows).ToList();
         var blocks = Hand.All<SettingBlock>(Menu.Open!);
@@ -238,6 +239,13 @@ public sealed class Ui_TouchOnly : Check
                 continue;
             }
             var control = (Control)block.Stops[0];
+            if (row is ActionRow action)
+            {
+                Press(Hand.All<UiButton>(control)[0], $"\"{action.Label}\"");
+                Good(G.Settings.TouchLearned.Count == 0, $"\"{action.Label}\" does nothing");
+                Good(Hand.All<UiButton>(control)[0].Disabled, $"nothing shows that \"{action.Label}\" has been pressed");
+                continue;
+            }
             var before = Value(row);
             if (control is Slider slider)
             {
@@ -617,6 +625,7 @@ public sealed class Ui_TouchOnly : Check
             Good(chosen == (index == 0 ? "answer" : "listen") && !Ui.MenuOpen, $"a tap on {answers[index].Label} chooses {chosen}");
         }
         Set("credits");
+        Good(!((RollScreen)Ui.TopScreen!).Hinting, "the hint stays while the long lines run through its place");
         Leave("credits");
         Good(!Ui.MenuOpen, "the way back does not end the credits");
         Set("end");

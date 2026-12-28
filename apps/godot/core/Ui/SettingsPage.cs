@@ -29,6 +29,10 @@ public sealed record ChoiceRow(string Label, IReadOnlyList<string> Options, Func
 /// <summary>A line to write in.</summary>
 public sealed record TextRow(string Label, TextInput Input, string Placeholder, string? Note = null) : SettingRow(Label, Note);
 
+/// <summary>A button that does something once.</summary>
+/// <param name="May">Whether there is something to do; without it the button is pale.</param>
+public sealed record ActionRow(string Label, string Button, Action Go, Func<bool> May, string? Note = null) : SettingRow(Label, Note);
+
 public sealed record SettingGroup(string Title, IReadOnlyList<SettingRow> Rows);
 
 /// <summary>
@@ -124,12 +128,13 @@ public static class SettingsPage
             Pick(Loc.L("Stick", "Stick"), [Loc.L("Links", "Left"), Loc.L("Rechts", "Right")], () => s.LeftHanded ? 1 : 0, i => s.LeftHanded = i == 1,
                 Loc.L("Die Knöpfe liegen auf der anderen Seite.", "The buttons are on the other side.")),
             Switch(Loc.L("Vibration", "Vibration"), () => s.Vibration, v => s.Vibration = v),
-            Switch(Loc.L("Erste Schritte", "First steps"), () => s.FirstSteps, v =>
+            Switch(Loc.L("Erste Schritte", "First steps"), () => s.FirstSteps, v => s.FirstSteps = v,
+                Loc.L("Kurze Hinweise, wenn du etwas zum ersten Mal brauchst.", "Short hints when you need something for the first time.")),
+            new ActionRow(Loc.L("Alle Hinweise", "All hints"), Loc.L("Noch einmal zeigen", "Show again"), () =>
             {
-                s.FirstSteps = v;
-                // Whoever asks for them again wants to see all of them.
-                if (v) s.TouchLearned.Clear();
-            }, Loc.L("Kurze Hinweise, wenn du etwas zum ersten Mal brauchst. „An“ zeigt alle noch einmal.", "Short hints when you need something for the first time. “On” shows all of them once more.")),
+                s.TouchLearned.Clear();
+                changed();
+            }, () => s.TouchLearned.Count > 0),
         ];
     }
 }

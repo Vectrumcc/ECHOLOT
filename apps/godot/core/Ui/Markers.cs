@@ -254,6 +254,7 @@ public sealed partial class Markers
         SkyBodies(slow);
         NavPlace();
         Prograde();
+        if (Taken is not null) KeepLabels();
         if (_frame % 40 == 0) DropOld();
     }
 

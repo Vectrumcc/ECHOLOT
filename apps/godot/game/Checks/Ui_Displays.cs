@@ -13,7 +13,7 @@ public sealed class Ui_Displays : Check
 {
     private static readonly string[] States =
     [
-        "hud", "white", "aid", "eva", "cruise", "lone", "markers", "dark", "dive", "fight", "ice", "icein", "title",
+        "hud", "white", "aid", "eva", "cruise", "lone", "markers", "touchland", "dark", "dive", "fight", "ice", "icein", "title",
         "crewhud", "crewhead", "crewcruise", "crewice", "crewflash", "crewout", "crewdown",
     ];
 
@@ -91,9 +91,12 @@ public sealed class Ui_Displays : Check
                 if (both.Size.X > 1.5f && both.Size.Y > 0.15f * t.Box.Size.Y) Bad($"\"{t.Text}\" lies on {name} ({t.Owner.GetType().Name})");
             }
             if (marker is null) continue;
+            // Between the goal and the readings it would look like one more reading.
+            var row = new Rect2((float)ui.Plan.Goal.X, (float)ui.Plan.Strip.Y, (float)(ui.Plan.Corner.Right - ui.Plan.Goal.X), (float)ui.Plan.Strip.H);
+            if (t.Box.Intersects(row) && texts.Any(o => o.Owner is StripPart)) Bad($"the marker \"{t.Text}\" stands in the row of the readings");
             foreach (var other in texts)
             {
-                if (other.Owner == t.Owner || other.Owner is TagNode || other.Owner is MarkerNode { View.Edge: MarkerEdge.None }) continue;
+                if (other.Owner == t.Owner || other.Owner is TagNode) continue;
                 var both = t.Box.Intersection(other.Box);
                 if (both.Size.X > 2 && both.Size.Y > 0.15f * t.Box.Size.Y) Bad($"the marker \"{t.Text}\" lies on \"{other.Text}\" ({other.Owner.GetType().Name})");
             }

@@ -141,6 +141,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         var block = new BoardingBlock(boarding, () => g.Input.OnPad);
         Pane pane = null!;
         var fresh = false;
+        var told = "";
         void Changed() => fresh = true;
         void Wants(TextInput field) => pane.Go(block.Of(field));
         boarding.Changed += Changed;
@@ -153,6 +154,10 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
                 if (!fresh) return;
                 fresh = false;
                 pane.Refit(static () => { });
+                // The message about what was pressed stands below the buttons.
+                var say = boarding.Notice.Say ?? "";
+                if (Tap.ByFinger && say.Length > 0 && say != told) pane.Reveal(block, block.Told.Top, block.Told.Bottom);
+                told = say;
             },
             Left = () =>
             {
@@ -356,7 +361,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         var en = g.Crew is null ? "The game returns to the main menu. “Continue” takes you on from the last save point." : "The game reloads and brings you straight back aboard.";
         // Whoever changes the language reads the other one: the note stands there in both.
         string[] note = inGame ? [L(de, en), L(en, de)] : [];
-        var pane = new Pane(L("Einstellungen", "Settings")).Add(new SettingBlock("Sprache / Language", LanguageRow(inGame), note));
+        var pane = new Pane(L("Einstellungen", "Settings")) { Again = () => SettingsPane(inGame) }.Add(new SettingBlock("Sprache / Language", LanguageRow(inGame), note));
         foreach (var group in (SettingGroup[])[.. SettingsPage.Groups(g.Settings, ui.ApplySettings, ui.Metrics.Touch), SettingsPage.Together(g.Settings, () => g.Settings.Store(g.Storage))])
         {
             pane.Heading(group.Title);
@@ -369,7 +374,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
 
     private Pane ControlsPane()
     {
-        var pane = new Pane(L("Steuerung", "Controls"), wide: true);
+        var pane = new Pane(L("Steuerung", "Controls"), wide: true) { Again = ControlsPane };
         if (!ui.Metrics.Touch) return pane.Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
         return pane.Text(TouchPage.Footer).Add(new KeysBlock(TouchPage.Groups(g.Settings.LeftHanded, g.Crew is not null, g.Input.Pad.Connected)));
     }

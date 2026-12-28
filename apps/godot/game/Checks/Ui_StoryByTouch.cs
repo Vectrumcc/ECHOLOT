@@ -1,5 +1,6 @@
 using Echolot.Core.Story;
 using Echolot.Core.Ui;
+using Echolot.Game.Ui;
 using Godot;
 
 namespace Echolot.Game.Checks;
@@ -11,6 +12,7 @@ namespace Echolot.Game.Checks;
 public sealed class Ui_StoryByTouch : StoryPlays
 {
     private TouchReach? _reach;
+    private readonly HashSet<string> _goals = [];
 
     private protected override bool Phone => true;
 
@@ -28,6 +30,8 @@ public sealed class Ui_StoryByTouch : StoryPlays
             return;
         }
         foreach (var gap in reach.Gaps()) Fail(gap);
+        GD.Print($"info {_goals.Count} goals and hints looked at");
+        Expect(_goals.Count > 40, "too few goals were seen, the check does not work");
         GD.Print($"info {reach.Count} uses of {string.Join(' ', reach.Actions)}");
         Expect(reach.Count > 100, "too few actions were seen, the check does not work");
     }
@@ -38,5 +42,24 @@ public sealed class Ui_StoryByTouch : StoryPlays
     {
         if (_reach is null && session.G.Get<Bot>("bot") is { } bot) _reach = new TouchReach(session.G, session.Ui.Touch, session.Story, bot) { Hidden = name => UiBench.Hidden(session.Ui, name) };
         _reach?.Frame();
+        Goals(session.Ui);
     }
+
+    /// <summary>Every goal with its hint fits into its place, so that it does not reach into the picture or the stick.</summary>
+    private void Goals(GameUi ui)
+    {
+        if (!ui.State.HudShown || ui.State.Boxed || ui.State.ObjectiveText is not { } text) return;
+        // The displays have the text one frame later.
+        var goal = $"{text} / {ui.State.ObjectiveHint}";
+        if (goal != _last)
+        {
+            _last = goal;
+            return;
+        }
+        if (!_goals.Add(goal)) return;
+        var room = ui.Plan.Goal.Bottom;
+        if (ui.GoalBottom > room + 0.5) Fail($"\"{goal}\" ends at {ui.GoalBottom}, its place at {room}");
+    }
+
+    private string _last = "";
 }

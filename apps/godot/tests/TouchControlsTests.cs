@@ -655,6 +655,26 @@ public class TouchControlsTests
         Assert.True(b.Input.Held("forward") > 0.8);
     }
 
+    /// <summary>On the keyboard T takes the offer to land as well. On the glass that is the button of the autoland, a second one would do the same.</summary>
+    [Fact]
+    public void Autopilot_OffersTheLandingWithOneButton()
+    {
+        var b = new Bench();
+        b.Live();
+        Assert.Null(b.T.Find("cruise"));
+        b.G.Ship.Pos = new DVec3(0, 0, 1737400 + 900);
+        b.Story.Goal = new Goal { Kind = "land" };
+        (b.G.Terrain, b.G.SurfaceId) = (new Flat(), "moon");
+        b.Step(2);
+        Assert.Equal("land", b.G.Get<Guide>("guide")!.Offer);
+        Assert.False(b.Shows("cruise"));
+        Assert.Equal("autoland", b.T.Find("cruise")?.Name);
+        b.DownOn(0, "autoland");
+        b.Up(0);
+        b.Step(2);
+        Assert.NotNull(b.Flight.Auto);
+    }
+
     /// <summary>The button does nothing for the ship, so the thumb goes on steering.</summary>
     [Fact]
     public void Autopilot_ThatDoesNotStartLeavesTheStickAlone()
@@ -745,9 +765,9 @@ public class TouchControlsTests
         Assert.True(open.Zone.W >= 48 * Dp && open.Zone.H >= 48 * Dp);
     }
 
-    /// <summary>"Jump!" in the middle and the button under the thumb are the same thing.</summary>
+    /// <summary>"Jump!" is the button under the thumb and stands only there: in the middle it would cover what one jumps over.</summary>
     [Fact]
-    public void Prompts_HotOnesLightUpTheirButtonToo()
+    public void Prompts_HotOnesAreTheButtonUnderTheThumb()
     {
         var b = new Bench();
         b.Walk();
@@ -757,6 +777,7 @@ public class TouchControlsTests
         b.Frame();
         Assert.True(b.Target("up").Hot);
         Assert.False(b.Word("Abheben").Hot);
+        Assert.DoesNotContain(b.T.Shown, t => t.Word == "Springen!");
         b.Ui.Prompt("machine", null);
         b.Frame();
         Assert.False(b.Target("up").Hot);

@@ -78,13 +78,22 @@ public sealed partial class GameUi
         Add(Plan.Corner.Rect());
         Add(Plan.Buttons.Rect());
         Add(Plan.StickRest.Rect());
+        if (Touch.Stick.Down)
+        {
+            // It stands where the thumb came down.
+            var r = (float)Touch.Stick.R;
+            Add(new Rect2((float)Touch.Stick.X0 - r, (float)Touch.Stick.Y0 - r, 2 * r, 2 * r));
+        }
         if (_forCrew) Add(Plan.Calls.Rect());
-        if (_line.On || AtHead) Add(Plan.Strip.Rect());
+        // A name between the goal and the readings would look like one more reading: the whole row belongs to them.
+        if (_line.On || AtHead) Add(new Rect2((float)Plan.Goal.X, (float)Plan.Strip.Y, (float)(Plan.Corner.Right - Plan.Goal.X), (float)Plan.Strip.H));
         if (_goal.On) Add(new Rect2(_goal.Position, new Vector2(_goal.Right - _goal.Position.X, _goal.Bottom - _goal.Position.Y)));
         if (_side.On) Add(_side.Extent);
         if (AidNow is { } aid) Add(aid);
         if (_strip.Visible) Add(new Rect2(_strip.Left, _strip.Position.Y, _strip.Position.X - _strip.Left, _strip.Tall));
-        if (_listener.On) Add(new Rect2(_listener.Extent.Left, _listener.Extent.Top, (float)Plan.Side.Right - _listener.Extent.Left, _listener.Extent.Bottom - _listener.Extent.Top));
+        // Its dark band begins farther left than the text.
+        var ear = _listener.Extent.Left - 2 * _m.Rem;
+        if (_listener.On) Add(new Rect2(ear, _listener.Extent.Top, (float)Plan.Side.Right - ear, _listener.Extent.Bottom - _listener.Extent.Top));
         if (_notes.Any) Add(new Rect2(_notes.Left, _notes.Position.Y, _notes.Position.X - _notes.Left, (float)(Plan.Side.Y + _column.Bottom) - _notes.Position.Y));
         if (_warnings.On) Add(new Rect2(_warnings.Position.X - _warnings.Extent.X / 2, _warnings.Position.Y, _warnings.Extent.X, _warnings.Extent.Y));
         if (_sample.On) Add(new Rect2(_sample.Position, _sample.Extent));

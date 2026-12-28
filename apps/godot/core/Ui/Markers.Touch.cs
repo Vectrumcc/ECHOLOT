@@ -13,6 +13,9 @@ public sealed partial class Markers
     /// <summary>The part of the picture without camera hole and gesture bar, px from its middle.</summary>
     public Area Frame { get; set; }
 
+    /// <summary>Where the labels in the picture stood in the last frame. Those at its edge keep away from them.</summary>
+    private readonly List<Area> _labels = [];
+
     private void PutTouch(MarkerView v, double x, double y, double opacity, bool edge, bool inFront, bool mute)
     {
         double r = _rem, margin = r * 0.9;
@@ -32,8 +35,9 @@ public sealed partial class Markers
                 y = lastY + (y - lastY) * 0.25;
             }
         }
-        // What stays where it is shines through a button only a little.
-        if (!edge && Covered(new Area(x, x, y, y))) opacity *= 0.25;
+        // What stays where it is shines through a button only a little, also if it is only half below it.
+        var point = r * 0.6;
+        if (side == MarkerEdge.None && Covered(new Area(x - point, x + point, y - point, y + point))) opacity *= 0.25;
         v.Edge = side;
         v.X = x + _width / 2;
         v.Y = y + _height / 2;
@@ -46,6 +50,53 @@ public sealed partial class Markers
     {
         var label = TouchLabel(v, v.Edge, v.X - _width / 2, v.Y - _height / 2);
         return label with { Top = label.Top - v.Up, Bottom = label.Bottom - v.Up };
+    }
+
+    /// <summary>
+    /// When every marker has its place: what stands in the picture, for the next frame. A body in the sky steps back behind the names of the story.
+    /// </summary>
+    private void KeepLabels()
+    {
+        _labels.Clear();
+        foreach (var v in _views)
+        {
+            if (v.Edge != MarkerEdge.None || v.Opacity <= 0 || v.Kind == "body") continue;
+            if (!v.Quiet) _labels.Add(Raised(v));
+            _labels.Add(Stem(v));
+        }
+        var story = _labels.Count;
+        foreach (var v in _views)
+        {
+            if (v.Edge != MarkerEdge.None || v.Opacity <= 0 || v.Kind != "body") continue;
+            var (ring, name) = (Stem(v), Raised(v));
+            if (Behind(ring, story) || Behind(name, story))
+            {
+                v.Quiet = true;
+                v.Opacity *= 0.25;
+                continue;
+            }
+            _labels.Add(ring);
+            if (!v.Quiet) _labels.Add(name);
+        }
+    }
+
+    private bool Behind(in Area mine, int story)
+    {
+        for (var i = 0; i < story; i++) if (mine.Meets(_labels[i])) return true;
+        return false;
+    }
+
+    /// <summary>The point of a marker in the picture with the line up to its label, or the ring around a body.</summary>
+    private Area Stem(MarkerView v)
+    {
+        double x = v.X - _width / 2, y = v.Y - _height / 2, wide = v.Kind == "body" ? v.Radius : _rem * 0.5;
+        return new Area(x - wide, x + wide, v.Kind == "body" ? y - wide : y - v.Up - 3.1 * _rem, y + wide);
+    }
+
+    private bool Labelled(in Area mine)
+    {
+        foreach (var other in _labels) if (mine.Meets(other)) return true;
+        return false;
     }
 
     private bool Covered(in Area mine)
@@ -86,7 +137,7 @@ public sealed partial class Markers
     }
 
     private bool Fits(in Area mine) =>
-        mine.Left >= Frame.Left && mine.Right <= Frame.Right && mine.Top >= Frame.Top && mine.Bottom <= Frame.Bottom && !Covered(mine) && Free(mine);
+        mine.Left >= Frame.Left && mine.Right <= Frame.Right && mine.Top >= Frame.Top && mine.Bottom <= Frame.Bottom && !Covered(mine) && Free(mine) && !Labelled(mine);
 
     /// <summary>Way round the rectangle, clockwise from its upper left corner, to where a ray from its middle in this direction leaves it.</summary>
     private static double Along(in Area a, double dx, double dy)

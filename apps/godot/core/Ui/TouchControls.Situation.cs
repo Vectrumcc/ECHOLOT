@@ -129,13 +129,19 @@ public sealed partial class TouchControls
         Below(_lookAway);
     }
 
-    /// <summary>"Jump!" in the middle: the button for it under the thumb is orange as well.</summary>
+    /// <summary>"Jump!": the button for it under the thumb turns orange. In the middle it would cover what one jumps over, so it stands there only without such a button.</summary>
     private void HotToo()
     {
         for (var i = 0; i < _prompts.Length; i++)
         {
             if (_prompts[i] is not { Wanted: true, Hot: true, Action.Length: > 0 } prompt) continue;
-            foreach (var t in _all) if (t.Wanted && t.Action == prompt.Action && t.Spot is (TouchSpot.Cell or TouchSpot.Wide)) t.Hot = true;
+            foreach (var t in _all)
+            {
+                if (!t.Wanted || t.Action != prompt.Action || t.Spot is not (TouchSpot.Cell or TouchSpot.Wide)) continue;
+                t.Hot = true;
+                prompt.Wanted = false;
+            }
+            if (!prompt.Wanted) _row.Remove(prompt);
         }
     }
 
@@ -510,6 +516,8 @@ public sealed partial class TouchControls
         {
             if (t.Action == action && t.Kind != TouchKind.Text) return new TouchPlace(t.Name, t.Zone, t.Enabled, false, t.Kind);
         }
+        // T takes the offer to land as well, but on the glass one button for it is enough.
+        if (action == "cruise" && g.Get<Guide>("guide")?.Offer == "land") return Find("autoland");
         if (action == "aim") return _look == Look.None ? null : new TouchPlace("view", ViewZone, true, false, TouchKind.Hold);
         if (StickOn && (action is "forward" or "back" or "left" or "right" || (action == "boost" && g.Mode == "eva"))) return new TouchPlace("stick", Plan.StickRest, true, false, TouchKind.Hold);
         if (!_more.Shown || _drawer || !Playing) return null;

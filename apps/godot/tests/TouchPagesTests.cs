@@ -14,7 +14,7 @@ public class TouchPagesTests
         var changes = 0;
         var s = new Settings();
         var rows = Last(s, true, () => changes++).Rows;
-        Assert.Equal(["Größe der Knöpfe", "Deutlichkeit", "Empfindlichkeit", "Blick hoch/runter", "Stick", "Vibration", "Erste Schritte"], rows.Select(r => r.Label));
+        Assert.Equal(["Größe der Knöpfe", "Deutlichkeit", "Empfindlichkeit", "Blick hoch/runter", "Stick", "Vibration", "Erste Schritte", "Alle Hinweise"], rows.Select(r => r.Label));
         ((RangeRow)rows[0]).Put(9);
         ((RangeRow)rows[1]).Put(0);
         ((RangeRow)rows[2]).Put(2);
@@ -38,12 +38,20 @@ public class TouchPagesTests
     {
         var s = new Settings();
         s.TouchLearned.Add("aim");
-        var row = (ChoiceRow)Last(s, true).Rows[^1];
+        var stored = 0;
+        var rows = SettingsPage.Groups(s, () => stored++, true)[^1].Rows;
+        // Switching them off and on again only goes on where they were.
+        var row = (ChoiceRow)rows[^2];
         row.Set(1);
-        Assert.Single(s.TouchLearned);
         row.Set(0);
         Assert.True(s.FirstSteps);
+        Assert.Single(s.TouchLearned);
+        var again = (ActionRow)rows[^1];
+        Assert.True(again.May());
+        again.Go();
         Assert.Empty(s.TouchLearned);
+        Assert.Equal(3, stored);
+        Assert.False(again.May(), "there is nothing left to show again");
     }
 
     [Theory]
@@ -56,7 +64,7 @@ public class TouchPagesTests
         Assert.Equal(4 + (crew ? 1 : 0) + (pad ? 1 : 0) + (crew && pad ? 1 : 0), groups.Count);
         Assert.Equal(crew, groups[0].Title == "Mannschaft");
         var stick = groups.SelectMany(g => g.Rows).First(r => r.Labels()[0] == TouchText.Sign("stick"));
-        Assert.StartsWith(left ? "Daumen rechts: " : "Daumen links: ", stick.What);
+        Assert.StartsWith(left ? "Mit dem rechten Daumen schieben: " : "Mit dem linken Daumen schieben: ", stick.What);
         foreach (var row in groups.Take(4).SelectMany(g => g.Rows)) Assert.All(row.Labels(), name => Assert.Equal(TouchText.Open, name[0]));
     }
 }
