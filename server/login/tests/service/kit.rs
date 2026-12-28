@@ -283,7 +283,24 @@ pub async fn http(port: u16, method: &str, path: &str, headers: &[(String, Strin
     let mut lines = head.lines();
     let status = lines.next().and_then(|l| l.split(' ').nth(1)?.parse().ok()).ok_or(std::io::ErrorKind::InvalidData)?;
     let headers = lines.filter_map(|l| l.split_once(": ")).map(|(n, v)| (n.to_ascii_lowercase(), v.to_owned())).collect();
-    Ok(Answer { status, headers, body: body.to_owned() })
+    let headers: Vec<(String, String)> = headers;
+    let chunked = headers.iter().any(|h| h.0 == "transfer-encoding" && h.1 == "chunked");
+    let body = if chunked { unchunk(body).ok_or(std::io::ErrorKind::UnexpectedEof)? } else { body.to_owned() };
+    Ok(Answer { status, headers, body })
+}
+
+/// None = the answer was cut off before its end.
+fn unchunk(mut body: &str) -> Option<String> {
+    let mut all = String::new();
+    loop {
+        let (length, rest) = body.split_once("\r\n")?;
+        let length = usize::from_str_radix(length, 16).ok()?;
+        if length == 0 {
+            return Some(all);
+        }
+        all += rest.get(..length)?;
+        body = rest.get(length..)?.strip_prefix("\r\n")?;
+    }
 }
 
 /// Keeps cookies and sends the forms of the page it has open, like a real one.

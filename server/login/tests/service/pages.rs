@@ -477,6 +477,8 @@ async fn deleting_the_account_leaves_nothing_behind() {
         (&json!("gone@example.com"), &json!(1), &json!(2))
     );
     assert!(!data.to_string().contains("argon2"));
+    let names: Vec<&String> = data.as_object().unwrap().keys().collect();
+    assert_eq!(names, ["created", "earlier_saves", "email", "language", "last_used", "saves", "signed_in"]);
 
     let id = p.game.account.clone();
     p.browser.get("/account/delete").await;

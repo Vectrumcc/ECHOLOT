@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use axum::extract::{Request, State};
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, HeaderValue, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY,
-    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, HeaderValue, REFERRER_POLICY, RETRY_AFTER,
+    STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{Next, from_fn_with_state};
@@ -101,7 +101,11 @@ async fn finish(State(app): State<App>, request: Request, next: Next) -> Respons
     let status = answer.status();
     let kind = answer.headers().get(CONTENT_TYPE).map_or("", |v| v.to_str().unwrap_or_default());
     if (status.is_client_error() || status.is_server_error()) && (kind.is_empty() || api && kind != "application/json") {
+        let wait = answer.headers_mut().remove(RETRY_AFTER);
         answer = if api { api::error(status) } else { pages::error(status, lang) };
+        if let Some(wait) = wait {
+            answer.headers_mut().insert(RETRY_AFTER, wait);
+        }
     }
     let headers = answer.headers_mut();
     let mut set = |name: HeaderName, value: &'static str| {

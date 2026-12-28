@@ -94,6 +94,8 @@ public sealed class AccountWay : Check
         await Until(() => !Open(here), "the state is not uploaded");
 
         // Another computer: the game here saves once more, and then has to stop.
+        var uploaded = Text(here);
+        await NextFrame(60);
         var away = Folder();
         var other = new PlayerAccount(Options(away, New()));
         new Thread(other.Run) { IsBackground = true }.Start();
@@ -106,6 +108,7 @@ public sealed class AccountWay : Check
         Expect(Program.Session.G.Mode == "menu" && !Program.Session.Story.Running, "the game goes on behind the page");
         var newest = other.Storage.Get(SaveSlots.Journey.Key);
         Expect(newest is not null && newest == Text(here), "the other computer does not have the newest state");
+        Expect(newest != uploaded, "the game does not save before it stops");
         await Tap(Key.Enter);
         await Entry("continue", "the main menu after coming back");
         Expect(other.Stand is Stand.Yielding or Stand.Elsewhere, $"both play: {other.Stand}");
@@ -115,8 +118,11 @@ public sealed class AccountWay : Check
         await Tap(Key.Enter);
         await Until(() => Program.Session.Story.Running && !Ui.MenuOpen, "the journey does not go on");
         line.Hangs = true;
+        var before = Text(here);
+        await NextFrame(90);
         var clock = Stopwatch.StartNew();
         await Program.End();
+        Expect(Text(here) != before, "the last state is not saved here");
         Expect(clock.Elapsed.TotalSeconds is > 1 and < 3.6, $"quitting takes {clock.Elapsed.TotalSeconds:0.0} s");
         Expect(Open(here), "what has not been uploaded is not marked");
         await Assets();

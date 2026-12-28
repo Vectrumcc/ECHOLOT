@@ -28,6 +28,8 @@ public partial class HudLab
     }
 
     private PaperAccount? _account;
+    /// <summary>Every state has somebody signed in, not only those of the account.</summary>
+    internal bool SignedIn { get; set; }
     internal PaperAccount? Account => _account;
 
     private void AccountState(string state)
