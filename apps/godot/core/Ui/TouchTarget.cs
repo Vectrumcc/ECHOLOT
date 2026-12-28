@@ -74,6 +74,8 @@ public sealed class TouchTarget
 
     /// <summary>Wanted in this frame.</summary>
     internal bool Wanted;
+    /// <summary>It would be there, but the drawer or the calls lie on it and a finger still holds it.</summary>
+    internal bool Covered;
     // Width of the word, measured once for each word.
     internal string? Measured;
     internal double WordWidth;

@@ -70,6 +70,37 @@ public class TouchCrewTests
         }
     }
 
+    /// <summary>A crew agrees on every line, nobody skips a whole conversation: however long the finger rests, lifting it is one vote, and no line fills up.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(30)]
+    [InlineData(90)]
+    public void Subtitle_EveryTouchIsOneVote(int frames)
+    {
+        var b = new Bench();
+        b.Ui.Subtitle("lot", "Kurs liegt an.", 9);
+        b.Ui.Late();
+        b.Frame();
+        int Votes(int n)
+        {
+            var votes = 0;
+            for (var i = 0; i < n; i++)
+            {
+                b.Input.BeginFrame(1 / 60.0);
+                if (b.Input.Pressed("skip")) votes++;
+                b.T.Update(1 / 60.0);
+                b.Input.EndFrame();
+            }
+            return votes;
+        }
+        Votes(2);
+        b.Down(0, "skip");
+        Assert.Equal(0, Votes(frames));
+        Assert.Null(b.Of("skip")!.Progress);
+        b.Up(0);
+        Assert.Equal(1, Votes(4));
+    }
+
     [Fact]
     public void Calls_BySlidingOrByTapping()
     {

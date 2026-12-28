@@ -52,7 +52,7 @@ public sealed partial class TouchControls
 
     private void Situate()
     {
-        foreach (var t in _all) t.Wanted = false;
+        foreach (var t in _all) t.Wanted = t.Covered = false;
         _row.Clear();
         _items.Clear();
         Panel = default;
@@ -319,7 +319,8 @@ public sealed partial class TouchControls
         if (spot == TouchSpot.Corner) zone = new Zone(zone.MiddleX - Plan.Corner.H / 2, zone.Bottom - Plan.Corner.H, Plan.Corner.H, Plan.Corner.H);
         else if (Spoken.W > 0) zone = AroundText(zone);
         Cell(_skip, "skip", TouchKind.Talk, g.Mode, spot, zone);
-        if (!_skip.Down) return;
+        // A crew agrees on every line, nothing has to be held.
+        if (!_skip.Down || g.Crew is not null) return;
         for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Target == _skip) _skip.Progress = Math.Min(1, (_clock - _fingers[i].Since) / (Hesitate + SkipAll));
     }
 

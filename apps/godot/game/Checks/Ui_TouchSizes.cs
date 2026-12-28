@@ -94,6 +94,7 @@ public sealed class Ui_TouchSizes : UiPages
         foreach (var target in targets) if (target.On is null && UiBench.Hidden(bench.Ui, target.Name) is { } why) Report(where, $"{target.Name} {why}");
         var dp = bench.Ui.Metrics.Dp;
         Letters(texts, dp, bench.Ui.State.Spoken ?? "", where);
+        Words(bench.Ui, texts, where);
         Sides(targets, bench.Ui.Metrics.Safe, dp, where);
         TextsOnTargets(texts, targets, where);
     }
@@ -115,6 +116,14 @@ public sealed class Ui_TouchSizes : UiPages
             // Half a pixel of rounding.
             if (t.Font + 0.5f < least * dp) Report(where, $"\"{t.Text}\" is only {t.Font / dp:0.0} dp high instead of {least} ({t.Owner.GetType().Name})");
         }
+    }
+
+    /// <summary>A word that is too long for its small button is left out: then only the symbol says what the button does.</summary>
+    private void Words(GameUi ui, List<UiBench.Seen> texts, string where)
+    {
+        if (!ui.Touch.Playing) return;
+        foreach (var t in ui.Touch.Shown)
+            if (t.Spot == TouchSpot.Cell && t.Word.Length > 0 && !texts.Exists(s => s.Owner is TouchPart && s.Text == t.Word)) Report(where, $"\"{t.Word}\" does not fit on its button");
     }
 
     private void Sides(List<UiBench.Target> targets, Rect2 safe, float dp, string where)

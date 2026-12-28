@@ -55,6 +55,20 @@ public class TouchControlsTests
             }
         }
 
+        /// <summary>In the order of the game: the systems read, the controls come last, and then what was pressed is forgotten. Returns how often it was read.</summary>
+        public int Pressed(string action, int frames)
+        {
+            var n = 0;
+            for (var i = 0; i < frames; i++)
+            {
+                Input.BeginFrame(Dt);
+                if (Input.Pressed(action)) n++;
+                T.Update(Dt);
+                Input.EndFrame();
+            }
+            return n;
+        }
+
         public void Down(int finger, double x, double y)
         {
             Input.Touch.FingerDown(finger);
@@ -575,6 +589,47 @@ public class TouchControlsTests
         Assert.Equal(0, b.Input.Held("interact"));
     }
 
+    /// <summary>The drawer covers the buttons below the middle. A finger that holds one of them goes on holding, until it is lifted or the prompt goes.</summary>
+    [Fact]
+    public void Fingers_HoldOnBelowTheOpenDrawer()
+    {
+        foreach (var lifted in new[] { true, false })
+        {
+            var b = new Bench();
+            b.Walk();
+            b.Ui.Prompt("klappe", "Öffnen", new PromptOpts("F", 0.1));
+            b.Frame();
+            b.Down(0, b.Word("Öffnen").Zone.MiddleX, b.Word("Öffnen").Zone.MiddleY);
+            b.Frame();
+            b.DownOn(1, "more");
+            b.Up(1);
+            b.Frame(3);
+            Assert.True(b.T.DrawerOpen);
+            Assert.DoesNotContain(b.T.Shown, t => t.Word == "Öffnen");
+            Assert.Equal(1, b.Input.Held("interact"));
+            if (lifted) b.Up(0);
+            else b.Ui.Prompt("klappe", null);
+            b.Frame();
+            Assert.Equal(0, b.Input.Held("interact"));
+        }
+        // Large controls leave no place for the scan in the corner: it stands below the middle as well.
+        var large = new Bench(size: 1.3);
+        large.Story.Goal = new Goal { Kind = "scan" };
+        large.Frame();
+        large.DownOn(0, "scan");
+        large.Frame();
+        Assert.Equal(TouchSpot.Action, large.Target("scan").Spot);
+        large.DownOn(1, "more");
+        large.Up(1);
+        large.Frame(3);
+        Assert.Equal(1, large.Input.Held("scan"));
+        // Closed again it is where it was, still below the finger.
+        large.DownOn(1, "more");
+        large.Up(1);
+        large.Frame();
+        Assert.True(large.Target("scan").Down);
+    }
+
     [Fact]
     public void Fingers_LetGoWhenTheStoryAsksForSomethingElse()
     {
@@ -621,6 +676,18 @@ public class TouchControlsTests
         two.Down(0, two.Rest.X, two.Rest.Y);
         two.Down(1, two.Free.X + 60 * Dp, two.Free.Y);
         Assert.True(two.T.Stick.Down);
+        // Also if the right one lands far inwards: the left one lies on the stick.
+        foreach (var stickFirst in new[] { true, false })
+        {
+            var b = new Bench();
+            b.Flight.Cam = "chase";
+            b.Frame();
+            var steer = stickFirst ? 0 : 1;
+            if (stickFirst) b.Down(0, b.Rest.X + 20 * Dp, b.Rest.Y);
+            b.Down(1 - steer, b.Rest.X + 250 * Dp, b.Rest.Y);
+            if (!stickFirst) b.Down(1, b.Rest.X + 20 * Dp, b.Rest.Y);
+            Assert.True(b.T.Stick.Down, $"stick first {stickFirst}");
+        }
     }
 
     // ---------- Autopilots ----------
@@ -653,6 +720,30 @@ public class TouchControlsTests
         b.Step(3);
         Assert.Null(b.Flight.Auto);
         Assert.True(b.Input.Held("forward") > 0.8);
+    }
+
+    /// <summary>Full thrust alone means ahead, but an autopilot that begins or steers is not ended by it.</summary>
+    [Fact]
+    public void Autopilot_IsNotStoppedByFullThrust()
+    {
+        var b = new Bench();
+        b.Live();
+        (b.G.Terrain, b.G.SurfaceId) = (new Flat(), "moon");
+        b.G.Ship.Pos = new DVec3(0, 0, 1737400 + 900);
+        b.Step(2);
+        b.DownOn(0, "boost");
+        b.Step(3);
+        Assert.Equal(1, b.Input.Held("forward"));
+        b.DownOn(1, "autoland");
+        b.Up(1);
+        b.Step(20);
+        Assert.NotNull(b.Flight.Auto);
+        Assert.Equal(0, b.Input.Held("forward"));
+        b.Up(0);
+        b.Step(2);
+        b.DownOn(0, "boost");
+        b.Step(20);
+        Assert.NotNull(b.Flight.Auto);
     }
 
     /// <summary>On the keyboard T takes the offer to land as well. On the glass that is the button of the autoland, a second one would do the same.</summary>
@@ -825,6 +916,23 @@ public class TouchControlsTests
         b.Input.EndFrame();
         Assert.Equal(0, b.Input.Held("skip"));
         Assert.False(b.Input.Pressed("skip"), "lifting after holding is one more press");
+    }
+
+    /// <summary>Whoever lets go before the conversation is skipped still wanted something: the next line. After that lifting does nothing more.</summary>
+    [Theory]
+    [InlineData(6, 1)]
+    [InlineData(30, 1)]
+    [InlineData(44, 1)]
+    [InlineData(60, 0)]
+    public void Subtitle_LettingGoTooEarlyIsATap(int frames, int presses)
+    {
+        var b = Talking();
+        b.Pressed("skip", 2);
+        b.DownOn(0, "skip");
+        Assert.Equal(0, b.Pressed("skip", frames));
+        b.Up(0);
+        Assert.Equal(presses, b.Pressed("skip", 4));
+        Assert.Equal(0, b.Input.Held("skip"));
     }
 
     /// <summary>A thumb that lands a little too far inwards still steers, and the other one still looks.</summary>

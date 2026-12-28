@@ -124,8 +124,7 @@ public sealed partial class TouchControls
         if (_row.Count == 0) return;
         if (_drawer || _calls)
         {
-            // Covered by what is open.
-            foreach (var t in _row) t.Wanted = false;
+            foreach (var t in _row) Cover(t);
             return;
         }
         var zone = Plan.Actions;
@@ -243,6 +242,13 @@ public sealed partial class TouchControls
         Uncover();
     }
 
+    /// <summary>Hidden by what is open. A finger that holds it already goes on holding.</summary>
+    private static void Cover(TouchTarget t)
+    {
+        t.Wanted = false;
+        t.Covered = t.Down;
+    }
+
     /// <summary>What lies below the panel cannot be touched. The corner of the thumb goes as a whole, except for what a finger is holding.</summary>
     private void Uncover()
     {
@@ -250,7 +256,7 @@ public sealed partial class TouchControls
         foreach (var t in _all)
         {
             if (!t.Wanted || t.Spot is TouchSpot.Drawer or TouchSpot.Call || (_calls && t == _phrase)) continue;
-            if (t.Zone.Meets(Panel) || (thumb && !t.Down && t.Spot is (TouchSpot.Cell or TouchSpot.Wide))) t.Wanted = false;
+            if (t.Zone.Meets(Panel) || (thumb && !t.Down && t.Spot is (TouchSpot.Cell or TouchSpot.Wide))) Cover(t);
         }
     }
 

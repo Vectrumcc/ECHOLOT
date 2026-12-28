@@ -58,6 +58,7 @@ public static class TouchNames
         ("forward", "head") => Loc.L("Näher", "Closer"),
         ("back", "head") => Loc.L("Ferner", "Wider"),
         ("phrase", _) => Loc.L("Rufen", "Call"),
+        ("cruise", not ("flight" or "cruise")) => Loc.L("Autopilot", "Autopilot"),
         _ => Of(action, mode),
     };
 

@@ -164,11 +164,11 @@ public sealed partial class TouchControls
     /// </summary>
     private bool Pair(int finger)
     {
-        if (!_zooms) return false;
+        if (!_zooms || Rests(_fingers[finger])) return false;
         for (var i = 0; i < _fingers.Length; i++)
         {
             ref var o = ref _fingers[i];
-            if (i == finger || o.Owner is not (Owner.Stick or Owner.View) || _clock - o.Since > Together || Away(o) > Slide * Plan.Dp) continue;
+            if (i == finger || o.Owner is not (Owner.Stick or Owner.View) || _clock - o.Since > Together || Away(o) > Slide * Plan.Dp || Rests(o)) continue;
             double dx = o.X - _fingers[finger].X, dy = o.Y - _fingers[finger].Y;
             if (dx * dx + dy * dy > Hand * Plan.Dp * Hand * Plan.Dp) continue;
             if (o.Owner == Owner.Stick) EndStick();
@@ -177,6 +177,9 @@ public sealed partial class TouchControls
         }
         return false;
     }
+
+    /// <summary>It came down on the stick as it is drawn: that thumb steers, whatever the other hand does.</summary>
+    private bool Rests(in Finger f) => StickOn && Plan.StickRest.Holds(f.X0, f.Y0);
 
     public void Move(int finger, double x, double y)
     {
@@ -261,8 +264,10 @@ public sealed partial class TouchControls
                 break;
             case Owner.Target:
                 if (counts && f.Kind == TouchKind.Lift) Fire(f.Target!);
-                if (counts && f is { Kind: TouchKind.Talk, Holds: false }) Out.Tap(f.Action);
+                // Whoever lets go before the conversation is skipped wanted the next line.
+                var next = counts && f.Kind == TouchKind.Talk && (!f.Holds || _clock - f.Since < Hesitate + SkipAll);
                 Release(ref f);
+                if (next) Out.Tap(f.Action);
                 break;
         }
     }
@@ -491,19 +496,18 @@ public sealed partial class TouchControls
         if (action is not ("autoland" or "cruise") || Auto) return;
         if (action == "autoland" && Flight is { } flight) flight.HeldThrust = 0;
         Park();
-        _parkedAt = _clock;
+        _askedAt = _clock;
     }
 
     /// <summary>The stick does nothing until it has been back in the middle.</summary>
     private void Park()
     {
-        if (!Stick.Down) return;
-        _parked = true;
+        if (Stick.Down) _parked = true;
         foreach (var axis in Axes) Out.Hold(axis, 0);
     }
 
     private bool _parked, _auto;
-    private double _parkedAt;
+    private double _askedAt = double.NegativeInfinity;
 
     private void Steer(double real)
     {
@@ -518,7 +522,7 @@ public sealed partial class TouchControls
             Park();
         }
         _auto = auto;
-        if (_parked && ((x == 0 && y == 0) || (!auto && _clock - _parkedAt > Begins))) _parked = false;
+        if (_parked && ((x == 0 && y == 0) || (!auto && _clock - _askedAt > Begins))) _parked = false;
         if (_parked) x = y = 0;
         if (flight is { HeldThrust: > 0 } && y < 0)
         {
@@ -534,8 +538,8 @@ public sealed partial class TouchControls
         var far = Stick.Far && y > 0.8 && !_parked;
         if (far && !Holding && flight is not null) Feel?.Invoke(TouchFeel.Press);
         Holding = far && flight is not null;
-        // Full thrust means ahead, unless the stick says something else.
-        if (BoostDown && !foot && x == 0 && y == 0) y = 1;
+        // Full thrust means ahead, unless the stick says something else. An autopilot is not ended by it, just as with Shift.
+        if (BoostDown && !foot && !auto && !_parked && _clock - _askedAt > Begins && x == 0 && y == 0) y = 1;
         Out.Hold("forward", Math.Max(0, y));
         Out.Hold("back", Math.Max(0, -y));
         Out.Hold("left", Math.Max(0, -x));
@@ -587,15 +591,19 @@ public sealed partial class TouchControls
         for (var i = 0; i < _fingers.Length; i++)
         {
             ref var f = ref _fingers[i];
-            if (f.Target is not { } t || (t.Shown && t.Enabled && t.Id == f.Id && t.Action == f.Action && t.Kind == f.Kind)) continue;
+            if (f.Target is not { } t || ((t.Shown || t.Covered) && t.Enabled && t.Id == f.Id && t.Action == f.Action && t.Kind == f.Kind)) continue;
             f.Owner = Owner.Nobody;
             Release(ref f);
         }
     }
 
-    /// <summary>Whoever keeps the finger on what is being said skips the conversation; the line below it fills up until then.</summary>
+    /// <summary>
+    /// Whoever keeps the finger on what is being said skips the conversation; the line below it fills up until then. A crew agrees on every line: there
+    /// lifting the finger is a vote, however long it rested.
+    /// </summary>
     private void Talk()
     {
+        if (g.Crew is not null) return;
         for (var i = 0; i < _fingers.Length; i++)
         {
             ref var f = ref _fingers[i];

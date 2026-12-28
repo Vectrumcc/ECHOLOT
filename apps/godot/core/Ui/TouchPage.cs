@@ -6,7 +6,7 @@ public static class TouchPage
     /// <param name="gamepad">One is plugged in: its buttons stand at the end.</param>
     public static IReadOnlyList<ControlGroup> Groups(bool leftHanded, bool crew, bool gamepad)
     {
-        List<ControlGroup> groups = [Everywhere(), Ship(leftHanded), OnFoot(leftHanded), Capsule(leftHanded)];
+        List<ControlGroup> groups = [Everywhere(crew), Ship(leftHanded), OnFoot(leftHanded), Capsule(leftHanded)];
         if (crew) groups.Insert(0, Crew());
         if (gamepad) groups.Add(new ControlGroup(new LText("Gamepad", "Gamepad"), Controls.Pad));
         if (gamepad && crew) groups.Add(Controls.CrewPad);
@@ -22,10 +22,11 @@ public static class TouchPage
     private static ControlRow View(bool leftHanded, string de, string en) =>
         leftHanded ? Row("look", "Mit dem linken Daumen ziehen: " + de, "Drag with your left thumb: " + en) : Row("look", "Mit dem rechten Daumen ziehen: " + de, "Drag with your right thumb: " + en);
 
-    private static ControlGroup Everywhere() => new(new LText("Überall", "Everywhere"),
+    private static ControlGroup Everywhere(bool crew) => new(new LText("Überall", "Everywhere"),
     [
         Row("scan", "Halten: anpeilen und erfassen", "Hold: aim and scan"),
-        Row("skip", "Untertitel antippen: weiter. Halten: ganzes Gespräch überspringen", "Tap the subtitle: next. Hold: skip the whole conversation"),
+        // A crew agrees on every line.
+        crew ? Row("skip", "Untertitel antippen: weiter", "Tap the subtitle: next") : Row("skip", "Untertitel antippen: weiter. Halten: ganzes Gespräch überspringen", "Tap the subtitle: next. Hold: skip the whole conversation"),
         Row("more", "Alles Übrige: Karte, Logbuch, Foto, Ansicht, Licht und Horcher", "Everything else: map, logbook, photo, view, lights and Listener"),
         Row("cruise", "Automatik zum Ziel: Schiff, Kapsel und zu Fuß", "Autopilot to destination: ship, capsule and on foot"),
         Row("nearer", "farther", "Zwei Finger, von außen: Kamera näher oder weiter weg", "Two fingers, from outside: camera closer or farther away"),
