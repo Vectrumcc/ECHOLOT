@@ -26,7 +26,7 @@ export class Sync {
   private write(slot: Slot, n: Note): boolean { if (!this.mine()) { this.end('taken'); return false; } if (this.store(KEY[slot], n)) { delete this.memory[slot]; return true; } this.memory[slot] = n; return false; }
   /** Der Browser teilt den Speicher unter seinen Tabs: Es schreibt nur der, der zuletzt am Zug war */ private mine(): boolean { try { const t = this.o.storage?.getItem(this.key('echolot.turn')); return !t || t === JSON.stringify(this.turn); } catch { return true; } }
   /** ein anderer Tab hat etwas gespeichert */ stored(k: string | null) { if (k === this.key('echolot.turn') && !this.mine() && (this.state === 'on' || this.state === 'offline')) this.end('taken'); }
-  /** Merkt sich dieser Browser etwas? */ get lasting(): boolean { return (this.lasts ??= this.store('echolot.test', 1) && this.store('echolot.test', null)); } private lasts: boolean | undefined;
+  /** Merkt sich dieser Browser etwas? */ get lasting(): boolean { return this.state === 'on' || (this.lasts ??= this.store('echolot.test', 1) && this.store('echolot.test', null)); } private lasts: boolean | undefined;
   private now() { return Math.round(this.clock() + (this.diff ?? 0)); }
   private lost(): Lost[] { const l = this.lostMemory ?? this.load('echolot.earlier'); return Array.isArray(l) ? l : []; }
   private setLost(l: Lost[]) { this.lostMemory = this.store('echolot.earlier', l.length ? l.slice(-20) : null) ? null : l; }
@@ -48,7 +48,7 @@ export class Sync {
     for (; ;) {
       const r = await this.o.send('POST', '/api/play', { turn: this.turn });
       if (r?.code === 200) { const s = r.body?.saves ?? {}; if (typeof r.body?.now === 'number') this.diff = r.body.now - this.clock(); if (SLOTS.some((k) => newer(s[k]?.data))) { void this.o.send('DELETE', `/api/play/${this.turn}`); return 'old'; } this.take(); this.settle(s); this.state = 'on'; this.asking = setTimeout(() => void this.ask(), this.pace.ask); for (const k of SLOTS) this.plan(k); void this.clearLost(); return 'on'; }
-      if (r?.code === 202) { tries = 0; await sleep(this.pace.wait); continue; } if (r?.code === 410) return 'taken'; if (r?.code === 401) return 'out';
+      if (r?.code === 202 && this.clock() - t0 < 30000 /* so lange lässt der Dienst niemanden warten */) { tries = 0; await sleep(this.pace.wait); continue; } if (r?.code === 410) return 'taken'; if (r?.code === 401) return 'out';
       if (++tries >= 3 || this.clock() - t0 > 12000) return 'offline'; await sleep(this.pace.again);
     }
   }

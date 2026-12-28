@@ -8,13 +8,15 @@ Die Handlung dauert ungefähr eine Stunde. Danach steht das ganze System zum fre
 
 ## Starten
 
-Du brauchst [Node.js](https://nodejs.org) ab Version 18 und einen aktuellen Chrome oder Edge. Im Spielpaket liegt das Spiel fertig gebaut in `dist/`; es wird nichts installiert und nichts nachgeladen.
+Du brauchst [Node.js](https://nodejs.org) ab Version 18 und einen aktuellen Chrome oder Edge. Im Spielpaket liegt das Spiel fertig gebaut in `dist/`; es wird nichts installiert.
 
 ```bash
 node start.mjs
 ```
 
 Der Browser öffnet sich von selbst. Doppelklick geht auch: `start.bat` (Windows), `start.command` (macOS), `start.sh` (Linux). Direktes Öffnen von `dist/index.html` klappt nicht, weil Browser dabei das Laden der Spieldaten sperren.
+
+Beim ersten Mal meldest du dich an, dafür brauchst du das Internet; siehe [Konto und Spielstände](#konto-und-spielstände).
 
 Kopfhörer und Vollbild (F11) lohnen sich. Ruckelt es, hilft **Einstellungen → Qualität → Niedrig**.
 
@@ -34,6 +36,7 @@ So ist es aufgeteilt:
 | `apps/web/` | das Spiel im Browser (TypeScript, three.js), um das es hier geht |
 | `apps/godot/` | dasselbe Spiel als Programm für den Computer (Godot 4.8, C#), siehe [README](apps/godot/README.md) (englisch) |
 | `server/relay/` | Vermittlung, über die Besatzungen der Godot-Fassung im Internet zusammenfinden, siehe [README](server/relay/README.md) (englisch) |
+| `server/login/` | Anmeldung und Spielstände beider Fassungen, siehe [README](server/login/README.md) (englisch) |
 | `docs/` | Verträge und Bilder; Pfade wie `src/` darin gelten ab `apps/web/` |
 
 ### „Der Start hat nicht geklappt“ mit `[object Event]`
@@ -42,32 +45,35 @@ Dann fehlen meist Spieldaten; am Browser liegt es in dem Fall nicht, auch wenn d
 
 Beende vorher mit Strg+C ein ECHOLOT, das noch läuft, sonst öffnet sich wieder das alte.
 
+## Konto und Spielstände
+
+Zum Spielen brauchst du ein Konto: eine E-Mail-Adresse und ein Passwort. Beim Anlegen bekommst du eine Mail mit sechs Ziffern. Danach geht deine Reise auf jedem Computer dort weiter, wo du aufgehört hast, im Browser und im Programm für den Computer.
+
+- **Ohne Internet** spielst du weiter, sobald du dich auf diesem Computer einmal angemeldet hast. Dein Fortschritt wird hier gespeichert und beim nächsten Start mit Verbindung abgeglichen. Im Browser muss dafür `start.mjs` noch laufen: Es merkt sich nur bis zum Beenden, wer angemeldet ist.
+- **An zwei Computern zugleich** geht es nicht. Wer dazukommt, spielt weiter; der andere speichert vorher und zeigt das an. Auch ein zweiter Tab zählt.
+- **Frühere Spielstände** holst du auf der Seite deines Kontos zurück. Dort änderst du auch E-Mail-Adresse und Passwort, lädst deine Daten herunter oder löschst das Konto.
+- **Abmelden** entfernt die Spielstände von diesem Computer. In deinem Konto bleiben sie.
+
+Auf dem Server liegen deine E-Mail-Adresse, dein Passwort als Hash, deine Sprache, wo du angemeldet bist, der Tag, an dem du zuletzt gespielt hast, und deine Spielstände. Sonst nichts: keine Statistik und keine Adressen von Computern. Einstellungen bleiben auf deinem Gerät. Nach zwei Jahren ohne Besuch wird das Konto gelöscht, 30 Tage vorher kommt eine Mail. Mehr dazu steht im [README des Anmeldedienstes](server/login/README.md) (englisch).
+
 ## Zusammen spielen
 
 Zwei bis vier Leute fliegen ein Schiff durch dieselbe Geschichte; am besten geht es zu dritt. Eine Person steuert, die anderen hören, messen und suchen an drei Sensorköpfen außen am Schiff. Am Boden steigen alle aus. Plätze tauscht ihr jederzeit, und Freunde können auch mitten in der Reise dazukommen.
 
 Im Hauptmenü wählt eine Person **Gemeinsam fliegen → Schiff bereitstellen**. Das Spiel zeigt einen Code aus fünf Zeichen. Die anderen geben ihn unter **Gemeinsam fliegen** ein, suchen sich eine Figur aus und drücken **Bereit**. Dann legt ihr ab.
 
-**Mit dem heruntergeladenen Spiel, im selben Netz.** Nur eine Person braucht den Download und Node.js.
+**Im Browser** geht das auf einem [Server](#auf-einem-server): Alle öffnen dieselbe Adresse, melden sich an und spielen, egal wo sie sind. Mit dem heruntergeladenen Browserspiel spielst du allein.
 
-1. Sie startet das Spiel mit `node start.mjs` und stellt ein Schiff bereit.
-2. Fragt die Firewall nach, erlaubt sie Node in privaten Netzen.
-3. Das Spiel zeigt einen Link. Die anderen öffnen ihn in Chrome oder Edge auf ihrem Computer.
-
-Das Fenster mit `start.mjs` bleibt offen, solange ihr spielt. `node start.mjs --lan` öffnet das eigene Netz schon beim Start und schreibt die Adresse ins Fenster. Wohnt ihr nicht zusammen, braucht ihr dafür ein gemeinsames VPN; erkennt das Spiel dessen Adresse nicht, hilft `--lan=ADRESSE`.
-
-**Auf einem eigenen Server.** Alle öffnen einfach den Link, egal wo sie sind; niemand braucht den Download. Wie du das einrichtest, steht unter [Auf einem Server](#auf-einem-server).
-
-**Als Seite auf claude.ai.** Alle melden sich dort an. Wem die Seite gehört, der lädt die anderen oben über **Teilen** namentlich ein, gibt ihnen das Recht zum Kommentieren (Commenter) und schickt ihnen den Link. Nur Ansehen reicht für Leute außerhalb der eigenen Organisation nicht: Ihnen gibt claude.ai dann die Modelle und Karten nicht heraus. Wer die Seite öffnet, sieht euer Schiff unter **Gemeinsam fliegen** in der Liste.
+**Mit dem Programm für den Computer** (`apps/godot/`) findet ihr euch über das Internet mit dem Code, oder im selben Netz mit **Zu Hause**.
 
 Gut zu wissen:
 
-- Gespeichert wird auf dem Rechner jedes Mitspielers. Beim nächsten Mal steht eure Reise in der Lobby zur Auswahl. Eine Reise, die jemand allein angefangen hat, könnt ihr als Kopie mitnehmen.
+- Gespeichert wird im Konto jedes Mitspielers. Beim nächsten Mal steht eure Reise in der Lobby zur Auswahl. Eine Reise, die jemand allein angefangen hat, könnt ihr als Kopie mitnehmen.
 - Reißt die Verbindung ab, geht es nach dem Neuladen der Seite von selbst weiter. Geht jemand, fliegen die anderen weiter.
-- Alle brauchen dieselbe Fassung des Spiels. Wird die Seite auf claude.ai neu veröffentlicht, endet die laufende Reise für alle; der Spielstand bleibt. Auch eine neue Fassung auf dem eigenen Server unterbricht die Reise.
+- Alle brauchen dieselbe Fassung des Spiels. Eine neue Fassung auf dem Server unterbricht die Reise; der Spielstand bleibt.
 - Deutsch und Englisch lassen sich in einer Mannschaft mischen.
 - Einen Sprachkanal hat das Spiel nicht. Manche Funksprüche hört nur eine Person: Erzählt sie den anderen. Sitzt ihr im selben Raum, schaltet das in der Lobby ein; dann kommen diese Sätze nur als Untertitel.
-- Geprüft ist das gemeinsame Spiel bisher nur auf einem einzelnen Rechner, mit mehreren Browserfenstern und mit Testspielern. Ein Abend mit echten Leuten, ein zweiter Computer im Heimnetz und die Seite auf claude.ai mit mehreren Konten stehen noch aus.
+- Geprüft ist das gemeinsame Spiel bisher nur auf einem einzelnen Rechner, mit mehreren Browserfenstern und mit Testspielern. Ein Abend mit echten Leuten steht noch aus.
 
 ## Auf einem Server
 
@@ -76,6 +82,7 @@ Das `Dockerfile` im Hauptordner baut das Spiel im Browser und startet `start.mjs
 | Einstellung | Bedeutung |
 |---|---|
 | `PUBLIC_URL` | Adresse, unter der alle das Spiel öffnen, zum Beispiel `https://echolot.example.com`, ohne Pfad. Ohne sie geht nur das Alleinspiel |
+| `LOGIN_URL` | Anmeldedienst (`server/login`), voreingestellt `https://echolot-login.vectrum.cc`. Ein eigener muss diese Adresse in seiner Einstellung `WEB_URL` stehen haben |
 | `PORT` | Port, voreingestellt 4280 |
 | `LISTEN` | Adresse, auf der das Spiel lauscht. Das Dockerfile setzt `0.0.0.0`, sonst gilt `127.0.0.1` |
 
@@ -88,13 +95,14 @@ docker run -d --restart unless-stopped -p 127.0.0.1:4280:4280 -e PUBLIC_URL=http
 
 1. Lass die Domain per DNS auf den Server zeigen.
 2. Wähle auf der Seite der Maschine **Deploy service → Your own code** und trage die Adresse dieses Repositorys ein.
-3. Stelle Port 4280 ein und lege die Einstellung `PUBLIC_URL` an.
+3. Stelle Port 4280 ein und lege die Einstellung `PUBLIC_URL` an. Mit einem eigenen Anmeldedienst kommt `LOGIN_URL` dazu. Der Health check hat den Pfad `/healthz`.
 4. Trage unter **Address** dieselbe Domain ein.
 
 Gut zu wissen:
 
 - Nur eine Instanz starten: Die Schiffe liegen im Arbeitsspeicher, Leute auf verschiedenen Instanzen finden sich nicht.
-- Eine Anmeldung gibt es nicht. Wer die Adresse kennt, kann spielen; zusammen spielen können höchstens 28 Leute gleichzeitig.
+- Ohne Anmeldung gibt `start.mjs` keine einzige Datei des Spiels heraus. Ist der Anmeldedienst nicht erreichbar, spielen alle weiter, die seit dem Start dieses Programms schon einmal da waren; neue Leute müssen warten.
+- Zusammen spielen können höchstens 28 Leute gleichzeitig.
 - Das Image ist ungefähr 800 MB groß.
 
 ## Sprache
@@ -199,4 +207,4 @@ Aktuelle Bilder aus dem Spiel liegen in `docs/screenshots/`: `auswahl` (hohe Qua
 
 Alle verwendeten Karten, Fotos, Klänge, Schriften und Programme stehen mit Herkunft und Lizenz in `CREDITS.md` und im Spiel unter **Quellen und Dank**.
 
-Selbst bauen: `npm install && npm run build`. Für Plattformen mit begrenzter Dateizahl fasst `node apps/web/tools/hosted.mjs` danach die Stimmen je Sprache zu einer Datei zusammen und packt die Höhenkarten verlustfrei kleiner.
+Selbst bauen: `npm install && npm run build`.
