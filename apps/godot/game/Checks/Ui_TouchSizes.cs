@@ -63,6 +63,11 @@ public sealed class Ui_TouchSizes : UiPages
         {
             if (area.Range <= 0 || !UiBench.Shown(area)) continue;
             var (before, step) = (area.At, 0.7f * (area.Size.Y - area.Soft));
+            if (step < 1)
+            {
+                Report(where, $"an area to scroll is only {area.Size.Y} px high, all of it is soft edge");
+                continue;
+            }
             var hidden = Hand.All<Control>(area.Body).FindAll(c => c.MouseFilter == Control.MouseFilterEnum.Stop);
             for (var at = 0f; ; at += step)
             {
