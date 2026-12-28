@@ -453,7 +453,14 @@ public sealed partial class TouchControls
         foreach (var t in _shown) if (t.Shine > 0 && !t.Down) t.Shine = Math.Max(0, t.Shine - real / 0.25);
         Situate();
         Forget();
-        if (!Playing) return;
+        if (!Playing)
+        {
+            // Also without a menu, which would have let go of everything.
+            if (_played) LetGo();
+            _played = false;
+            return;
+        }
+        _played = true;
         if (_sticky != StickOn && !StickOn && Stick.Down) DropStick();
         _sticky = StickOn;
         if (StickOn || BoostDown) Steer(real);
@@ -463,7 +470,7 @@ public sealed partial class TouchControls
         for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Owner != Owner.Nobody) Idle = 0;
     }
 
-    private bool _sticky, _steered;
+    private bool _sticky, _steered, _played;
 
     private void DropStick()
     {
