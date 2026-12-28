@@ -169,6 +169,7 @@ public sealed partial class SettingBlock : Block
         return row.Note is null ? new SettingBlock(row.Label, control) : new SettingBlock(row.Label, control, row.Note);
     }
 
+    internal string Label => _label;
     public override IReadOnlyList<IStop> Stops => [(IStop)_control];
 
     protected override float Arrange(float width)

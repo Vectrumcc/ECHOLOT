@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Echolot.Core.Ui;
 
-/// <summary>Part of a text: plain, or the name of a key that is drawn in a frame. A key stays on one line with the word after it.</summary>
+/// <summary>Part of a text: plain, or the name of a key that is drawn in a frame, or after <see cref="TouchText.Open"/> the names of symbols. A key stays on one line with the word after it.</summary>
 public readonly record struct TextPiece(string Text, bool Key);
 
 /// <summary>Where a piece of text stands in its line.</summary>
@@ -21,7 +21,8 @@ public interface ITextMeasure
 /// <summary>Ports the text helpers of src/ui/ui.ts (rich, split) and does the line breaks that the browser did.</summary>
 public static partial class RichText
 {
-    [GeneratedRegex(@"(^|\s)([A-ZÄÖÜ0-9]{1,6}) {2}(?=\S)")]
+    /// <summary>The second part is a symbol that <see cref="TouchText"/> put there.</summary>
+    [GeneratedRegex(@"(^|\s)([A-ZÄÖÜ0-9]{1,6}) {2}(?=\S)|\uE000(?<sign>[^\uE001]+)\uE001 ?")]
     private static partial Regex KeyPattern();
 
     [GeneratedRegex(@"[^.!?…]+[.!?…]+[""“”»]?\s*|[^.!?…]+\z")]
@@ -36,7 +37,8 @@ public static partial class RichText
         {
             var start = m.Index + m.Groups[1].Length;
             if (start > i) pieces.Add(new TextPiece(text[i..start], false));
-            pieces.Add(new TextPiece(KeyNames.InText(m.Groups[2].Value), true));
+            var sign = m.Groups["sign"];
+            pieces.Add(new TextPiece(!sign.Success ? KeyNames.InText(m.Groups[2].Value) : sign.Value[0] == TouchText.Named ? sign.Value[1..] : TouchText.Open + sign.Value, true));
             i = m.Index + m.Length;
         }
         if (i < text.Length) pieces.Add(new TextPiece(text[i..], false));

@@ -95,6 +95,7 @@ public sealed partial class ToggleButton : PressControl
 
     public ToggleButton(string label, Action<bool> change) => (_label, _change) = (label, change);
 
+    internal string Label => _label;
     protected override void Go() => _change(!_on);
 
     public bool On

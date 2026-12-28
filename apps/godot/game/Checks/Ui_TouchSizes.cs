@@ -53,7 +53,7 @@ public sealed class Ui_TouchSizes : UiPages
 
     private protected override async Task Look(UiBench bench, string where)
     {
-        var texts = await bench.Look();
+        var texts = bench.Uncovered(await bench.Look());
         var targets = bench.Targets();
         _pages++;
         _texts += texts.Count;
@@ -61,7 +61,7 @@ public sealed class Ui_TouchSizes : UiPages
         if (texts.Count == 0) Report(where, "nothing to be seen");
         foreach (var problem in bench.Problems(texts)) Report(where, problem);
         var dp = bench.Ui.Metrics.Dp;
-        Letters(texts, dp, where);
+        Letters(texts, dp, bench.Ui.State.Spoken ?? "", where);
         Sides(targets, bench.Ui.Metrics.Safe, dp, where);
         TextsOnTargets(texts, targets, where);
     }
@@ -73,12 +73,14 @@ public sealed class Ui_TouchSizes : UiPages
         if (_known.Add($"{screen} {problem}")) Fail($"{where}: {problem}");
     }
 
-    private void Letters(List<UiBench.Seen> texts, float dp, string where)
+    private void Letters(List<UiBench.Seen> texts, float dp, string spoken, string where)
     {
         foreach (var t in texts)
         {
+            // The name of who speaks and the number of the page are only labels beside what is said.
+            var said = t.Owner is PromptsPart || (t.Owner is SubtitlePart && spoken.Contains(t.Text.Trim()));
+            var least = said ? SmallestSpeech : SmallestText;
             // Half a pixel of rounding.
-            var least = t.Owner is SubtitlePart or PromptsPart ? SmallestSpeech : SmallestText;
             if (t.Font + 0.5f < least * dp) Report(where, $"\"{t.Text}\" is only {t.Font / dp:0.0} dp high instead of {least} ({t.Owner.GetType().Name})");
         }
     }
@@ -109,10 +111,20 @@ public sealed class Ui_TouchSizes : UiPages
             if (box.Size.Y < 0.5f * text.Box.Size.Y) continue;
             foreach (var target in targets)
             {
-                if (target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner))) continue;
+                if (Belongs(text, box, target)) continue;
                 var both = box.Intersection(target.Seen);
                 if (both.Size.X > 1.5f && both.Size.Y > 0.12f * box.Size.Y) Report(where, $"\"{text.Text}\" ({text.Owner.GetType().Name}) lies on {target.Name}");
             }
         }
     }
+
+    /// <summary>A text on its own button, and what is said on the place that cuts it short.</summary>
+    private static bool Belongs(in UiBench.Seen text, Rect2 box, in UiBench.Target target) => text.Owner switch
+    {
+        TouchPart => target.Seen.Grow(1).Encloses(box),
+        // How far the thumb pushes, beside it.
+        TouchStickPart when target.Name == "stick" => true,
+        SubtitlePart when target.Name == "skip" => true,
+        _ => target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner)),
+    };
 }

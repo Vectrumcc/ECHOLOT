@@ -104,7 +104,28 @@ internal sealed class UiBench
     {
         var all = new List<Target>();
         Collect(_window, all);
+        var controls = Ui.Touch;
+        foreach (var t in controls.Shown)
+        {
+            if (t.Kind != TouchKind.Text) Add(t.Name, t.Zone);
+        }
+        if (controls.StickOn && !controls.Plan.StickRest.Meets(controls.Panel)) Add("stick", controls.Plan.StickRest);
         return all;
+
+        void Add(string name, in Zone zone)
+        {
+            var box = TouchBox(zone);
+            all.Add(new Target(null, box, box, name));
+        }
+    }
+
+    private static Rect2 TouchBox(in Zone zone) => new((float)zone.X, (float)zone.Y, (float)zone.W, (float)zone.H);
+
+    /// <summary>The open drawer or the calls are painted over everything else: what lies below cannot be seen.</summary>
+    public List<Seen> Uncovered(List<Seen> texts)
+    {
+        var panel = TouchBox(Ui.Touch.Panel);
+        return panel.Size.X <= 0 || !Ui.Touch.Playing ? texts : texts.FindAll(t => t.Owner is TouchPart || !panel.Intersects(t.Box));
     }
 
     private static void Collect(Node node, List<Target> into)

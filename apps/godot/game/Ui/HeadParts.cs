@@ -280,25 +280,32 @@ public sealed partial class HeadWayPart(HeadDisplay head) : Part
         _way = null;
     }
 
+    private List<FlowLine> _line = [];
+    private float Wide => Pen.Width(_line);
+
     /// <summary>What it covers, px.</summary>
-    public Rect2 Extent => _way is null ? default : new Rect2(Position.X - _text.Width(_way) / 2 - 0.8f * M.Rem, Position.Y, _text.Width(_way) + 1.6f * M.Rem, 2.1f * M.Rem);
+    public Rect2 Extent => _way is null ? default : new Rect2(Position.X - Wide / 2 - 0.8f * M.Rem, Position.Y, Wide + 1.6f * M.Rem, 2.1f * M.Rem);
     /// <summary>On a touchscreen: its middle, px.</summary>
     public void Stand(float x) => MoveTo(x, Position.Y);
 
     public void Refresh()
     {
         On = head.On && head.Way is not null;
-        if (!On || ReferenceEquals(_way, head.Way)) return;
-        _way = head.Way;
+        if (!On) return;
+        var way = Say(head.Way!);
+        if (ReferenceEquals(_way, way)) return;
+        _way = way;
+        _line = RichText.Layout(way, M.Width, _text, rich: M.Touch);
         QueueRedraw();
     }
 
     public override void _Draw()
     {
         if (_way is null) return;
-        float r = M.Rem, width = _text.Width(_way), height = 0.98f * 1.45f * r + 0.6f * r;
+        float r = M.Rem, width = M.Touch ? Wide : _text.Width(_way), height = 0.98f * 1.45f * r + 0.6f * r;
         DrawRect(new Rect2(Mathf.Round(-width / 2 - 0.8f * r), 0, Mathf.Round(width + 1.6f * r), height), Style.Shade);
-        Pen.Text(this, _text, Mathf.Round(-width / 2), _text.Baseline(0, height), _way, Style.Ink, Halo.None);
+        if (M.Touch) Pen.Lines(this, _text, _line, 0, 0, height, M.Line, Style.Ink, align: 0.5f);
+        else Pen.Text(this, _text, Mathf.Round(-width / 2), _text.Baseline(0, height), _way, Style.Ink, Halo.None);
     }
 }
 

@@ -37,6 +37,7 @@ public partial class UiButton : Control, IPress
     }
 
     /// <summary>Fit it again after a change.</summary>
+    internal Look Kind => _look;
     public string Label { get; private set; }
 
     /// <summary>Changes the text; true if there is anything new.</summary>

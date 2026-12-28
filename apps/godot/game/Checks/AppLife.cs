@@ -25,6 +25,10 @@ public sealed class AppLife : CrewCheck
 
     protected override async Task Run()
     {
+        // Without a display the window has 64 × 64 pixels, and no phone is as small as that.
+        var window = Root.GetWindow();
+        var before = window.Size;
+        window.Size = new Vector2I(1280, 720);
         await Open();
         FirstStart();
         await MainMenu();
@@ -37,6 +41,7 @@ public sealed class AppLife : CrewCheck
         await StartedLater();
         await Close();
         Pages();
+        window.Size = before;
         await NextFrame();
     }
 

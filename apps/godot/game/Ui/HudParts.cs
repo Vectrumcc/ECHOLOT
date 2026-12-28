@@ -104,7 +104,7 @@ public sealed partial class NoteBox(NoteView note) : Control
         _widest = widest;
         _text = new Letters(Style.Text, m.Font(0.96f));
         _small = new Letters(Style.Text, m.Font(0.84f));
-        _lines = RichText.Layout(Note.Text, widest - 1.7f * m.Rem - Border, _text, balanced: true);
+        _lines = RichText.Layout(Part.Say(Note.Text), widest - 1.7f * m.Rem - Border, _text, balanced: true);
         Height = m.Rem + Pen.Height(_text, _lines, LineHeight, m.Line) + SmallHeight;
         Modulate = new Color(1, 1, 1, _in * _out);
         QueueRedraw();

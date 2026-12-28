@@ -181,12 +181,12 @@ public sealed class Readouts
         if (Cruising && g.Get<Cruise>("cruise") is { } cruise) UpdateCruise(cruise, texts);
     }
 
-    private static string WarningText(string id) => id switch
+    private string WarningText(string id) => id switch
     {
         "AUSSENDRUCK" => Loc.L("Außendruck zu hoch", "Outside pressure too high"),
         "TREIBSTOFF" => Loc.L("Treibstoff unter 20 %", "Fuel below 20%"),
         "SINKRATE" => Loc.L("Sinkrate zu hoch", "Sink rate too high"),
-        "FAHRWERK" => Loc.L("Fahrwerk ausfahren: ", "Lower landing gear: ") + KeyNames.Of("gear"),
+        "FAHRWERK" => Loc.L("Fahrwerk ausfahren", "Lower landing gear") + (g.Input.TouchDevice ? "" : ": " + KeyNames.Of("gear")),
         _ => id,
     };
 
