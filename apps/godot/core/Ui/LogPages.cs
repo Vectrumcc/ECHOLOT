@@ -25,7 +25,8 @@ public sealed record LogItem(string Id, string Label, string? Small, LogEntryPag
 
 /// <summary>Port of the contents of src/ui/logbook.ts: which entries stand where, and what is on their pages.</summary>
 /// <param name="crew">Flying together: everybody finds the lines as they have heard them, and what the crew has found on the way.</param>
-public sealed partial class LogPages(Logbook log, Func<string, bool> heard, bool free, ICrew? crew = null)
+/// <param name="touch">Nobody has a key R.</param>
+public sealed partial class LogPages(Logbook log, Func<string, bool> heard, bool free, ICrew? crew = null, bool touch = false)
 {
     public static readonly IReadOnlyList<LogTab> Tabs = [LogTab.Places, LogTab.Life, LogTab.Radio, LogTab.Knowledge];
 
@@ -140,6 +141,8 @@ public sealed partial class LogPages(Logbook log, Func<string, bool> heard, bool
 
     private string Empty(LogTab tab) => tab switch
     {
+        LogTab.Places when touch => Loc.L("Noch keine Orte. Vermiss einen Himmelskörper oder etwas Auffälliges am Boden.", "No places yet. Scan a celestial body, or anything unusual on the ground."),
+        LogTab.Life when touch => Loc.L("Noch kein Leben gefunden. Es gibt welches. Leuchte in dunkle Ecken und miss, was du findest.", "No life found yet. There is some. Shine your lamp into dark corners and scan what you find."),
         LogTab.Places => Loc.L("Noch keine Orte. Halte R auf einen Himmelskörper oder etwas Auffälliges am Boden, um es zu vermessen.", "No places yet. Hold R on a celestial body, or on anything unusual on the ground, to scan it."),
         LogTab.Life => Loc.L("Noch kein Leben gefunden. Es gibt welches. Leuchte in dunkle Ecken und halte R.", "No life found yet. There is some. Shine your lamp into dark corners and hold R."),
         LogTab.Radio => Loc.L("Noch keine Funksprüche. Sie werden hier abgelegt, sobald du sie gehört hast.", "No radio messages yet. They are filed here once you have heard them."),

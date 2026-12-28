@@ -126,6 +126,8 @@ public sealed partial class Slider : Control, IStop
     public bool Repeats => true;
     /// <summary>The value follows the slider at once instead of ending at the right edge (photo mode).</summary>
     public bool ValueBeside { get; init; }
+    /// <summary>With fingers the values of the photo mode stand above the end of the slider, beside its name.</summary>
+    private bool ValueAbove => ValueBeside && _m.Touch;
 
     /// <param name="track">Width of the slider itself; the value stands at the right end of width.</param>
     public void Fit(in Metrics m, float track, float width, float size = 0.92f)
@@ -244,7 +246,8 @@ public sealed partial class Slider : Control, IStop
         (_thumb[0], _thumb[1], _thumb[2], _thumb[3], _thumb[4]) = (new Vector2(x, top), new Vector2(x + ThumbWidth, top), new Vector2(x + ThumbWidth, top + 0.63f * high), new Vector2(x + ThumbWidth / 2, top + 1.15f * high), new Vector2(x, top + 0.63f * high));
         Pen.Shape(this, _thumb, _held || (!Tap.ByFinger && (_marked || _hover)) ? Style.Sig : Style.Ink);
         var text = _row.Show(_row.Get());
-        Pen.Number(this, _mono, ValueBeside ? _track + 0.8f * r : Size.X - Pen.NumberWidth(_mono, text), _mono.Baseline(0, Size.Y), text, Style.Ink, Halo.None);
+        if (ValueAbove) Pen.Number(this, _mono, _track - Pen.NumberWidth(_mono, text), _mono.Baseline(-1.05f * r, 1.45f * r), text, Style.Ink, Halo.None);
+        else Pen.Number(this, _mono, ValueBeside ? _track + 0.8f * r : Size.X - Pen.NumberWidth(_mono, text), _mono.Baseline(0, Size.Y), text, Style.Ink, Halo.None);
     }
 }
 

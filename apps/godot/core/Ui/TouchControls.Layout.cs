@@ -20,7 +20,7 @@ public sealed partial class TouchControls
     private readonly Dictionary<string, TouchTarget> _drawerItems = [];
     private readonly TouchTarget[] _prompts = new TouchTarget[8], _extras = new TouchTarget[3], _callItems = new TouchTarget[Pings.Phrases.Count];
     private TouchTarget _up = null!, _down = null!, _boost = null!, _brake = null!, _gear = null!, _autoland = null!, _cruise = null!, _scan = null!, _rollLeft = null!, _rollRight = null!;
-    private TouchTarget _forward = null!, _back = null!, _mark = null!, _phrase = null!, _more = null!, _pause = null!, _skip = null!;
+    private TouchTarget _forward = null!, _back = null!, _mark = null!, _phrase = null!, _more = null!, _pause = null!, _skip = null!, _lookAway = null!;
     private ITextMeasure? _words;
 
     /// <summary>Background of the open drawer or of the calls; empty while both are closed.</summary>
@@ -51,6 +51,7 @@ public sealed partial class TouchControls
         _more = New("more");
         _pause = New("pause");
         _skip = New("skip");
+        _lookAway = New("look");
         for (var i = 0; i < _prompts.Length; i++) _prompts[i] = New("prompt" + i);
         for (var i = 0; i < _extras.Length; i++) _extras[i] = New("asked" + i);
         for (var i = 0; i < _callItems.Length; i++) _callItems[i] = New("call" + i);
@@ -135,6 +136,8 @@ public sealed partial class TouchControls
         foreach (var t in _row) if (t.Kind == TouchKind.Text) texts += LinesOf(t) * Line * dp;
         need = rows * (tall + gap) - gap + texts + (texts > 0 && rows > 0 ? 0.5 * gap : 0);
         var bottom = zone.Bottom;
+        // In a scene with black bars the subtitle stands higher.
+        if (_skip is { Wanted: true, Spot: TouchSpot.Subtitle }) bottom = Math.Min(bottom, _skip.Zone.Y - gap);
         if (need > zone.H)
         {
             narrow = true;
@@ -147,7 +150,8 @@ public sealed partial class TouchControls
         {
             if (t.Kind != TouchKind.Text) continue;
             var high = LinesOf(t) * Line * dp;
-            t.Zone = new Zone(zone.X, top, zone.W, high);
+            var wide = Plan.ActionsAside ? Math.Min(zone.W, WidthOf(t) + 2 * Pad * dp) : zone.W;
+            t.Zone = new Zone(Plan.ActionsAside && !Plan.LeftHanded ? zone.Right - wide : zone.X, top, wide, high);
             top += high;
         }
         _rowTop = bottom - (rows * (tall + gap) - gap);
@@ -161,6 +165,7 @@ public sealed partial class TouchControls
     private double ButtonWidth(TouchTarget t, bool narrow)
     {
         var dp = Plan.Dp;
+        if (t == _lookAway) return Tall * dp;
         if (narrow && t.Symbol.Length > 0 && Array.IndexOf(_prompts, t) < 0 && Array.IndexOf(_extras, t) < 0 && t != _scan) return Tall * dp;
         var width = WidthOf(t) + 2 * Pad * dp + (t.Symbol.Length > 0 ? Symbol * dp : 0);
         return Math.Ceiling(Math.Clamp(width, Least * dp, Plan.Actions.W));
@@ -191,7 +196,8 @@ public sealed partial class TouchControls
 
     private void PutRow(int from, int to, double width, double y, bool narrow)
     {
-        var x = Plan.Actions.MiddleX - width / 2;
+        // Beside the thumb if the middle is too far away.
+        var x = !Plan.ActionsAside ? Plan.Actions.MiddleX - width / 2 : Plan.LeftHanded ? Plan.Actions.X : Plan.Actions.Right - width;
         for (var i = from; i < to; i++)
         {
             var t = _row[i];

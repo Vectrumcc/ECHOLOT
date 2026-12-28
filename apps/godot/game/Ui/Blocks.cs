@@ -106,7 +106,7 @@ public sealed partial class ParagraphBlock(string text) : Block
     /// <summary>Least height, in rem.</summary>
     public float Least { get; init; }
     /// <summary>0 = on the left, 0.5 = in the middle, 1 = on the right.</summary>
-    public float Align { get; init; }
+    public float Align { get; set; }
     /// <summary>Lines of about the same length.</summary>
     public bool Balanced { get; init; }
 
@@ -170,6 +170,8 @@ public sealed partial class SettingBlock : Block
     }
 
     internal string Label => _label;
+    /// <summary>With fingers the controls of two rows keep apart.</summary>
+    public override float Below => M.Touch ? M.Gap / M.Rem : 0;
     public override IReadOnlyList<IStop> Stops => [(IStop)_control];
 
     protected override float Arrange(float width)

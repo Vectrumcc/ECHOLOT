@@ -61,6 +61,13 @@ public sealed partial class BootScreen : Control
 
     private void FitRow()
     {
+        if (_m.Touch)
+        {
+            // At the upper right, where it stays in the main menu.
+            _row.Fit(_m, 13 * _m.Rem);
+            _row.Position = new Vector2(_m.Safe.End.X - _m.Edge - _row.Size.X, _m.Safe.Position.Y + _m.Edge).Round();
+            return;
+        }
         _row.Fit(_m, 11.1f * _m.Rem);
         _row.Position = new Vector2(_lotX - 1.6f * _m.Rem - _row.Size.X, _m.Height - 0.8f * _m.Edge - _row.Size.Y).Round();
     }
@@ -145,11 +152,13 @@ public sealed partial class BootScreen : Control
     }
 
     // The original names browsers and their settings here.
-    private static string Needs => Loc.L("ECHOLOT braucht eine Grafikkarte mit Vulkan, Direct3D 12 oder Metal und einen aktuellen Treiber.", "ECHOLOT needs a graphics card with Vulkan, Direct3D 12 or Metal and an up-to-date driver.");
+    private string Needs => _m.Touch
+        ? Loc.L("ECHOLOT braucht ein Gerät mit Vulkan und ein aktuelles System.", "ECHOLOT needs a device with Vulkan and an up-to-date system.")
+        : Loc.L("ECHOLOT braucht eine Grafikkarte mit Vulkan, Direct3D 12 oder Metal und einen aktuellen Treiber.", "ECHOLOT needs a graphics card with Vulkan, Direct3D 12 or Metal and an up-to-date driver.");
 
     private (List<FlowLine> Title, List<FlowLine> Message, List<FlowLine> Needs) Texts()
     {
-        var width = 32 * _m.Rem;
+        var width = _m.Touch ? Mathf.Min(32 * _m.Rem, _m.Safe.End.X - _m.Edge - _lotX - 2.6f * _m.Rem) : 32 * _m.Rem;
         return (RichText.Layout(Loc.L("Der Start hat nicht geklappt", "The game failed to start"), width, _head, rich: false), RichText.Layout(_failure!, width, _text, rich: false), RichText.Layout(Needs, width, _text, rich: false));
     }
 
@@ -159,7 +168,19 @@ public sealed partial class BootScreen : Control
         var r = _m.Rem;
         var (title, message, needs) = Texts();
         _button.Fit(_m);
-        _button.Position = new Vector2(_lotX + 2.6f * r, 0.4f * _m.Height + (title.Count * 2.7f * 1.1f + 2 + (message.Count + needs.Count) * 1.45f + 1.4f) * r).Round();
+        _button.Position = new Vector2(_lotX + 2.6f * r, FailTop + (title.Count * 2.7f * 1.1f + 2 + (message.Count + needs.Count) * 1.45f + 1.4f) * r).Round();
+    }
+
+    /// <summary>Where the message begins; on a phone it stands in the middle, because it is as high as the screen.</summary>
+    private float FailTop
+    {
+        get
+        {
+            if (!_m.Touch) return 0.4f * _m.Height;
+            var (title, message, needs) = Texts();
+            var tall = (title.Count * 2.7f * 1.1f + 2 + (message.Count + needs.Count) * 1.45f + 1.4f) * _m.Rem + _m.Target;
+            return Mathf.Max(_m.Safe.Position.Y + _m.Edge, _m.Safe.GetCenter().Y - tall / 2);
+        }
     }
 
     // ---------- Picture ----------
@@ -173,7 +194,7 @@ public sealed partial class BootScreen : Control
         {
             var (title, message, needs) = Texts();
             var x = _lotX + 2.6f * r;
-            var y = Pen.Lines(this, _head, title, x, 0.4f * _m.Height, 2.7f * 1.1f * r, line, Style.Ink, Halo.None);
+            var y = Pen.Lines(this, _head, title, x, FailTop, 2.7f * 1.1f * r, line, Style.Ink, Halo.None);
             y = Pen.Lines(this, _text, message, x, y + r, 1.45f * r, line, Style.Ink, Halo.None);
             Pen.Lines(this, _text, needs, x, y + r, 1.45f * r, line, Style.Dim, Halo.None);
             return;

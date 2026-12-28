@@ -56,7 +56,11 @@ public sealed partial class TouchPart(TouchControls controls, bool clear) : Part
             switch (t.Spot)
             {
                 case TouchSpot.Subtitle:
-                    if (t.Down) DrawRect(Box(t.Zone), new Color(Style.Ink, 0.06f));
+                    if (!t.Down) break;
+                    var said = Box(t.Zone);
+                    DrawRect(said, new Color(Style.Ink, 0.06f));
+                    // Until the conversation is skipped.
+                    if (t.Progress is { } held) DrawRect(new Rect2(said.Position.X, said.End.Y - 2 * M.Dp, said.Size.X * (float)held, 2 * M.Dp), Style.Sig);
                     break;
                 case TouchSpot.Cell or TouchSpot.Corner:
                     DrawCell(t);
@@ -240,10 +244,12 @@ public sealed partial class TouchStickPart(TouchControls controls) : Part
             var knob = middle + new Vector2((float)s.Tilt.X, -(float)s.Tilt.Y) * r;
             DrawLine(middle, knob, Style.Faint, dp, true);
             DrawCircle(knob, 11 * dp, new Color(Style.Ink, 0.9f), false, 1.5f * dp, true);
-            // Beyond the rim it runs, or holds the thrust when the thumb is lifted.
+            // Beyond the rim it runs, or holds the thrust when the thumb is lifted; in the capsule nothing.
+            // Only for a thumb that is on its way there: other displays stand above the stick.
+            if (Rim.Length == 0 || s.Tilt.Y < 0.6) return;
             var over = middle - new Vector2(0, 1.45f * r + 6 * dp);
-            var on = controls.Holding || (s.Far && controls.HeldThrust == 0);
-            TouchGlyphs.Draw(this, Foot ? "run" : "lock", over, 18 * dp, on ? Style.Sig : Style.Faint, 1.5f * dp);
+            var on = controls.Holding || (Rim == "run" && s.Far);
+            TouchGlyphs.Draw(this, Rim, over, 18 * dp, on ? Style.Sig : Style.Faint, 1.5f * dp);
             return;
         }
         if (held <= 0)
@@ -256,6 +262,6 @@ public sealed partial class TouchStickPart(TouchControls controls) : Part
         Pen.Text(this, _small, Mathf.Round(middle.X - _small.Width(word) / 2), Mathf.Round(middle.Y + 18 * dp), word, Style.Ink);
     }
 
-    /// <summary>The stick walks and does not fly.</summary>
-    public bool Foot { get; set; }
+    /// <summary>Symbol of what pushing beyond the rim does: "run", "lock", or nothing.</summary>
+    public string Rim { get; set; } = "";
 }

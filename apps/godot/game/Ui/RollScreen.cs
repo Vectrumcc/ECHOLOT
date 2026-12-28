@@ -15,6 +15,7 @@ public sealed partial class RollScreen : MenuScreen
     private Letters _hint = null!;
     private List<FlowLine> _foot = [];
     private bool _fast, _ended;
+    private readonly UiButton _way;
 
     public RollScreen(Action end, ICrew? crew = null)
     {
@@ -33,6 +34,7 @@ public sealed partial class RollScreen : MenuScreen
             });
         }
         foreach (var block in _blocks) _text.AddChild(block);
+        AddChild(_way = new UiButton(UiButton.Look.Back, "", End) { Visible = false });
     }
 
     /// <summary>The world goes on behind it.</summary>
@@ -48,6 +50,15 @@ public sealed partial class RollScreen : MenuScreen
         _roll ??= new CreditsRoll(M.Height, length);
         _text.Position = new Vector2(Mathf.Round((M.Width - width) / 2), (float)_roll.Y);
         _hint = new Letters(Style.Text, M.Font(1.28f));
+        _way.Visible = M.Touch;
+        if (M.Touch)
+        {
+            _hint = new Letters(Style.Text, M.Font(1));
+            _foot = RichText.Layout(Loc.L("Halten: schneller", "Hold: faster"), M.Width, _hint, rich: false);
+            _way.Fit(M);
+            _way.Position = new Vector2(M.Safe.Position.X + 0.5f * M.Edge, M.Safe.Position.Y + 0.5f * M.Edge).Round();
+            return;
+        }
         _foot = RichText.Layout([new TextPiece(Loc.L("Leertaste", "Space"), true), new TextPiece(Loc.L("schneller", "faster") + Fmt.Nbsp + Fmt.Nbsp, false), new TextPiece("Esc", true), new TextPiece(Loc.L("beenden", "close"), false)], M.Width, _hint);
     }
 
@@ -74,6 +85,14 @@ public sealed partial class RollScreen : MenuScreen
 
     public override void LetGo() => _fast = false;
 
+    /// <summary>A finger anywhere makes it go faster.</summary>
+    public override void _GuiInput(InputEvent e)
+    {
+        if (!Tap.Of(e)) return;
+        AcceptEvent();
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } finger) _fast = finger.Pressed;
+    }
+
     public override bool Back()
     {
         End();
@@ -90,6 +109,11 @@ public sealed partial class RollScreen : MenuScreen
     public override void _Draw()
     {
         Pen.Gradient(this, new Rect2(0, 0, M.Width, M.Height), false, (0, new Color(0, 0, 0, 0.45f)), (0.35f, new Color(0, 0, 0, 0.8f)), (0.65f, new Color(0, 0, 0, 0.8f)), (1, new Color(0, 0, 0, 0.45f)));
+        if (M.Touch)
+        {
+            Pen.Lines(this, _hint, _foot, M.Safe.End.X - M.Edge, M.Safe.End.Y - 0.5f * M.Edge - 1.45f * M.Rem, 1.45f * M.Rem, M.Line, Style.Dim, Halo.None, 1);
+            return;
+        }
         var line = 1.28f * 1.5f * M.Rem;
         Pen.Lines(this, _hint, _foot, M.Width - M.Edge, M.Height - 0.8f * M.Edge - 0.3f * M.Rem - line, line, M.Line, Style.Dim, Halo.None, 1);
     }

@@ -37,9 +37,14 @@ public sealed partial class ChoiceScreen : MenuScreen
     public override bool Pauses => false;
     public override bool Back() => true;
 
+    /// <summary>Twice the way to the middle.</summary>
+    private float Across => M.Touch ? 2 * M.Safe.GetCenter().X : M.Width;
+
     protected override void Arrange()
     {
         float r = M.Rem, width = Mathf.Min(58 * r, 0.9f * M.Width), gap = 1.2f * r;
+        // With fingers neither the camera hole nor the bar for gestures may lie on an answer.
+        if (M.Touch) width = Mathf.Min(58 * r, M.Safe.Size.X - 2 * M.Edge);
         _big = new Letters(Style.Big, M.Font(2.6f));
         _lines = RichText.Layout(_question, width, _big, rich: false, balanced: true);
         var each = Mathf.Round(Mathf.Min(26 * r, (width - gap * (_buttons.Count - 1)) / _buttons.Count));
@@ -49,8 +54,8 @@ public sealed partial class ChoiceScreen : MenuScreen
             b.Fit(M, each);
             tall = Mathf.Max(tall, b.Size.Y);
         }
-        var bottom = M.Height - 0.09f * M.Height;
-        var x = (M.Width - each * _buttons.Count - gap * (_buttons.Count - 1)) / 2;
+        var bottom = M.Touch ? M.Safe.End.Y - M.Edge : M.Height - 0.09f * M.Height;
+        var x = (Across - each * _buttons.Count - gap * (_buttons.Count - 1)) / 2;
         foreach (var b in _buttons)
         {
             b.Size = new Vector2(each, tall);
@@ -83,6 +88,6 @@ public sealed partial class ChoiceScreen : MenuScreen
     public override void _Draw()
     {
         Pen.Gradient(this, new Rect2(0, 0, M.Width, M.Height), true, (0.2f, new Color(0, 0, 0, 0)), (0.78f, new Color(0, 0, 0, 0.82f)), (1, new Color(0, 0, 0, 0.82f)));
-        Pen.Lines(this, _big, _lines, M.Width / 2, _top, 2.6f * 1.15f * M.Rem, M.Line, Style.Ink, Halo.None, 0.5f);
+        Pen.Lines(this, _big, _lines, Across / 2, _top, 2.6f * 1.15f * M.Rem, M.Line, Style.Ink, Halo.None, 0.5f);
     }
 }

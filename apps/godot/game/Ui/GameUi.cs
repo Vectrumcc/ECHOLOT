@@ -513,7 +513,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (MenuOpen || g.Get<Logbook>("log") is not { } log) return;
         var story = g.Get<StorySystem>("story");
-        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew), id));
+        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew, _m.Touch), id));
     }
 
     /// <summary>The rolling credits. Once the story stands at "free" the last page follows.</summary>
@@ -614,13 +614,14 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private void ShowTouch(float real)
     {
+        Touch.Spoken = _m.Touch ? _subtitle.Place : default;
         Touch.Update(_real);
         var on = Touch.Playing;
         // A fade of the picture takes them along; what a scene asks for stays readable like a subtitle.
         var seen = State.HudShown ? (float)State.HudOpacity : 1;
         var strength = (float)g.Settings.TouchStrength;
         _touchAlpha = Mathf.MoveToward(_touchAlpha, Touch.Idle > Calm && !Touch.DrawerOpen ? 0.8f * strength : 0.35f + 0.65f * strength, real / 0.6f);
-        _touchStick.Foot = g.Mode == "eva";
+        _touchStick.Rim = g.Mode switch { "eva" => "run", "flight" => "lock", _ => "" };
         _touchStick.Refresh(on, _touchAlpha * seen);
         _touchQuiet.Refresh(on, _touchAlpha * seen);
         _touchClear.Refresh(on, 1);
@@ -762,6 +763,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_film.Visible == State.Covered) _film.Visible = !State.Covered;
         // Whole sentences on black stand alone, and in the credits there are only names.
         var notes = crew is null ? !State.Covered : !(State.TitleShown && State.TitleIsSentence) && TopScreen is not (RollScreen or PhotoScreen);
+        // An open drawer would lie below them, with the button that closes it.
+        notes &= Touch.Panel.W <= 0;
         if (_notes.Visible != notes) _notes.Visible = notes;
         // On an open page there is room at the lower right.
         _notes.Low = crew is not null && State.MenuOpen;

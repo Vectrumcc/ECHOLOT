@@ -14,19 +14,30 @@ public sealed partial class ScrollArea : Control
     private const float WheelStep = 100 / 16f;
 
     private readonly Window _window = new();
-    private readonly Bar? _bar;
-    private readonly bool _fade;
+    private Bar? _bar;
+    private bool _fade;
     private readonly Glide _glide = new();
     private Metrics _m;
     private float _length, _at, _exact;
 
     public ScrollArea(bool fade)
     {
-        _fade = fade;
         MouseFilter = MouseFilterEnum.Pass;
         AddChild(_window);
         _window.AddChild(Body);
-        if (fade) AddChild(_bar = new Bar(this));
+        Fade = fade;
+    }
+
+    /// <summary>The lower end runs out softly, with the bar beside it; Fit it again after a change.</summary>
+    public bool Fade
+    {
+        get => _fade;
+        set
+        {
+            if (_fade == value) return;
+            _fade = value;
+            if (value && _bar is null) AddChild(_bar = new Bar(this));
+        }
     }
 
     /// <summary>What is scrolled; put the content in here.</summary>
@@ -215,7 +226,7 @@ public sealed partial class ScrollArea : Control
 
         public void Fit(in Metrics m)
         {
-            Visible = _area.Range > 0 && !_area.Bare;
+            Visible = _area.Range > 0 && _area.Fade && !_area.Bare;
             // For a finger it only shows the place: the page itself follows it.
             MouseFilter = m.Touch ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
             Size = new Vector2(m.Touch ? Mathf.Round(2 * m.Dp) : Mathf.Round(0.5f * m.Rem), _area.Size.Y);

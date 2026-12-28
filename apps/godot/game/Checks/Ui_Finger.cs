@@ -32,6 +32,7 @@ public sealed class Ui_Finger : Check
                 Scrolling();
                 Sliders();
                 Pause();
+                await Map();
                 _bench.Close();
                 await NextFrame();
             }
@@ -171,6 +172,50 @@ public sealed class Ui_Finger : Check
             _hand.Tap(entry);
             Good(id is "resume" ? _bench.Ui.TopScreen is null : _bench.Ui.TopScreen != menu || menu.Open is not null, $"pause: {id} does nothing");
         }
+    }
+
+    /// <summary>One finger turns the map and chooses nothing, two pull it apart, and the panel scrolls beside it.</summary>
+    private async Task Map()
+    {
+        Set("mapfree");
+        var screen = (MapScreen)_bench.Ui.TopScreen!;
+        var map = screen.Map;
+        map.Go("sun");
+        await Drawn();
+        var (safe, chosen, dp) = (_bench.Ui.Metrics.Safe, map.Selected, _bench.Ui.Metrics.Dp);
+        var at = safe.Position + new Vector2(0.3f, 0.6f) * safe.Size;
+        double yaw = map.Yaw, tilt = map.Tilt;
+        _hand.Drag(at, at + new Vector2(90, 20) * dp);
+        await Drawn();
+        Good(Math.Abs(map.Yaw - yaw) > 0.3 && Math.Abs(map.Tilt - tilt) > 0.03 && map.Selected == chosen, "dragging does not turn the map, or chooses something");
+        yaw = map.Yaw;
+        // The second finger comes later; and the one that stays after it neither jumps nor taps.
+        _bench.Lab.Finger(0, at);
+        _hand.Slide(at, at + new Vector2(4, 0) * dp, 2);
+        Good(map.Zoom == 1, "one finger zooms");
+        var other = at + new Vector2(60, 0) * dp;
+        _bench.Lab.Finger(1, other);
+        _hand.Slide(other, other + new Vector2(56, 0) * dp, 12, 1);
+        Good(Math.Abs(map.Zoom - 2) < 0.05, $"twice as far apart the fingers zoom by {map.Zoom}");
+        _bench.Lab.Lift(1);
+        _hand.Lift();
+        await Drawn();
+        Good(Math.Abs(map.Yaw - yaw) < 0.02 && map.Selected == chosen, "two fingers turn the map or choose something");
+        // The panel keeps its fingers to itself.
+        var panel = Hand.All<MapPanel>(screen)[0];
+        var area = Hand.All<ScrollArea>(panel)[0];
+        var from = area.GetGlobalRect().GetCenter();
+        _hand.Drag(from, from - new Vector2(0, 60 * dp));
+        await Drawn();
+        Good((area.At > 0 || area.Range == 0) && Math.Abs(map.Yaw - yaw) < 0.02 && map.Selected == chosen, "a finger on the panel does not just scroll it");
+        Good(_bench.Ui.TopScreen == screen, "the map has closed");
+    }
+
+    /// <summary>The map comes to rest, and is drawn once.</summary>
+    private async Task Drawn()
+    {
+        _bench.Frames(60);
+        await NextFrame(2);
     }
 
     /// <summary>Without a touchscreen a click acts at once, as it always has.</summary>

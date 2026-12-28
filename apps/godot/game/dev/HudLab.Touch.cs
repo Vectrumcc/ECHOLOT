@@ -11,7 +11,7 @@ public partial class HudLab
 {
     private static readonly string[] TouchOnly = [
         "glyphs", "touchfly", "touchheld", "touchland", "touchlanded", "touchdrawer", "touchrun", "touchfloat", "touchsuit", "touchcapsule", "touchask", "touchfilm",
-        "touchleft", "touchcalls", "touchlefthead",
+        "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage",
     ];
 
     private void TouchState(string state)
@@ -28,6 +28,11 @@ public partial class HudLab
                 Push(0, 0.1f, -1.7f);
                 Finger(1, Aside());
                 Finger(1, Aside() + new Vector2(70, -20) * _ui.Metrics.Dp);
+                break;
+            case "logpage" or "funkpage":
+                // With fingers the logbook begins with its list.
+                Set(state == "logpage" ? "log" : "funk");
+                Choose(((LogScreen)_ui.TopScreen!).CurrentId);
                 break;
             case "touchheld":
                 Set("hud");
@@ -136,6 +141,8 @@ public partial class HudLab
         part.On = true;
         part.Tick(1);
         g.Ui!.Hud(false);
+        // Nobody plays: no controls below it.
+        g.SetMode("menu");
     }
 
     /// <summary>All symbols: large in the frame of a button, small as in a hint.</summary>

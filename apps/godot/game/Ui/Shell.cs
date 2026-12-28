@@ -64,7 +64,9 @@ public partial class Shell : MenuScreen
     /// <summary>With fingers the entries stay below the page instead of making room for it.</summary>
     protected virtual bool Together => false;
     /// <summary>The page stands alone (only with fingers).</summary>
-    private bool Alone => M.Touch && _pane is not null;
+    private bool Alone => M.Touch && _pane is not null && Reading;
+    /// <summary>With fingers: the page is what one looks at, and not the list in front of it.</summary>
+    protected virtual bool Reading => true;
     /// <summary>The keys are on the choice of language.</summary>
     public bool OnExtra => _onExtra;
     public string CurrentId => _items.Count > 0 ? _items[_current].Id : "";
@@ -150,6 +152,8 @@ public partial class Shell : MenuScreen
         var b = _buttons[_current];
         if (M.Touch && _items[_current].Apart) return;
         _bobGoal = Mathf.Max(0, _rail.Position.Y + _rail.Body.Position.Y + b.Position.Y + b.Size.Y / 2);
+        // Scrolled out of the picture it waits at the end of the list.
+        if (M.Touch && Listed) _bobGoal = Mathf.Clamp(_bobGoal, _rail.Position.Y + 0.6f * M.Rem, _rail.Position.Y + _rail.Size.Y - 1.2f * M.Rem);
     }
 
     /// <summary>Shows a page on the right, or none.</summary>
@@ -179,11 +183,14 @@ public partial class Shell : MenuScreen
     private void ArrangeTouch()
     {
         var alone = Alone;
-        _way.Visible = alone;
+        _way.Visible = alone || Listed;
         _rail.Visible = !alone;
+        _rail.Fade = Listed;
+        if (_pane is not null) _pane.Visible = alone;
         if (_extra is not null) _extra.Visible = !alone;
         foreach (var button in _buttons) button.Visible = !alone || Together;
         if (alone) ArrangePage();
+        else if (Listed) ArrangeList();
         else ArrangeEntries();
         _bob.Fit(M.Rem);
         _bobY = _bobGoal;
@@ -193,11 +200,8 @@ public partial class Shell : MenuScreen
     /// <summary>The page alone: the line at the left edge, below the arrow.</summary>
     private void ArrangePage()
     {
-        var safe = M.Safe;
-        _way.Fit(M);
-        _way.Position = new Vector2(safe.Position.X + 0.5f * M.Edge, safe.Position.Y + 0.5f * M.Edge).Round();
-        _lotX = Mathf.Round(_way.Position.X + _way.Size.X / 2);
-        float left = _lotX + _way.Size.X / 2 + 1.2f * M.Rem, bottom = safe.End.Y;
+        var left = HangBelowWay();
+        var bottom = M.Safe.End.Y;
         if (Together)
         {
             bottom -= M.Target + M.Gap + 0.5f * M.Edge;
@@ -215,6 +219,40 @@ public partial class Shell : MenuScreen
         _pane.Fit(M, left, _way.GetRect().GetCenter().Y, bottom);
         Point();
     }
+
+    /// <summary>Puts the arrow at the top left, with the line below it. Returns where the page begins.</summary>
+    private float HangBelowWay()
+    {
+        _way.Fit(M);
+        _way.Position = new Vector2(M.Safe.Position.X + 0.5f * M.Edge, M.Safe.Position.Y + 0.5f * M.Edge).Round();
+        _lotX = Mathf.Round(_way.Position.X + _way.Size.X / 2);
+        return _lotX + _way.Size.X / 2 + 1.2f * M.Rem;
+    }
+
+    /// <summary>A long list: at the same place as its pages, below a row for the heading and whatever belongs beside it.</summary>
+    private void ArrangeList()
+    {
+        _head = new Letters(Style.Big, M.Font(2.7f));
+        var left = HangBelowWay();
+        var row = _way.GetRect();
+        float right = M.Safe.End.X - M.Edge, top = row.End.Y + 0.4f * M.Rem, y = 0;
+        PlaceHead(new Rect2(left + _head.Width(Heading) + 1.6f * M.Rem, row.Position.Y, right - left - _head.Width(Heading) - 1.6f * M.Rem, row.Size.Y));
+        // The entries begin at the line and are as wide as the page: that is where a finger looks for them.
+        var width = Mathf.Min(right - _lotX, 60 * M.Rem);
+        foreach (var button in _buttons)
+        {
+            button.Dress(UiButton.Look.Row);
+            Lodge(button, _rail.Body);
+            button.Fit(M, width);
+            button.Position = new Vector2(0, y);
+            y += button.Size.Y + M.Gap;
+        }
+        _rail.Fit(M, new Rect2(_lotX, top, width, M.Safe.End.Y - top), y + RailTail(y));
+        Point();
+    }
+
+    /// <summary>With fingers: room beside the heading of a list.</summary>
+    protected virtual void PlaceHead(Rect2 room) { }
 
     /// <summary>The entries of the game on the left of the line, below the name of the game, the others on its right.</summary>
     private void ArrangeEntries()
@@ -280,6 +318,8 @@ public partial class Shell : MenuScreen
         }
         _way.Visible = false;
         _rail.Visible = true;
+        _rail.Fade = false;
+        if (_pane is not null) _pane.Visible = true;
         if (_extra is not null) _extra.Visible = true;
         foreach (var button in _buttons)
         {
@@ -341,6 +381,7 @@ public partial class Shell : MenuScreen
     /// <summary>Height of what follows below the entries.</summary>
     protected virtual float RailTail(float top) => 0;
     protected Control RailBody => _rail.Body;
+    protected void RailToTop() => _rail.At = 0;
 
     private void PlaceBob() => _bob.Position = new Vector2(_lotX + 0.5f * M.Line, Mathf.Round(_bobY));
 
@@ -432,11 +473,12 @@ public partial class Shell : MenuScreen
 
     public override void _Draw()
     {
-        if (Alone)
+        if (Alone || (M.Touch && Listed))
         {
             DrawRect(new Rect2(0, 0, M.Width, M.Height), Night(0.88f));
             var from = _way.Position.Y + _way.Size.Y;
             DrawRect(new Rect2(_lotX, from, M.Line, M.Height - from), Style.Dim);
+            if (!Alone) Pen.Text(this, _head, _lotX + _way.Size.X / 2 + 1.2f * M.Rem, _head.Baseline(_way.Position.Y, _way.Size.Y), Heading, Style.Ink, Halo.None);
             return;
         }
         float r = M.Rem, line = M.Line, lot = _lotX / M.Width;

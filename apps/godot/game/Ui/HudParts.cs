@@ -384,6 +384,17 @@ public sealed partial class SubtitlePart : Part
         QueueRedraw();
     }
 
+    /// <summary>What is written on a touchscreen, name and text, px of the screen: the place to tap.</summary>
+    public Zone Place
+    {
+        get
+        {
+            if (!On || _lines.Count == 0) return default;
+            float r = M.Rem, width = Mathf.Max(Pen.Width(_lines), _who.Width(UiState.SpeakerName(_speaker))) + 2 * r, height = (_lines.Count * 1.32f * 1.3f + 0.88f * 1.3f + 0.55f) * r;
+            return new Zone(Position.X - width / 2, Position.Y - height, width, height);
+        }
+    }
+
     private static Color WhoColor(string speaker) => speaker switch { "falk" => Falk, "johanna" => Style.Ear, _ => Style.Dim };
 
     /// <summary>On a touchscreen one taps the text itself to go on, so there is no line about a key. The votes of the crew stand beside the name.</summary>
