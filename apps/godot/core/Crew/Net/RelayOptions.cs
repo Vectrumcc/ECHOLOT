@@ -31,6 +31,24 @@ public sealed record RelayOptions
     /// </summary>
     public int EmptyJoinsPerMinute { get; init; }
 
+    /// <summary>
+    /// The secret the login service seals its passes with. Only who shows a valid one gets in. Null = everybody, as at home.
+    /// </summary>
+    public byte[]? PassSecret { get; init; }
+
+    /// <summary>
+    /// The secret as it stands in a setting, read as the login service reads it: a line break that came along from a form does not belong
+    /// to it. Null = there is none.
+    /// </summary>
+    /// <exception cref="ArgumentException">Too short to be one.</exception>
+    public static byte[]? SecretOf(string? setting)
+    {
+        setting = setting?.Trim();
+        if (string.IsNullOrEmpty(setting)) return null;
+        if (setting.EnumerateRunes().Count() < 32) throw new ArgumentException("too short", nameof(setting));
+        return System.Text.Encoding.UTF8.GetBytes(setting);
+    }
+
     /// <summary>Limits of a relay that everybody can reach.</summary>
     public static RelayOptions Server(IPEndPoint listen, Uri publicUrl, IReadOnlyList<IPNetwork> proxies) => new()
     {

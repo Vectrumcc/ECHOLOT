@@ -157,6 +157,10 @@ public sealed partial class StorySystem : IStoryGoal
 
     // ---------- Start, loading, saving ----------
 
+    /// <summary>What the loaded save contains and this version does not know: it goes back into the file.</summary>
+    private System.Text.Json.Nodes.JsonObject? _rest;
+    private IReadOnlyList<string> _unknownLog = [];
+
     /// <summary>The save game on the disk, or null. The title is in the current language.</summary>
     public SaveInfo? HasSave()
     {
@@ -173,6 +177,8 @@ public sealed partial class StorySystem : IStoryGoal
         Flags = [];
         Done = false;
         PlayTime = 0;
+        _rest = null;
+        _unknownLog = [];
         G.Get<Logbook>("log")?.Restore([]);
         G.Get<Scan>("scan")?.Done.Clear();
         Radio.Heard.Clear();
@@ -202,7 +208,10 @@ public sealed partial class StorySystem : IStoryGoal
         if (Flags["machines"] is JsonObject machines) Schuerfer.Restore(G, machines.Select(m => m.Key));
         Done = d.Done;
         PlayTime = d.PlayTime;
-        G.Get<Logbook>("log")?.Restore(d.Log);
+        _rest = d.Rest;
+        var log = G.Get<Logbook>("log");
+        log?.Restore(d.Log);
+        _unknownLog = [.. d.Log.Where(id => log?.Has(id) != true)];
         if (G.Get<Scan>("scan") is { } scan) Fill(scan.Done, d.Scanned);
         Fill(Radio.Heard, d.Heard);
         G.Get<Receiver>("receiver")?.Toggle(d.Receiver);
@@ -289,8 +298,8 @@ public sealed partial class StorySystem : IStoryGoal
         var file = new SaveFile
         {
             Step = Step ?? "m0", Stage = stage, Title = Done ? FreeTitle : Mission?.Title ?? "", Date = Day(), Done = Done, Flags = Flags,
-            Log = G.Get<Logbook>("log")?.List ?? [], Scanned = G.Get<Scan>("scan")?.Done ?? (IReadOnlyCollection<string>)[], Heard = Radio.Heard,
-            Jd = G.World.Jd, PlayTime = PlayTime, Receiver = G.Get<Receiver>("receiver")?.On == true, Ship = ship,
+            Log = [.. G.Get<Logbook>("log")?.List ?? [], .. _unknownLog], Scanned = G.Get<Scan>("scan")?.Done ?? (IReadOnlyCollection<string>)[], Heard = Radio.Heard,
+            Jd = G.World.Jd, PlayTime = PlayTime, Receiver = G.Get<Receiver>("receiver")?.On == true, Ship = ship, Rest = _rest,
         };
         if (G.Crew is { } crew) crew.Keep(file);
         else if (!file.Store(G.Storage)) NotSaved();

@@ -8,13 +8,15 @@ The story takes about an hour. After that the whole system is open to explore.
 
 ## Starting
 
-You need [Node.js](https://nodejs.org) version 18 or later and an up-to-date Chrome or Edge. In the game package it comes ready-built in `dist/`; nothing is installed and nothing is downloaded.
+You need [Node.js](https://nodejs.org) version 18 or later and an up-to-date Chrome or Edge. In the game package it comes ready-built in `dist/`; nothing is installed.
 
 ```bash
 node start.mjs
 ```
 
 The browser opens by itself. A double click works too: `start.bat` (Windows), `start.command` (macOS), `start.sh` (Linux). Opening `dist/index.html` directly does not work, because browsers then block the game data from loading.
+
+The first time you sign in, and for that you need the internet; see [Account and saves](#account-and-saves).
 
 Headphones and full screen (F11) are worth it. If it stutters, choose **Settings → Quality → Low**.
 
@@ -34,6 +36,7 @@ This is how it is divided:
 | `apps/web/` | the game in the browser (TypeScript, three.js), which this page is about |
 | `apps/godot/` | the same game as a program for the computer (Godot 4.8, C#), see its [README](apps/godot/README.md) |
 | `server/relay/` | the relay through which crews of the Godot version meet on the internet, see its [README](server/relay/README.md) |
+| `server/login/` | sign-in and saves of both versions, see its [README](server/login/README.md) |
 | `docs/` | contracts and pictures; paths such as `src/` in them start at `apps/web/` |
 
 ### "The game failed to start" with `[object Event]`
@@ -42,32 +45,35 @@ This usually means game data is missing; in that case the browser is not to blam
 
 First press Ctrl+C to quit any ECHOLOT that is still running, otherwise the old one opens again.
 
+## Account and saves
+
+To play you need an account: an e-mail address and a password. When you create it you get a mail with six digits. After that your journey goes on where you stopped on every computer, in the browser and in the program for the computer.
+
+- **Without internet** you can go on playing once you have signed in on this computer. Your progress is saved here and synced the next time you start with a connection. In the browser this works with your own copy (`node start.mjs`): it remembers on this computer for 90 days who was signed in.
+- **On two computers at once** you can't play. Whoever joins goes on; the other one saves first and says so. A second tab counts too.
+- **Earlier saves** can be brought back on the page of your account. There you also change your e-mail address and password, download your data or delete the account.
+- **Signing out** removes the saves from this computer. They stay in your account.
+
+On the server are your e-mail address, your password as a hash, your language, where you are signed in, the day you last played, and your saves. Nothing else: no statistics and no addresses of computers. Settings stay on your device. After two years without a visit the account is deleted, with a mail 30 days before. The [README of the login service](server/login/README.md) says more.
+
 ## Playing together
 
 Two to four people fly one ship through the same story; three works best. One person steers, the others listen, measure and search at three sensor heads on the outside of the ship. On the ground everybody gets out. You can swap places at any time, and friends can join in the middle of the journey.
 
 In the main menu one person chooses **Fly together → Open a ship**. The game shows a code of five characters. The others enter it under **Fly together**, choose a character and press **Ready**. Then you cast off.
 
-**With the downloaded game, on the same network.** Only one person needs the download and Node.js.
+**In the browser** this works on a [server](#on-a-server): everybody opens the same address, signs in and plays, wherever they are. With the downloaded browser game you play alone.
 
-1. They start the game with `node start.mjs` and open a ship.
-2. If the firewall asks, they allow Node on private networks.
-3. The game shows a link. The others open it in Chrome or Edge on their own computers.
-
-The window running `start.mjs` stays open for as long as you play. `node start.mjs --lan` opens your own network right at the start and prints the address in that window. If you don't live together you need a shared VPN; if the game doesn't recognise its address, `--lan=ADDRESS` helps.
-
-**On your own server.** Everybody just opens the link, wherever they are; nobody needs the download. [On a server](#on-a-server) explains how to set it up.
-
-**As a page on claude.ai.** Everybody signs in there. The person who owns the page invites the others by name through **Share** at the top, gives them the right to comment (Commenter) and sends them the link. Viewing alone is not enough for people outside the owner's organization: claude.ai then withholds the models and maps from them. Anyone who opens the page sees your ship in the list under **Fly together**.
+**With the program for the computer** (`apps/godot/`) you find each other over the internet with the code, or on the same network with **At home**.
 
 Good to know:
 
-- The journey is saved on every player's computer. Next time you can pick it in the lobby. A journey somebody started alone can be taken along as a copy.
+- The journey is saved in every player's account. Next time you can pick it in the lobby. A journey somebody started alone can be taken along as a copy.
 - If the connection breaks, reloading the page takes you straight back. If somebody leaves, the others fly on.
-- Everybody needs the same version of the game. When the page on claude.ai is published again, the running journey ends for everyone; the saved state stays. A new version on your own server interrupts the journey too.
+- Everybody needs the same version of the game. A new version on the server interrupts the journey; the saved state stays.
 - English and German can be mixed in one crew.
 - The game has no voice chat. Some radio lines are heard by one person only: tell the others. If you are in the same room, switch that on in the lobby; those lines then appear as subtitles only.
-- So far, playing together has been tested on a single computer only, with several browser windows and with test players. An evening with real people, a second computer on the home network and the claude.ai page with several accounts are still to be tried.
+- So far, playing together has been tested on a single computer only, with several browser windows and with test players. An evening with real people is still to be tried.
 
 ## On a server
 
@@ -76,6 +82,7 @@ The `Dockerfile` in the main folder builds the browser version and runs `start.m
 | Setting | Meaning |
 |---|---|
 | `PUBLIC_URL` | the address everybody opens the game at, for example `https://echolot.example.com`, without a path. Without it, only playing alone works |
+| `LOGIN_URL` | the login service (`server/login`), `https://echolot-login.vectrum.cc` by default. One of your own needs this address in its setting `WEB_URL` |
 | `PORT` | port, 4280 by default |
 | `LISTEN` | address the game listens on. The Dockerfile sets `0.0.0.0`, otherwise it is `127.0.0.1` |
 
@@ -88,13 +95,14 @@ docker run -d --restart unless-stopped -p 127.0.0.1:4280:4280 -e PUBLIC_URL=http
 
 1. Point the domain's DNS at the server.
 2. On the machine's page choose **Deploy service → Your own code** and enter the address of this repository.
-3. Set the port to 4280 and add the setting `PUBLIC_URL`.
+3. Set the port to 4280 and add the setting `PUBLIC_URL`. With a login service of your own, add `LOGIN_URL`. The health check has the path `/healthz`.
 4. Enter the same domain under **Address**.
 
 Good to know:
 
 - Run a single instance: ships live in memory, so people on different instances can't find each other.
-- There is no login. Anyone who knows the address can play; at most 28 people can play together at the same time.
+- Without a sign-in `start.mjs` hands out not a single file of the game. If the login service can't be reached, everybody who has been there since this program was started plays on; new people have to wait.
+- At most 28 people can play together at the same time.
 - The image is about 800 MB.
 
 ## Language
@@ -199,4 +207,4 @@ Current pictures from the game are in `docs/screenshots/`: `auswahl` (selection 
 
 All maps, photos, sounds, fonts and programs used are listed with origin and licence in `CREDITS.md` and in the game under **Sources and thanks**.
 
-Building it yourself: `npm install && npm run build`. For platforms with a limited number of files, `node apps/web/tools/hosted.mjs` then packs the voices into one file per language and shrinks the height maps without loss.
+Building it yourself: `npm install && npm run build`.

@@ -8,9 +8,8 @@ export const FULL: Readonly<Record<Who, string>> = { mika: 'Mika Arndt', robin: 
 
 // ---------- Verbindung (net/transport.ts) ----------
 export interface PeerInfo { id: string; me: boolean; data: Readonly<Record<string, unknown>>; /** letzte Änderung, eigene Uhr in ms */ at: number }
-export interface Link { readonly kind: 'hosted' | 'lan' | 'tab' | 'loop'; readonly me: string; /** null löscht einen Schlüssel */ set(patch: Record<string, unknown | null>): void; peers(): readonly PeerInfo[]; up(): boolean; onEnd(f: (why: 'refused' | 'lost') => void): void; leave(): void }
-export interface OpenShip { code: string; n: number; step: number; hash: string }
-export interface Net { readonly kind: Link['kind']; join(code: string): Promise<Link>; ships?(): readonly OpenShip[]; announce?(s: OpenShip | null): void; openLan?(): Promise<{ name: string; url: string }[]>; close(): void }
+export interface Link { readonly kind: 'lan' | 'tab' | 'loop'; readonly me: string; /** null löscht einen Schlüssel */ set(patch: Record<string, unknown | null>): void; peers(): readonly PeerInfo[]; up(): boolean; onEnd(f: (why: 'refused' | 'lost') => void): void; leave(): void }
+export interface Net { readonly kind: Link['kind']; join(code: string): Promise<Link>; close(): void }
 
 // ---------- Leute ----------
 /** down = liegt ohne Luft */ export type Station = 'none' | 'pilot' | 'mast' | 'belly' | 'stern' | 'down'; export type Head = 'mast' | 'belly' | 'stern';
@@ -59,7 +58,7 @@ export interface Crew extends GameSystem, Parts {
   /** Neuester geprüfter Stand des jeweils Berechtigten, der eigene eingeschlossen; `o` vereint alle Besitzer */ feed<K extends keyof Feed>(k: K): Feed[K] | null;
   /** was andere gerade über Maschine id sagen (jeder, der sie rechnet, mit Zeit des Pakets), der Host zuerst */ rivals(id: string): { slot: Slot; at: number; m: MachinePacket }[];
   /** Schiff des Sitzinhabers zum gezeigten Zeitpunkt nach s schreiben; false = noch nichts da oder selbst Pilot */ ship(s: ShipState): boolean;
-  /** Spielstand der Mannschaft ablegen; ruft Story.save statt storeSave */ keep(d: Save): void; /** speichern, abmelden, neu laden */ leave(): void; /** dieser Rechner kommt nicht mehr mit (keepRunning): ein anderer soll Host sein */ handOver(): void;
+  /** Spielstand der Mannschaft ablegen; ruft Story.save statt storeSave */ keep(d: Save): void; /** von Bord, ohne neu zu laden */ bow(): void; /** speichern, abmelden, neu laden */ leave(): void; /** dieser Rechner kommt nicht mehr mit (keepRunning): ein anderer soll Host sein */ handOver(): void;
 }
 
 // ---------- Pakete, geprüft und entpackt (wire.ts, check.ts; 3.4) ----------

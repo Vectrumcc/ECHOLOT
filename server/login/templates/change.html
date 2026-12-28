@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{% match what %}{% when Change::Email %}{{ v.t("E-Mail ändern", "Change e-mail") }}{% when Change::Password %}{{ v.t("Passwort ändern", "Change password") }}{% when Change::Delete %}{{ v.t("Konto löschen", "Delete account") }}{% endmatch %}{% endblock %}
+{% block main %}
+<h1>{% match what %}{% when Change::Email %}{{ v.t("E-Mail ändern", "Change e-mail") }}{% when Change::Password %}{{ v.t("Passwort ändern", "Change password") }}{% when Change::Delete %}{{ v.t("Konto löschen", "Delete account") }}{% endmatch %}</h1>
+<p>{% match what %}{% when Change::Email %}{{ v.t("An die neue Adresse schicken wir sechs Ziffern. Erst wenn du sie eingetippt hast, gilt sie.", "We will send six digits to the new address. It only counts once you have typed them in.") }}{% when Change::Password %}{{ v.t("Danach bist du überall sonst abgemeldet, auch im Spiel.", "Afterwards you are signed out everywhere else, in the game too.") }}{% when Change::Delete %}{{ v.t("Das Konto und alle Spielstände sind danach weg, auch die früheren. Das lässt sich nicht rückgängig machen.", "The account and all saves will be gone afterwards, the earlier ones too. This cannot be undone.") }}{% endmatch %}</p>
+{% if !note.is_empty() %}<p class="note" role="alert">{{ note }}</p>{% endif %}
+<form method="post" action="{{ v.to(path()) }}">
+<input type="hidden" name="token" value="{{ v.token(path()) }}">
+{% if what == Change::Email %}
+<label for="email">{{ v.t("Neue E-Mail", "New e-mail") }}</label>
+<input id="email" name="email" type="email" value="{{ email }}" autocomplete="email" maxlength="254" required>
+{% endif %}
+<input class="who" type="text" name="username" value="{{ me }}" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
+<label for="password">{% if what == Change::Password %}{{ v.t("Jetziges Passwort", "Present password") }}{% else %}{{ v.t("Passwort", "Password") }}{% endif %}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+{% if what == Change::Password %}
+<label for="new">{{ v.t("Neues Passwort", "New password") }}<small>{{ v.t("mindestens 10 Zeichen", "at least 10 characters") }}</small></label>
+<input id="new" name="new" type="password" autocomplete="new-password" minlength="10" required>
+{% endif %}
+<div class="btns"><button class="btn go">{% match what %}{% when Change::Email %}{{ v.t("Ziffern schicken", "Send digits") }}{% when Change::Password %}{{ v.t("Passwort ändern", "Change password") }}{% when Change::Delete %}{{ v.t("Endgültig löschen", "Delete for good") }}{% endmatch %}</button></div>
+</form>
+<p class="more"><a href="{{ v.to("/account") }}">{{ v.t("Zurück", "Back") }}</a></p>
+{% endblock %}

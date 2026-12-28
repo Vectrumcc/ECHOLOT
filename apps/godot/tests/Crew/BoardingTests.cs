@@ -215,6 +215,18 @@ public sealed class BoardingTests : RelayBench
     }
 
     [Fact]
+    public void Without_a_pass_it_says_so_and_offers_home()
+    {
+        var port = FreePort();
+        var options = RelayOptions.Server(new(IPAddress.Loopback, port), new Uri($"http://127.0.0.1:{port}"), []);
+        using var relay = Relay.Start(options with { PassSecret = "test-secret-only-for-the-tests-0123456789"u8.ToArray() });
+        var d = Joining(AddressOf(relay), "AB3CD", "Bo");
+        StopsWith(d, Stop.NoPass);
+        Assert.False(d.Boarding.Busy);
+        Assert.True(d.Boarding.OffersHome);
+    }
+
+    [Fact]
     public void Wrong_code_waits_and_goes_on_when_the_ship_comes()
     {
         using var relay = Relay.Start(new RelayOptions { Listen = [new(IPAddress.Loopback, 0)] });

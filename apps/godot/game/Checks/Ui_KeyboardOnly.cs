@@ -1,4 +1,5 @@
 using Echolot.Core;
+using Echolot.Core.Account;
 using Echolot.Core.Game;
 using Echolot.Core.Ui;
 using Echolot.Game.Dev;
@@ -27,6 +28,7 @@ public sealed class Ui_KeyboardOnly : Check
             _bench = new UiBench(Root, 1280, 720);
             await Boot();
             MainMenu();
+            await Account();
             Settings();
             LongPages();
             Pause();
@@ -101,6 +103,79 @@ public sealed class Ui_KeyboardOnly : Check
             Expect(Lab.Asked.SequenceEqual([asked]), $"{id} leads to {string.Join(' ', Lab.Asked)}");
         }
     }
+
+    /// <summary>Every page of the account does what it says, and none of them lets anybody past.</summary>
+    private async Task Account()
+    {
+        foreach (var (state, id, asked) in ((string, string, string)[])
+        [
+            ("accwelcome", "SignIn", "SignIn"), ("accended", "SignIn", "SignIn"), ("accfailed", "SignIn", "SignIn"), ("acclate", "SignIn", "SignIn"),
+            ("accinternet", "TryAgain", "TryAgain"), ("accrunning", "TryAgain", "TryAgain"), ("accrunning", "quit", "quit"), ("accbrowser", "Cancel", "Cancel"), ("accoffline", "PlayOffline", "PlayOffline"),
+            ("accelsewhere", "ContinueHere", "ContinueHere"), ("accold", "quit", "quit"), ("accwait", "quit", "quit"), ("accwelcome", "quit", "quit"),
+        ])
+        {
+            Set(state);
+            var before = Lab.Asked.Count;
+            GoTo(id);
+            Keys("Enter");
+            Expect(Lab.Asked.Skip(before).SequenceEqual([asked]), $"{state}: {id} leads to {string.Join(' ', Lab.Asked.Skip(before))}");
+            Set(state);
+            before = Lab.Asked.Count;
+            // Keys that open something elsewhere. Enter is not among them: it chooses.
+            Keys("Escape", "Backspace", "M", "J", "P", "F1", "Tab", "1", "2", "3", "ArrowRight", "ArrowLeft", "ArrowLeft", "Escape");
+            G.Input.Pad.Connected = true;
+            for (var button = 1; button < G.Input.Pad.Buttons.Length; button++) Hold(button, 2);
+            G.Input.Pad.Connected = false;
+            _bench.Frames(60);
+            Expect(Lab.Asked.Count == before && G.Mode == "menu" && Ui.State.Screens.Count == 1 && !HasEntry("new") && !HasEntry("free") && !HasEntry("continue") && !HasEntry("together"),
+                $"{state}: a key leads past the page ({string.Join(' ', Lab.Asked.Skip(before))})");
+        }
+
+        Set("accbrowser");
+        Expect(Lab.Asked.SequenceEqual(["browser https://"]), "the browser does not open by itself, or more than once");
+        GoTo("again");
+        Keys("Enter");
+        Expect(Lab.Asked.Count == 2, "the page cannot be opened again");
+        Keys("ArrowRight");
+        Expect(Menu.Open is { Active: true }, "the link cannot be copied with the keys");
+        Loc.Lang = Lang.De;
+        Menu.Choose("again");
+
+        // Signed in: the menu comes by itself. Sent away: the page does, wherever somebody is.
+        Set("accwelcome");
+        Lab.Account!.Set(Stand.Playing);
+        _bench.Frames(5);
+        Expect(HasEntry("new") && HasEntry("signout"), "the main menu does not open after signing in");
+        foreach (var page in (string?[])[null, "settings", "new"])
+        {
+            Set("accmenu");
+            if (page is not null) Menu.Choose(page);
+            Lab.Account!.Set(Stand.Elsewhere);
+            _bench.Frames(5);
+            Expect(HasEntry("ContinueHere") && !HasEntry("new"), $"{page ?? "main menu"}: playing elsewhere does not close it");
+        }
+
+        // Signing out asks first, and once more when something would be lost.
+        Set("accmenu");
+        GoTo("signout");
+        Keys("Enter");
+        Expect(Lab.Asked.Count == 0, "signing out does not ask first");
+        Keys("Enter");
+        Expect(Lab.Asked.SequenceEqual(["SignOut"]) && !HasEntry("new"), "signing out does nothing, or leaves the menu open");
+        foreach (var state in (string[])["accloses", "acclosesall", "acctells"])
+        {
+            Set(state);
+            Expect(Menu.Open is { Active: true }, $"{state}: the question does not have the keys");
+            Keys("Enter");
+            Expect(Lab.Asked.SequenceEqual(["Cancel"]) && Menu.Open is null && HasEntry("new"), $"{state}: cancel does not lead back");
+            Set(state);
+            Keys("ArrowRight", "Enter");
+            Expect(Lab.Asked.SequenceEqual(["SignOutAnyway"]), $"{state}: the second button does not sign out");
+        }
+        await NextFrame();
+    }
+
+    private bool HasEntry(string id) => Menu.Items.Any(i => i.Id == id);
 
     private void Settings()
     {

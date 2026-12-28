@@ -1,5 +1,5 @@
 import type { Link, Net, PeerInfo } from '../types';
-/** Vermittlung in start.mjs über /__crew (docs/CREW.md 3.7). start.mjs schreibt `<meta name="echolot-crew">` in die Startseite: Nur dann gibt es sie, im Alleinspiel wird nichts angefragt */
+/** Vermittlung in start.mjs über /__crew (docs/CREW.md 3.7), auf der Webseite ebenso wie am eigenen Rechner. start.mjs schreibt `<meta name="echolot-crew">` in die Startseite: Nur dann gibt es sie, im Alleinspiel wird nichts angefragt */
 export async function lan(): Promise<Net | null> { return document.querySelector('meta[name="echolot-crew"]') && /^https?:$/.test(location.protocol) ? lanNet(location.origin) : null; }
 /** Die meisten Pakete je Sekunde, größtes Paket in Byte (die Vermittlung nimmt 6144), ab wann eine Lücke zählt, Stille bis zum Neuaufbau, Zahl der Versuche (rund zwei Minuten; im Ruhezustand zählt keiner) */
 const EVERY = 33, MAX = 5900, GRACE = 3000, SILENT = 13000, TRIES = 45, enc = new TextEncoder(), plain = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -8,13 +8,6 @@ const secret = () => { let s = ''; for (const b of crypto.getRandomValues(new Ui
   const open = new Set<LanLink>(); return {
     kind: 'lan', close: () => { for (const l of open) l.leave(); open.clear(); },
     join: async (code) => { const l = new LanLink(origin.replace(/^http/, 'ws') + '/__crew', 'crew-' + code.toLowerCase(), make); await l.ready; open.add(l); l.onEnd(() => open.delete(l)); return l; },
-    /** Adressen für Freunde, die wahrscheinlichste zuerst, jede endet mit „/“. Nur der eigene Rechner darf das Netz öffnen; wer selbst über das Netz spielt, gibt die eigene Adresse weiter. Leer = keine gefunden oder nicht erlaubt */
-    openLan: async () => {
-      if (!/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) return [{ name: '', url: origin + '/' }];
-      // Marke jedes Mal frisch holen: start.mjs kann inzwischen neu gestartet sein
-      const t = /<meta name="echolot-crew" content="([\w-]+)">/.exec(await (await fetch(origin + '/', { cache: 'no-store' })).text())?.[1]; if (!t) return []; const r = await fetch(origin + '/__lan', { method: 'POST', headers: { 'X-Echolot-Token': t } }); if (!r.ok) return [];
-      const l: unknown = await r.json(); return Array.isArray(l) ? l.filter((x) => plain(x) && typeof x.name === 'string' && typeof x.url === 'string' && /^http:\/\/[\d.]+(:\d+)?\/$/.test(x.url)).map((x) => ({ name: x.name.slice(0, 40), url: x.url })) : [];
-    },
   };
 }
 class LanLink implements Link {

@@ -1,0 +1,48 @@
+[package]
+name = "echolot-login"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+# Web server
+axum = { version = "0.8", default-features = false, features = ["json"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["http1", "server-graceful", "service", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower-http = { version = "0.7", default-features = false, features = ["catch-panic", "timeout"] }
+# Rows and answers piece by piece, so that nobody's whole history lies in the memory at once
+futures-util = { version = "0.3", default-features = false }
+# Pages
+askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
+# Database, plain SQL
+sqlx = { version = "0.9", default-features = false, features = ["derive", "postgres", "runtime-tokio", "uuid"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+# Mails. Its certificates are built in, so the image needs nothing but the program.
+lettre = { version = "0.11", default-features = false, features = ["builder", "pool", "ring", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
+# Passwords, tokens and seals
+argon2 = "0.6"
+base64 = "0.23"
+hmac = "0.13"
+rand = "0.10"
+sha2 = "0.11"
+subtle = "2.6"
+# raw_value: the saves pass through as the text the game wrote.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+# Addresses: way back to the game, networks of the proxy
+ipnet = "2"
+url = "2"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Without this one password takes seconds in a debug build.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+strip = true

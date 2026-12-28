@@ -30,11 +30,20 @@ foreach (var text in (Env("TRUSTED_PROXY") ?? "").Split(',', StringSplitOptions.
     else if (IPAddress.TryParse(text, out var one)) proxies.Add(new IPNetwork(one, one.AddressFamily == AddressFamily.InterNetwork ? 32 : 128));
     else return Fail($"TRUSTED_PROXY must be addresses or networks, separated by commas, for example 172.18.0.0/16, not: {text}");
 }
+byte[]? secret;
+try
+{
+    secret = RelayOptions.SecretOf(Env("PASS_SECRET"));
+}
+catch (ArgumentException)
+{
+    return Fail("PASS_SECRET must have at least 32 characters, the same as in the login service.");
+}
 
 Relay relay;
 try
 {
-    relay = Relay.Start(RelayOptions.Server(new IPEndPoint(ip, port), address, proxies));
+    relay = Relay.Start(RelayOptions.Server(new IPEndPoint(ip, port), address, proxies) with { PassSecret = secret });
 }
 catch (SocketException e)
 {
@@ -43,6 +52,7 @@ catch (SocketException e)
 
 Console.WriteLine($"Relay for {address.GetLeftPart(UriPartial.Authority)} listens on {ip}:{port}.");
 if (proxies.Count == 0) Console.WriteLine("TRUSTED_PROXY is not set: all players behind a proxy count as one computer, so at most 8 can play. See README.md.");
+if (secret is null) Console.WriteLine("PASS_SECRET is not set: everybody can use this relay, also without an account. See README.md.");
 var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 void Stop(PosixSignalContext c)
 {

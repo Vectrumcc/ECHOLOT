@@ -18,6 +18,8 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - `gpu-lock.sh` lets only one Godot or browser window render at a time. Hold it only while rendering, never while building.
 - `offscreen.sh` gives the window an invisible display on the real GPU. Frame times for the gates are measured in a visible window instead.
 - `--check` runs one of the tests that need the engine and exits with 0 or 1.
+- `--check`, `--shot`, `--autoplay`, `--crew` and `--quit-after` play without an account. They stand in `game/Main.Tests.cs`, which an `ExportRelease` build leaves out together with `game/Checks` and `game/dev` (`game/Echolot.csproj`). A finished game only knows `--perf`, in which nobody can play. Scripts that need the switches in an exported build take one made with `scripts/build.sh Linux test`; it is never given away.
+- Without any of them the game wants to be signed in, at `echolot-login.vectrum.cc`. `-- --login http://127.0.0.1:8080` takes a login service of your own instead (`server/login/README.md`), also only in builds for tests.
 - `--autoplay auto --watch` lists long frames and the pipelines compiled in them.
 
 ## How the picture is built
@@ -71,6 +73,18 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - `apps/godot/scripts/crew-tests.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew-tests.sh kampf eis` runs only these.
 - Measured patterns and traps: `docs/GODOT_MEASUREMENTS.md`.
 
+## The account
+Nobody plays without having signed in once. The login service is `server/login/`, its readme describes the interface. `core/Account` decides (no Godot there), `game/Ui/Menus.Account.cs` shows the pages, with the texts of `core/Ui/AccountTexts.cs`.
+- `PlayerAccount` is the only object, for as long as the program runs. A thread of its own makes all requests, one after the other. The pages read `IAccount.Stand` and send a `Wish`; nothing on the thread of the game waits for the network. `IAccount.MayPlay` is the only thing that opens the main menu, and every way into a game starts there.
+- Signing in: `SignInListener` waits on a free port of `127.0.0.1` for one valid request, the browser does the rest. Then the token lies in `echolot.account.v1.json`, readable only for the player. A missing or damaged file counts as a first start.
+- Saves: the game writes to an `IStorage` as before. `AccountStorage` passes the three keys of the saves to `LocalSaves`, which keeps them in `accounts/<number of the account>/` together with a note: which version the service had last, and what has not been uploaded yet. Settings, language, relay and the key for the seat stay with the computer.
+- Only one running game uses the account of a folder: `FolderLock` holds `echolot.running` open, and the system lets go of it when the program ends. A second one shows a page of its own and touches neither the saves nor the session.
+- A save counts as played when it was saved, also after hours without a connection. If the clock shows that the computer slept (`LookAtClock`), saves count as played before that, until the service has confirmed the turn again. The browser version follows the same rule.
+- `PlayerAccount.Reconcile` is the table of who wins if both sides have changed. The browser version has the same one in `src/account/sync.ts`: change both or none. `node tests/together.mjs` in `apps/web` takes journeys from every stage through both versions and the real service and compares them field by field.
+- A field of a save that this version does not know is kept (`SaveFile.Rest`). A save with a higher `v` or an unknown mission closes the game with "Please update ECHOLOT" instead of being overwritten.
+- `--check AccountWay` plays the way from the first page to the save on the service and back, against `tests/Account/FakeService.cs`. `node apps/godot/tools/account.mjs` does the same against the real service, with its pages in Chrome; what it needs stands at its head.
+- What the service stores about players, and for how long: `server/login/README.md`. On this computer lie the token, the masked e-mail and the saves, until the player signs out.
+
 ## Rules for code
 - Ordinary readable C#: one statement per line, English names and comments. The TypeScript is dense; do not copy its layout, only its behaviour, numbers and order of evaluation.
 - Keep names of systems, events, ids, settings and save fields. Name the source file at the top of each class (`// Port of src/world/height.ts`).
@@ -90,4 +104,4 @@ Kept as in the browser version: the flood light of the cabin walls, which a nami
 
 Known flaws: faint stripes at the lower right of the view `enceladus_ground`; shadows begin a little farther from their objects; no disc of the sun in Titan's haze; a bright line at the horizon in the storm at Ligeia; now and then "Attempting to use an uninitialized RID" when a session ends while loading, without effect (`SessionsComeAndGo`).
 
-Not tested yet: how it sounds, a real gamepad, Windows, the speed on an Intel UHD 620 (the slowest computer to support), playing together on two computers.
+Not tested yet: how it sounds, a real gamepad, Windows, the speed on an Intel UHD 620 (the slowest computer to support), playing together on two computers, coming back from the browser at the real address of the login service.

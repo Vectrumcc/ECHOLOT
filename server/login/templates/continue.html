@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ v.t("Weiter ins Spiel", "On to the game") }}{% endblock %}
+{% block main %}
+<h1>{{ v.t("Weiter ins Spiel", "On to the game") }}</h1>
+<p>{{ v.t("In diesem Browser bist du schon angemeldet.", "You are already signed in in this browser.") }}</p>
+<form method="post" action="{{ v.to("/continue") }}">
+<input type="hidden" name="token" value="{{ v.token("/continue") }}">
+<div class="btns"><button class="btn go" autofocus>{{ v.t("Weiter als", "Continue as") }} {{ email }}</button></div>
+</form>
+<p class="more"><a href="{{ v.to("/sign-in") }}">{{ v.t("Anderes Konto verwenden", "Use another account") }}</a>{% if let Some(back) = v.cancel() %}<a href="{{ back }}">{{ v.t("Abbrechen", "Cancel") }}</a>{% endif %}</p>
+{% endblock %}

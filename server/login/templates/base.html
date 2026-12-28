@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{ v.lang.code() }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+{% block head %}{% endblock %}
+<title>{% block title %}{% endblock %} · ECHOLOT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23000' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23FF7A33' d='M15 0h2v9h4l2 6-7 15-7-15 2-6h4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="lot" aria-hidden="true"><i></i></div>
+<header>
+<p class="mark">ECHOLOT</p>
+{% if let Some(other) = v.other() %}
+<nav class="lang" aria-label="{{ v.t("Sprache", "Language") }}">
+{% if v.lang.code() == "de" %}<b lang="de">Deutsch</b><a href="{{ other }}" lang="en">English</a>{% else %}<a href="{{ other }}" lang="de">Deutsch</a><b lang="en">English</b>{% endif %}
+</nav>
+{% endif %}
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

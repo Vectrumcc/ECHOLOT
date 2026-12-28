@@ -1,4 +1,5 @@
 using Echolot.Core;
+using Echolot.Core.Account;
 using Echolot.Core.Crew;
 using Echolot.Core.Crew.Net;
 using Echolot.Core.Game;
@@ -32,6 +33,7 @@ public sealed class Ui_KeyboardCrew : Check
             Join();
             OpenWithPad();
             JoinWithPad();
+            Elsewhere();
             UnderWay();
         }
         finally
@@ -164,6 +166,23 @@ public sealed class Ui_KeyboardCrew : Check
         Keys("Escape", "Enter");
         _bench.Frames(20);
         Expect(G.Crew is null || Ui.TopScreen is not LobbyScreen || Lab.Asked.Contains("leave"), "the lobby cannot be left with the keys");
+    }
+
+    /// <summary>Another computer goes on with this account: the ship is left as well, and nothing leads back aboard.</summary>
+    private void Elsewhere()
+    {
+        Lab.SignedIn = true;
+        foreach (var state in (string[])["togetherhub", "lobby"])
+        {
+            Set(state);
+            Expect(state != "lobby" || G.Crew is not null, "there is no crew in the lobby");
+            Lab.Account!.Set(Stand.Elsewhere);
+            _bench.Frames(40);
+            Expect(G.Crew is null || Lab.Asked.Contains("leave"), $"{state}: the ship is not left");
+            Expect(Lab.Memory.Berth is null && Lab.Memory.Net is null, $"{state}: the game would go back aboard by itself");
+            Expect(Ui.TopScreen is not LobbyScreen, $"{state}: the lobby stays open");
+        }
+        Lab.SignedIn = false;
     }
 
     // ---------- Gamepad ----------

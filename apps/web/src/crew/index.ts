@@ -26,5 +26,6 @@ export class Crew implements CrewApi {
   /** draußen ist, wer im selben Raum ist wie ich: Gelände oder Tauchgang */ private outside(m: Member) { return !!m.body && !m.lost && m.body.dive === (this.g.mode === 'dive'); }
   anyOut() { return this.members.some((m) => m.body && !m.lost); } within(p: Vector3, r: number) { return this.members.filter((m) => this.outside(m) && m.body!.pos.distanceTo(p) < r); } nearest(p: Vector3) { let b: Member | null = null, d = Infinity; for (const m of this.members) { const l = this.outside(m) ? m.body!.pos.distanceTo(p) : Infinity; if (l < d) { d = l; b = m; } } return b; }
   put<K extends keyof Feed>(k: K, v: Feed[K] | null) { this.session.put(k, v); } feed<K extends keyof Feed>(k: K): Feed[K] | null { return this.session.feed(k); } ship(s: ShipState) { return this.session.ship(s); } keep(d: Save) { this.session.keep(d); }
+  /** Woanders wird weitergespielt: von Bord, die Seite bleibt stehen */ bow() { if (this.left) return; this.left = true; void this.session.quit(); }
   leave() { if (this.left) return; this.left = true; try { this.g.get('story')?.autosave?.(); } catch (e) { console.error(e); } void this.session.quit().then(() => { if (typeof location !== 'undefined') location.reload?.(); }); }
 }

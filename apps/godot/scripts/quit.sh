@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts the game again and again, closes it after different times (also while it loads) and measures how long quitting takes.
 #   gpu-lock.sh offscreen.sh quit.sh [starts] [folder]
-# PROGRAM="…/echolot.x86_64" tests an exported build. ARGS="--check Name" runs that instead of the menu. FIRST=0.05 LAST=4: range
+# PROGRAM="…/echolot.x86_64" tests an exported build, made with "build.sh Linux test". ARGS="--check Name" runs that instead of the menu. FIRST=0.05 LAST=4: range
 # of the times in s. Slower than LIMIT seconds: native stacks of all threads go to folder/hang-<n>.txt (gdb).
 # Exit code 1 if that happened, or if a run failed or crashed. folder/times.txt: run, time of closing, ms to the end, exit code.
 n=${1:-20}; out=${2:-/tmp/echolot-quit}; limit=${LIMIT:-2}; mkdir -p "$out"; rm -f "$out"/{times,hang-*}.txt

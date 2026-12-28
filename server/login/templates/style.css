@@ -1,0 +1,79 @@
+/* The look of the game: everything hangs on the line of the lead, the plumb bob shows where one is. */
+/* Barlow and Barlow Condensed: SIL Open Font License 1.1 */
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(/fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(/fonts/barlow-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(/fonts/barlow-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB; }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(/fonts/barlow-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB; }
+@font-face { font-family: "Barlow Condensed"; font-weight: 400; font-display: swap; src: url(/fonts/barlow-condensed-latin-400-normal.woff2) format("woff2"); }
+
+:root {
+  --ink: #ede6d6; --dim: rgba(237, 230, 214, .68); --faint: rgba(237, 230, 214, .34); --hair: rgba(237, 230, 214, .16);
+  --sig: #ff7a33; --ear: #8fb7c9;
+  --lot-x: min(40vw, 34rem); --top: 13vh; --line: max(1px, .0625rem);
+  color-scheme: dark; font-size: clamp(16px, calc(12px + .4vw), 24px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: #030405; }
+body { margin: 0; min-height: 100vh; position: relative; font: 400 1rem/1.45 Barlow, "Segoe UI", sans-serif; color: var(--ink); overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+/* The edge of a planet far below, as on the title screen. At the end of the page, so that no text runs across it. */
+body::before { content: ""; position: absolute; inset: auto 0 0; height: 100vh; z-index: -1; background: radial-gradient(circle at 74% 290%, #1d2a33 0, #0d141a 62%, #7d98a5 62.15%, rgba(70, 95, 110, .28) 62.6%, rgba(20, 28, 34, .2) 66%, transparent 74%); opacity: .5; }
+
+.lot { position: absolute; left: var(--lot-x); top: 0; bottom: 0; width: var(--line); background: var(--faint); }
+.lot i { position: absolute; left: 50%; top: calc(var(--top) + .65rem); width: 1.1rem; height: 1.9rem; margin-left: -.55rem; background: var(--sig); clip-path: polygon(43% 0, 57% 0, 57% 30%, 86% 30%, 100% 50%, 50% 100%, 0 50%, 14% 30%, 43% 30%); }
+header { position: absolute; top: var(--top); right: calc(100% - var(--lot-x) + 2rem); text-align: right; }
+.mark { margin: 0; color: var(--ink); font: 400 clamp(3.4rem, 9vw, 7.4rem)/.8 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .035em; white-space: nowrap; }
+.lang { display: flex; justify-content: flex-end; gap: 1.1rem; margin-top: 2.4rem; }
+.lang a, .lang b { padding: .2rem 0; font-weight: 400; border-bottom: var(--line) solid transparent; }
+.lang a { color: var(--dim); text-decoration: none; }
+.lang b { border-color: var(--sig); }
+
+main { margin-left: calc(var(--lot-x) + 2.6rem); padding: var(--top) 2rem max(4rem, 12vh) 0; max-width: 34rem; }
+h1 { margin: 0 0 1.2rem; font: 400 2.7rem/1.05 "Barlow Condensed", "Arial Narrow", sans-serif; text-wrap: balance; }
+h2 { margin: 2.4rem 0 .6rem; font-size: 1.12rem; font-weight: 500; line-height: 1.3; }
+p { margin: 0 0 .9rem; color: var(--dim); }
+p b { font-weight: 500; color: var(--ink); }
+a { color: var(--ink); text-underline-offset: .25em; text-decoration-color: var(--faint); }
+a:hover { text-decoration-color: var(--sig); }
+:focus { outline: none; }
+:focus-visible { outline: max(2px, .125rem) solid var(--sig); outline-offset: .25rem; }
+
+label { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 1.3rem 0 .35rem; }
+small { color: var(--dim); font-size: .88rem; }
+input { display: block; width: 100%; padding: .6rem .8rem; font: inherit; color: var(--ink); background: rgba(3, 4, 5, .66); border: var(--line) solid var(--dim); border-radius: 0; }
+input:focus-visible { outline-offset: 0; border-color: var(--sig); }
+input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: 0 0 0 9rem #0d1013 inset; }
+/* Only for password managers: they want to know whose password it is. */
+.who { display: none; }
+.digits { width: 11rem; max-width: 100%; font-size: 1.7rem; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+.btns { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem; }
+h2 + .btns { margin-top: .8rem; }
+.btn { display: inline-block; padding: .62rem 1.3rem; font: 500 1rem/1.45 Barlow, "Segoe UI", sans-serif; color: var(--ink); text-align: center; text-decoration: none; background: rgba(3, 4, 5, .5); border: var(--line) solid var(--dim); border-radius: 0; cursor: pointer; }
+.btn:hover { background: rgba(237, 230, 214, .12); }
+.btn.go { color: #120600; background: var(--sig); border-color: var(--sig); }
+.btn.go:hover { background: #ff9156; }
+.note { padding: .55rem .9rem; color: var(--ink); background: rgba(255, 122, 51, .14); border-left: .125rem solid var(--sig); }
+.note.good { background: rgba(143, 183, 201, .14); border-color: var(--ear); }
+.more { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin-top: 2rem; }
+
+.links, .saves { margin: 1.2rem 0; padding: 0; list-style: none; border-top: var(--line) solid var(--hair); }
+.links li, .saves li { border-bottom: var(--line) solid var(--hair); }
+.links a { display: block; padding: .6rem 0; text-decoration: none; }
+.links a:hover { color: var(--sig); }
+.saves li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 0; }
+.saves b { display: block; font-weight: 500; }
+.saves small { display: block; }
+.saves .btn { padding: .4rem .9rem; white-space: nowrap; }
+
+/* Narrow: the line moves to the edge, everything hangs to the right of it. */
+@media (max-width: 860px) {
+  :root { --lot-x: 1.5rem; --top: 2rem; }
+  header { position: static; padding: var(--top) 1.3rem 0 calc(var(--lot-x) + 1.5rem); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; text-align: left; }
+  .mark { font-size: 3rem; }
+  .lang { margin: 0; }
+  .lot i { top: 6.4rem; }
+  main { margin-left: calc(var(--lot-x) + 1.5rem); padding: 2.6rem 1.3rem 3rem 0; }
+  h1 { font-size: 2.3rem; }
+}
+@media (max-width: 420px) {
+  .saves li { flex-direction: column; align-items: flex-start; }
+}

@@ -14,4 +14,5 @@ COPY apps/web/start.mjs ./
 ENV LISTEN=0.0.0.0 PORT=4280
 EXPOSE 4280
 USER node
+HEALTHCHECK CMD wget -q -O /dev/null http://127.0.0.1:$PORT/healthz || exit 1
 CMD ["node", "start.mjs", "--no-open"]

@@ -1,9 +1,9 @@
 node_modules
+.env
 dist
 .venv
 *.blend1
 apps/web/tools/cache
-dist-hosted
 __pycache__
 bin/
 obj/
