@@ -4,6 +4,7 @@
 mod api;
 mod db;
 mod limits;
+mod line;
 mod mail;
 mod pages;
 mod secrets;

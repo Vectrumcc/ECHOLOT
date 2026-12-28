@@ -142,7 +142,16 @@ impl Visit {
     }
 
     /// The account whose browser this is, with a transaction that sees it.
-    pub async fn signed_in(&self) -> sqlx::Result<Option<(Tx, Signed)>> {
+    pub async fn signed_in(&self) -> Result<Option<(Tx, Signed)>, Broken> {
+        let found = self.session().await?;
+        if let Some((_, who)) = &found {
+            self.app.limits.request(who.session).map_err(Broken::TooMany)?;
+        }
+        Ok(found)
+    }
+
+    /// The same without counting, for one answer that needs several transactions.
+    pub async fn session(&self) -> sqlx::Result<Option<(Tx, Signed)>> {
         match self.cookie(Cookie::Session) {
             Some(token) => self.app.db.with_token(token, &["browser"]).await,
             None => Ok(None),
@@ -286,6 +295,6 @@ fn cookies(headers: &HeaderMap) -> HashMap<String, String> {
 pub fn html(status: StatusCode, page: &impl Template) -> Response {
     match page.render() {
         Ok(text) => (status, [(CONTENT_TYPE, "text/html; charset=utf-8")], text).into_response(),
-        Err(_) => Broken.into_response(),
+        Err(_) => Broken::Down.into_response(),
     }
 }

@@ -1,12 +1,17 @@
 //! The account page: earlier saves, address, password, sessions, one's own data, and the way out.
 
+use std::collections::VecDeque;
+use std::io::ErrorKind;
+
 use askama::Template;
 use axum::Router;
+use axum::body::Body;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use serde::Serialize;
+use futures_util::{TryStreamExt, stream};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 use uuid::Uuid;
@@ -14,12 +19,12 @@ use uuid::Uuid;
 use super::texts::{Lang, ago, email};
 use super::tries::Who;
 use super::visit::{Cookie, Posted, Visit};
-use super::{Shown, Wish, ask_for_digits, check_password, spend};
-use crate::App;
+use super::{Broken, Shown, Wish, ask_for_digits, check_password, spend};
 use crate::api::saves::bring_back;
-use crate::db::{Signed, Tx};
+use crate::db::{Signed, Tx, reason};
 use crate::mail::Mail;
 use crate::secrets::digits;
+use crate::{App, log};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -80,13 +85,18 @@ impl Form<'_> {
 async fn page(v: Visit) -> Shown {
     let Some((mut tx, who)) = v.signed_in().await? else { return Ok(v.lead("/sign-in")) };
     let email = address(&mut tx, &who).await?;
-    let rows: Vec<(Uuid, String, String, String, i64)> = sqlx::query_as(
+    // One after the other: all together they can be 14 MB, and only a line of each is needed.
+    let mut saves = Vec::new();
+    let mut rows = sqlx::query_as::<_, (Uuid, String, String, String, i64)>(
         "SELECT h.id, h.slot, h.why, h.data::text, (extract(epoch FROM now() - h.played_at) * 1000)::bigint FROM save_history AS h
          WHERE NOT EXISTS (SELECT FROM saves AS s WHERE s.slot = h.slot AND s.version = h.version)
-         ORDER BY h.played_at DESC LIMIT 50",
+         ORDER BY h.played_at DESC, h.id",
     )
-    .fetch_all(&mut *tx)
-    .await?;
+    .fetch(&mut *tx);
+    while let Some((id, slot, why, data, age)) = rows.try_next().await? {
+        saves.push(earlier(v.lang, id, &slot, &why, &data, age));
+    }
+    drop(rows);
     tx.commit().await?;
     let done = match v.query.get("done").map(String::as_str) {
         Some("restore") => v.t(
@@ -100,26 +110,41 @@ async fn page(v: Visit) -> Shown {
         ),
         _ => "",
     };
-    let saves = rows.into_iter().map(|(id, slot, why, data, age)| earlier(v.lang, id, &slot, &why, &data, age)).collect();
     let mut page = v.show(StatusCode::OK, &Account { v: &v, email, done, saves });
     v.keep_session(&mut page);
     Ok(page)
 }
 
-/// What a player recognises an earlier save by. The save is the player's own, so every field may be missing or anything else.
+/// What a player recognises an earlier save by; everything else in it is skipped. The save is the player's own, so every field may be
+/// missing or anything else.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Head {
+    title: Value,
+    done: Value,
+    #[serde(rename = "playTime")]
+    play_time: Value,
+}
+
+#[derive(Deserialize)]
+struct CrewHead<'a> {
+    #[serde(borrow)]
+    save: &'a RawValue,
+}
+
 fn earlier(l: Lang, id: Uuid, slot: &str, why: &str, data: &str, age: i64) -> Earlier {
-    let data: Value = serde_json::from_str(data).unwrap_or_default();
-    let save = if slot == "crew" { &data["save"] } else { &data };
-    let title: String = save["title"].as_str().unwrap_or_default().chars().take(80).collect();
+    let data = if slot == "crew" { serde_json::from_str::<CrewHead>(data).map_or("", |c| c.save.get()) } else { data };
+    let save: Head = serde_json::from_str(data).unwrap_or_default();
+    let title: String = save.title.as_str().unwrap_or_default().chars().take(80).collect();
     let title = if !title.is_empty() {
         title
-    } else if save["done"] == true {
+    } else if save.done == true {
         l.t("Freie Erkundung", "Free exploration").into()
     } else {
         l.t("Ohne Namen", "Without a name").into()
     };
     let mut about = vec![ago(l, age)];
-    if let Some(seconds) = save["playTime"].as_f64().filter(|s| (60.0..1e8).contains(s)) {
+    if let Some(seconds) = save.play_time.as_f64().filter(|s| (60.0..1e8).contains(s)) {
         let minutes = (seconds / 60.0) as u64;
         let (hours, minutes) = (minutes / 60, minutes % 60);
         let time = if hours == 0 { format!("{minutes} min") } else { format!("{hours} h {minutes} min") };
@@ -194,7 +219,7 @@ struct Proven {
 }
 
 /// Err = the answer: signed out, wrong password or too many tries.
-async fn prove(p: &Posted, what: Change) -> Result<Result<Proven, Response>, super::Broken> {
+async fn prove(p: &Posted, what: Change) -> Result<Result<Proven, Response>, Broken> {
     let v = &p.v;
     let Some((mut tx, who)) = v.signed_in().await? else { return Ok(Err(v.lead("/sign-in"))) };
     let (email, hash): (String, String) =
@@ -340,15 +365,14 @@ async fn sign_out_everywhere(p: Posted) -> Shown {
 
 // ---------- One's own data ----------
 
+/// All but the saves, which follow one by one.
 #[derive(Serialize)]
-struct Everything {
+struct Beginning {
     email: String,
     language: String,
     created: String,
     last_used: String,
     signed_in: Vec<Session>,
-    saves: Vec<Saved>,
-    earlier_saves: Vec<Saved>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -376,9 +400,18 @@ impl From<SavedRow> for Saved {
     }
 }
 
+/// A piece of the file with all data.
+enum Piece {
+    Text(String),
+    Save(String),
+    Earlier(Uuid),
+}
+
+/// The file is made while it is sent: every save is read when the one before is on its way, in a transaction of its own. Whoever reads
+/// slowly, or not at all, holds neither memory nor the database.
 async fn data(v: Visit) -> Shown {
     let Some((mut tx, who)) = v.signed_in().await? else { return Ok(v.lead("/sign-in")) };
-    sqlx::query("SELECT set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO', true)").execute(&mut *tx).await?;
+    plain_times(&mut tx).await?;
     let (email, language, created, last_used): (String, String, String, String) =
         sqlx::query_as("SELECT email, lang, created_at::text, seen_at::text FROM accounts WHERE id = $1")
             .bind(who.account)
@@ -388,27 +421,74 @@ async fn data(v: Visit) -> Shown {
         sqlx::query_as("SELECT client, created_at::text AS since, used_at::text AS last_used FROM sessions ORDER BY created_at")
             .fetch_all(&mut *tx)
             .await?;
-    let saves: Vec<SavedRow> =
-        sqlx::query_as("SELECT slot, played_at::text, written_by, NULL::text, data::text FROM saves ORDER BY slot")
-            .fetch_all(&mut *tx)
-            .await?;
-    let earlier: Vec<SavedRow> =
-        sqlx::query_as("SELECT slot, played_at::text, written_by, why, data::text FROM save_history ORDER BY played_at")
-            .fetch_all(&mut *tx)
-            .await?;
+    let saves: Vec<String> = sqlx::query_scalar("SELECT slot FROM saves ORDER BY slot").fetch_all(&mut *tx).await?;
+    let earlier: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM save_history ORDER BY played_at").fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    let all = Everything {
-        email,
-        language,
-        created,
-        last_used,
-        signed_in,
-        saves: saves.into_iter().map(Saved::from).collect(),
-        earlier_saves: earlier.into_iter().map(Saved::from).collect(),
-    };
-    let text = serde_json::to_string_pretty(&all).map_err(|_| super::Broken)?;
+
+    let beginning =
+        serde_json::to_string(&Beginning { email, language, created, last_used, signed_in }).map_err(|_| Broken::Down)?;
+    let beginning = beginning.trim_end_matches('}');
+    let mut pieces = VecDeque::from([Piece::Text(format!("{beginning},\n\"saves\":["))]);
+    pieces.extend(saves.into_iter().map(Piece::Save));
+    pieces.push_back(Piece::Text("],\n\"earlier_saves\":[".into()));
+    pieces.extend(earlier.into_iter().map(Piece::Earlier));
+    pieces.push_back(Piece::Text("]}\n".into()));
+
     let headers = [(CONTENT_TYPE, "application/json"), (CONTENT_DISPOSITION, "attachment; filename=\"echolot.json\"")];
-    Ok((headers, text).into_response())
+    let body = stream::try_unfold((v, pieces, false), |(v, mut pieces, mut comma)| async move {
+        // An empty piece would be the end of the answer.
+        let mut text = String::new();
+        while text.is_empty() {
+            let saved = match pieces.pop_front() {
+                None => return Ok(None),
+                Some(Piece::Text(t)) => {
+                    (text, comma) = (t, false);
+                    continue;
+                }
+                Some(Piece::Save(slot)) => one_save(&v, Some(slot), None).await?,
+                Some(Piece::Earlier(id)) => one_save(&v, None, Some(id)).await?,
+            };
+            // Meanwhile it may be gone.
+            if let Some(saved) = saved {
+                text = if comma { format!(",\n{saved}") } else { format!("\n{saved}") };
+                comma = true;
+            }
+        }
+        Ok::<_, std::io::Error>(Some((text, (v, pieces, comma))))
+    });
+    Ok((headers, Body::from_stream(body)).into_response())
+}
+
+async fn plain_times(tx: &mut Tx) -> sqlx::Result<()> {
+    sqlx::query("SELECT set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO', true)").execute(&mut **tx).await?;
+    Ok(())
+}
+
+/// An error ends the answer in the middle, so that nobody takes half a file for a whole one.
+async fn one_save(v: &Visit, slot: Option<String>, id: Option<Uuid>) -> std::io::Result<Option<String>> {
+    let read = async {
+        let Some((mut tx, _)) = v.session().await? else { return Ok(None) };
+        plain_times(&mut tx).await?;
+        let row: Option<SavedRow> = sqlx::query_as(
+            "SELECT slot, played_at::text, written_by, NULL::text, data::text FROM saves WHERE slot = $1
+             UNION ALL SELECT slot, played_at::text, written_by, why, data::text FROM save_history WHERE id = $2",
+        )
+        .bind(slot)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(Some(row))
+    };
+    match read.await {
+        Ok(Some(row)) => Ok(row.and_then(|r| serde_json::to_string(&Saved::from(r)).ok())),
+        // Signed out meanwhile.
+        Ok(None) => Err(ErrorKind::PermissionDenied.into()),
+        Err(e) => {
+            log(&format!("A download was cut off: {}", reason(&e)));
+            Err(ErrorKind::Other.into())
+        }
+    }
 }
 
 #[cfg(test)]

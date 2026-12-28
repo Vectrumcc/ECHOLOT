@@ -77,10 +77,11 @@ Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` 
 | Mails | To one e-mail address 6 a day from one computer, and 12 a day from all strangers together. 3 for one sign-up. 15 sign-ups and 20 other mails an hour from one computer |
 | A browser that has signed in to the account before | 10 wrong passwords in 15 minutes and 12 mails a day, counted for this browser alone |
 | Whoever is signed in | 10 wrong passwords in 15 minutes and 6 mails a day, counted for the account |
-| Requests of a game | 600 a minute |
+| Requests of a game, and of a browser that is signed in | 600 a minute |
 | Passwords being checked | 2 at once, 40 waiting |
 | Size | 64 KB for a save, 8 KB for a form |
-| Time | 30 seconds for a request, 1000 lines at once |
+| Time | 30 seconds for a request; a line on which nobody reads the answer for 30 seconds is closed |
+| Lines | 1000 at once, 100 of them from one computer that is not the proxy |
 
 They hold for addresses with and without an account alike, so that nobody can find out which ones have one. What counts for an e-mail address is kept in the database and survives a restart. A whole household counts as one computer, also with IPv6.
 

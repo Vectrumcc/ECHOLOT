@@ -166,6 +166,157 @@ async fn silent_lines() {
     assert!(closed.is_ok(), "still open");
 }
 
+/// Lines that ask for a lot and never read the answer.
+async fn deaf(port: u16, lines: usize) -> Vec<TcpStream> {
+    let request = b"GET /fonts/barlow-latin-400-normal.woff2 HTTP/1.1\r\nHost: x\r\n\r\n".repeat(400);
+    let mut all = Vec::new();
+    for _ in 0..lines {
+        let line = tokio::net::TcpSocket::new_v4().unwrap();
+        line.set_recv_buffer_size(4096).unwrap();
+        let mut line = line.connect(([127, 0, 0, 1], port).into()).await.unwrap();
+        tokio::time::timeout(Duration::from_millis(5), line.write_all(&request)).await.ok();
+        all.push(line);
+    }
+    all
+}
+
+fn open_lines(id: u32) -> usize {
+    let all = std::fs::read_dir(format!("/proc/{id}/fd")).unwrap();
+    all.filter(|f| {
+        f.as_ref().is_ok_and(|f| std::fs::read_link(f.path()).is_ok_and(|to| to.to_string_lossy().starts_with("socket:")))
+    })
+    .count()
+}
+
+#[tokio::test]
+async fn whoever_never_reads_loses_the_line() {
+    let w = World::new().await;
+    let id = w.services[0].child.id();
+    let before = open_lines(id);
+    let _lines = deaf(w.port(), 60).await;
+    for i in 0.. {
+        if open_lines(id) >= before + 50 {
+            break;
+        }
+        assert!(i < 50, "{before}, then {}", open_lines(id));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(40)).await;
+    assert!(open_lines(id) <= before + 5, "{before}, then {}", open_lines(id));
+}
+
+/// All places are taken, and nobody reads: it still ends when it is told to.
+#[tokio::test]
+async fn it_ends_even_when_it_is_full() {
+    let mut w = World::new().await;
+    let mut lines = Vec::new();
+    for _ in 0..1005 {
+        lines.push(TcpStream::connect(("127.0.0.1", w.port())).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let id = w.services[0].child.id().to_string();
+    assert!(std::process::Command::new("kill").arg(&id).status().unwrap().success());
+    for _ in 0..120 {
+        if let Some(status) = w.services[0].child.try_wait().unwrap() {
+            assert!(status.success());
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("still running");
+}
+
+/// An account with as many earlier saves as it can have, each as large as it can be.
+async fn full_history(w: &World, email: &str) -> Player {
+    let p = w.player(email).await;
+    for i in 0..200 {
+        let lost = json!({ "version": uuid(), "played_at": i * 60_000, "data": { "title": format!("Nr. {i}."), "x": "x".repeat(65_000) } });
+        p.game.call("POST", &format!("/api/saves/{}/earlier", ["journey", "crew"][i % 2]), Some(lost)).await.expect(204);
+    }
+    w.sql("INSERT INTO save_history SELECT gen_random_uuid(), account_id, slot, gen_random_uuid(), data, now(), 'godot', 'hour', now() - n * interval '1 hour'
+           FROM (SELECT DISTINCT ON (slot) * FROM save_history) h, generate_series(1, 10) n").await;
+    p
+}
+
+#[tokio::test]
+async fn a_full_history_can_be_seen_and_downloaded() {
+    let w = World::new().await;
+    let mut p = full_history(&w, "full@example.com").await;
+    // Only what somebody recognises a save by is taken out of it: for a crew that is one level further down.
+    let page = p.browser.get("/account").await.expect(200).body;
+    assert_eq!(page.matches("action=\"/account/restore").count(), 220);
+    assert!(page.contains("<b>Nr. 0.</b>") && page.contains("<b>Nr. 198.</b>"));
+    let all = p.browser.get("/account/data").await.expect(200).json();
+    let earlier = all["earlier_saves"].as_array().unwrap();
+    assert_eq!(earlier.len(), 220);
+    assert!(earlier.iter().all(|s| s["data"]["x"].as_str().unwrap().len() == 65_000));
+    assert_eq!(all["saves"], json!([]));
+}
+
+#[tokio::test]
+async fn many_downloads_nobody_reads() {
+    let w = World::new().await;
+    let p = full_history(&w, "slow@example.com").await;
+    let id = w.services[0].child.id();
+    let before = memory(id);
+    let cookies: Vec<String> = p.browser.cookies.iter().map(|(n, v)| format!("{n}={v}")).collect();
+    let mut lines = Vec::new();
+    for _ in 0..40 {
+        for path in ["/account/data", "/account"] {
+            let line = tokio::net::TcpSocket::new_v4().unwrap();
+            line.set_recv_buffer_size(4096).unwrap();
+            let mut line = line.connect(([127, 0, 0, 1], w.port()).into()).await.unwrap();
+            line.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nCookie: {}\r\n\r\n", cookies.join("; ")).as_bytes())
+                .await
+                .unwrap();
+            lines.push(line);
+        }
+    }
+    let mut most = 0;
+    for _ in 0..50 {
+        most = most.max(memory(id));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(most < before + 60, "{before} MB, then {most} MB");
+    // They hold no connection to the database either.
+    p.game.call("GET", "/api/me", None).await.expect(200);
+}
+
+#[tokio::test]
+async fn too_many_requests_of_one_browser() {
+    let w = World::new().await;
+    let mut p = w.player("fast@example.com").await;
+    let mut slowed = None;
+    for _ in 0..620 {
+        let answer = p.browser.get("/account").await;
+        if answer.status == 429 {
+            slowed = Some(answer);
+            break;
+        }
+    }
+    let slowed = slowed.expect("nothing slows it down");
+    assert!((1..=61).contains(&slowed.header("retry-after").parse::<u64>().unwrap()));
+    assert!(slowed.body.contains("A moment of patience"));
+    // The game of the same player goes on.
+    p.game.call("GET", "/api/me", None).await.expect(200);
+}
+
+/// Without a proxy in between, one computer cannot take all the places.
+#[tokio::test]
+async fn one_computer_gets_so_many_lines() {
+    let mut w = World::empty().await;
+    w.start(&[("TRUSTED_PROXY", "192.0.2.1")]).await;
+    let mut lines = Vec::new();
+    for _ in 0..100 {
+        lines.push(TcpStream::connect(("127.0.0.1", w.port())).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(http(w.port(), "GET", "/healthz", &[], b"").await.is_err());
+    lines.truncate(50);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    http(w.port(), "GET", "/healthz", &[], b"").await.unwrap().expect(200);
+}
+
 #[tokio::test]
 async fn too_many_requests_of_one_game() {
     let w = World::new().await;
