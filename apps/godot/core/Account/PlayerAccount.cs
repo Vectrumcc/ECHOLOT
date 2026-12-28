@@ -55,6 +55,8 @@ public sealed class PlayerAccount : IAccount, IDisposable
     private long? _offset;
     /// <summary>When the service last confirmed the turn, once it is lost. Whoever saves after that has not played later than this.</summary>
     private long? _playedUntil;
+    /// <summary>When the service last confirmed the turn, as long as it answers. Null = no connection, then only the clock counts.</summary>
+    private long? _sure;
 
     // Only the thread of the account.
     private SignInListener? _listener;
@@ -180,7 +182,8 @@ public sealed class PlayerAccount : IAccount, IDisposable
             try
             {
                 // A computer that slept for a night has not played in the meantime.
-                var time = _playedUntil is { } until ? Math.Max(until, saves.Read(slot).Note.PlayedAt) : Now;
+                var until = _playedUntil ?? _sure + LongestPause;
+                var time = until is { } u && u < Now ? Math.Max(u, saves.Read(slot).Note.PlayedAt) : Now;
                 if (!saves.Write(slot, text, time, _offset is null)) return;
             }
             finally
@@ -205,6 +208,12 @@ public sealed class PlayerAccount : IAccount, IDisposable
     private void Clock(long now)
     {
         lock (_gate) _offset = now - _options.Wall();
+    }
+
+    private void Confirm(long now)
+    {
+        _confirmed = now;
+        lock (_gate) _sure = now;
     }
 
     private async Task<(string Text, long Ends)> Pass(CancellationToken stop) =>
@@ -310,6 +319,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
         _turn = Guid.NewGuid();
         _tries = 0;
         _began = _options.Ticks();
+        lock (_gate) _sure = null;
         Set(Stand.Claiming);
     }
 
@@ -406,12 +416,12 @@ public sealed class PlayerAccount : IAccount, IDisposable
                 Set(Stand.Outdated);
                 return Idle;
             }
-            Reconcile(given.Saves);
+            Reconcile([.. given.Saves.Select((save, i) => BroughtBack(SaveSlots.All[i], save))]);
             (_pause, _goOnAt, _askAt) = (0, 0, _options.Ticks() + AskEvery);
             Array.Clear(_uploadAt);
             Array.Clear(_refused);
             Array.Clear(_unanswered);
-            _confirmed = given.Now;
+            Confirm(given.Now);
             Set(Stand.Playing);
             return 0;
         }
@@ -433,6 +443,10 @@ public sealed class PlayerAccount : IAccount, IDisposable
             return Idle;
         }
     }
+
+    /// <summary>A journey with a crew that the player has brought back on the account page still says when it was played.</summary>
+    private static ServerSave? BroughtBack(SaveSlot slot, ServerSave? save) =>
+        slot == SaveSlots.Crew && save?.Data is { } data && SaveSlots.PlayedAt(data) < save.PlayedAt ? save with { Data = SaveSlots.Tidy(slot, data, save.PlayedAt) } : save;
 
     private bool Newer() => SaveSlots.All.Any(s => SaveSlots.TooNew(s, _saves!.Text(s)));
 
@@ -553,7 +567,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
             {
                 var (wanted, time) = _api.Ask(_turn);
                 Clock(time);
-                _confirmed = time;
+                Confirm(time);
                 _askAt = now + AskEvery;
                 if (wanted) return Stop(null);
             }
@@ -597,6 +611,7 @@ public sealed class PlayerAccount : IAccount, IDisposable
     {
         if (e.Why is Failure.SignedOut or Failure.Gone) return Stop(e.Why);
         // The game goes on, and what it saves waits here.
+        lock (_gate) _sure = null;
         _pause = Math.Clamp(_pause * 2, FirstPause, LongestPause);
         var wait = e.Why == Failure.SlowDown ? e.Wait : _pause;
         _goOnAt = _options.Ticks() + wait;
