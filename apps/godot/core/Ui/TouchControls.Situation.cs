@@ -181,8 +181,6 @@ public sealed partial class TouchControls
         if (crew.Heads is not Heads { On: true } heads)
         {
             _zooms = Flight?.Cam == "chase";
-            // The countdown on the ground, for whoever waits aboard.
-            if (g.Ship.Landed && crew.AnyOut()) Square(_up, "up", 0, 1, "landed");
             return;
         }
         _zooms = true;
@@ -350,7 +348,7 @@ public sealed partial class TouchControls
             Extra("rollRight", TouchNames.Of("rollRight", g.Mode), action == "rollRight");
             return;
         }
-        var word = action != "interact" ? TouchNames.Of(action, g.Mode) : _goal.Kind == "tap" ? Loc.L("Klopfen", "Tap") : TouchNames.Of(action, g.Mode);
+        var word = action != "interact" ? TouchNames.Of(action, g.Mode) : _goal.Kind == "tap" ? _goal.Min > 0 ? Loc.L("Halten", "Hold") : Loc.L("Klopfen", "Tap") : TouchNames.Of(action, g.Mode);
         Extra(action, word, true);
     }
 
@@ -410,6 +408,8 @@ public sealed partial class TouchControls
                 Item("seat3", crew.My.Station == Station.Belly);
                 Item("seat4", crew.My.Station == Station.Stern);
             }
+            // Who does not fly may suggest the destination.
+            if (g.Mode == "flight" && !pilot && g.Get<StorySystem>("story")?.Nav is not null) Item("cruise");
             if (crew.Help is Help { CanJoin: true }) Item("group");
         }
         LayoutDrawer();
