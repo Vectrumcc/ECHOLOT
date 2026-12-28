@@ -58,6 +58,15 @@ public class AndroidPresetTests
         Assert.True(File.Exists(Path.Combine(Game, "icons", ".gdignore")));
     }
 
+    /// <summary>Without it the app needs more memory than a phone has: import/phone/plugin.gd.</summary>
+    [Fact]
+    public void PicturesArePackedForPhones()
+    {
+        Assert.Contains("res://import/phone/plugin.cfg", Values(Project, "editor_plugins")["enabled"]);
+        Assert.True(File.Exists(Path.Combine(Game, "import", "phone", "plugin.cfg")));
+        Assert.Contains("import/*", Preset("Android")["exclude_filter"]);
+    }
+
     [Fact]
     public void LandscapeBothWaysAndNoEndByTheBackGesture()
     {

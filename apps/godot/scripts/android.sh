@@ -87,6 +87,8 @@ if [ $code != 0 ] || [ ! -s "$apk" ]; then
   echo "BAD   export, exit code $code, log: $PWD/build/android.log"; grep -vE "^ADDING|^\[ *[0-9]+%" build/android.log | tail -30; exit 1
 fi
 echo "ok    export ($((SECONDS - start)) s)"
+if godot --headless --path game --script res://import/phone/check.gd > "$work/pictures" 2>&1; then echo "ok    pictures for phones: $(grep -E "^[0-9]+ pictures" "$work/pictures")"
+else rm -f "$apk"; echo "BAD   pictures for phones"; grep -E "^BAD|ERROR|^[0-9]+ pictures" "$work/pictures" | head -20; exit 1; fi
 
 # ---------- Is it what it should be? ----------
 

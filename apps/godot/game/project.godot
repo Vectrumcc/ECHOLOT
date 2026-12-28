@@ -35,6 +35,11 @@ window/size/resizable.android=false
 project/assembly_name="Echolot"
 project/solution_directory="../"
 
+[editor_plugins]
+
+; Pictures of the Android app, see import/phone/plugin.gd
+enabled=PackedStringArray("res://import/phone/plugin.cfg")
+
 [physics]
 
 common/physics_ticks_per_second=1
