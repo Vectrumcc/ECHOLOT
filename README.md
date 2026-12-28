@@ -32,11 +32,7 @@ So ist es aufgeteilt:
 | Ordner | Inhalt |
 |---|---|
 | `apps/web/` | das Spiel im Browser (TypeScript, three.js), um das es hier geht |
-<<<<<<< Updated upstream
-| `apps/godot/` | dasselbe Spiel als Programm für den Computer und für Android (Godot 4.8, C#), siehe [README](apps/godot/README.md) (englisch) |
-=======
 | `apps/godot/` | dasselbe Spiel als Programm für den Computer und als App für Android-Handys und -Tablets (Godot 4.8, C#), siehe [README](apps/godot/README.md) (englisch) |
->>>>>>> Stashed changes
 | `server/relay/` | Vermittlung, über die Besatzungen der Godot-Fassung im Internet zusammenfinden, siehe [README](server/relay/README.md) (englisch) |
 | `docs/` | Verträge und Bilder; Pfade wie `src/` darin gelten ab `apps/web/` |
 
@@ -164,11 +160,7 @@ In der Tauchkapsel gelten die Schiffstasten; **E** sendet einen Sonar-Ping.
 - **Landung auf Venus und Erde.** Den Venusboden überlebt kein bemanntes Schiff, und für die Erde fehlt der *Kormoran* der Hitzeschild.
 - **Landung auf kleinen Monden, Ceres und Pluto.** Dort hätte es keine ausgearbeiteten Orte gegeben.
 - **Waffen, Handel, Basisbau.** Das Spiel dreht sich ums Fliegen, Gehen und Zuhören. Auch die Schürfer besiegst du mit gutem Gehör.
-<<<<<<< Updated upstream
-- **Steuerung per Touchscreen im Browser.** Die Browser-Fassung ist für Tastatur und Maus oder Gamepad gebaut. Mit den Fingern spielst du die Godot-Fassung auf Android-Geräten.
-=======
 - **Steuerung per Touchscreen im Browser.** Die Browserfassung ist für Tastatur und Maus oder Gamepad gebaut. Mit den Fingern steuerst du die [Godot-Fassung](apps/godot/README.md) auf Android.
->>>>>>> Stashed changes
 
 ## Abweichungen vom echten Weltraum
 
