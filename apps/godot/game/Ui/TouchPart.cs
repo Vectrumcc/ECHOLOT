@@ -46,8 +46,8 @@ public sealed partial class TouchPart(TouchControls controls, bool clear) : Part
         if (clear && controls.Panel.W > 0)
         {
             var panel = Box(controls.Panel);
-            // Denser than other boxes: displays are below it.
-            DrawRect(panel, new Color(Style.Shade, 0.95f));
+            // Not to be seen through like other boxes: there are displays below it.
+            DrawRect(panel, new Color(Style.Shade, 1));
             Pen.Frame(this, panel, Style.Hair, M.Line);
         }
         foreach (var t in controls.Shown)

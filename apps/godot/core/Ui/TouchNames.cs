@@ -52,6 +52,8 @@ public static class TouchNames
         ("boost", not "eva") => Loc.L("Schub", "Thrust"),
         ("rollLeft", _) or ("rollRight", not "dive") => Loc.L("Rollen", "Roll"),
         ("up", "head") => Loc.L("Strom", "Power"),
+        ("up", "dive") => Loc.L("Steigen", "Rise"),
+        ("down", "dive") => Loc.L("Sinken", "Dive"),
         ("up", "landed") => Loc.L("Abheben", "Lift off"),
         ("forward", "head") => Loc.L("Näher", "Closer"),
         ("back", "head") => Loc.L("Weiter", "Wider"),
