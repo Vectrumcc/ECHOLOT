@@ -100,23 +100,31 @@ impl World {
         c
     }
 
+    /// A port that was free a moment ago can be the outgoing line of another test by now: then the next one.
     pub async fn start(&mut self, extra: &[(&str, &str)]) -> usize {
-        let port = free_port();
-        let mut child = self.command(port, extra).spawn().unwrap();
-        let log = Arc::new(Mutex::new(String::new()));
-        let out = child.stdout.take().unwrap();
-        let err = child.stderr.take().unwrap();
-        follow(out, log.clone());
-        follow(err, log.clone());
-        self.services.push(Running { child, port, log });
-        let i = self.services.len() - 1;
-        for _ in 0..600 {
-            if self.log(i).contains(" listens on ") {
-                return i;
+        for _ in 0..5 {
+            let port = free_port();
+            let mut child = self.command(port, extra).spawn().unwrap();
+            let log = Arc::new(Mutex::new(String::new()));
+            let out = child.stdout.take().unwrap();
+            let err = child.stderr.take().unwrap();
+            follow(out, log.clone());
+            follow(err, log.clone());
+            self.services.push(Running { child, port, log });
+            let i = self.services.len() - 1;
+            for _ in 0..600 {
+                if self.log(i).contains(" listens on ") {
+                    return i;
+                }
+                if self.log(i).contains("address in use") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(self.log(i).contains("address in use"), "the service does not start: {}", self.log(i));
+            self.services.pop();
         }
-        panic!("the service does not start: {}", self.log(i));
+        panic!("no free port");
     }
 
     pub fn log(&self, i: usize) -> String {
