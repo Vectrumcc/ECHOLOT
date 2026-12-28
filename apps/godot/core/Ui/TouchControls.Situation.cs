@@ -107,8 +107,30 @@ public sealed partial class TouchControls
         Beam(story, crew);
         AskedFor();
         if (crew is not null && !film) Team(crew);
+        if (_lookAround && _look != Look.None) Looking();
         if (_drawer) Drawer(crew, pilot, story);
+        HotToo();
         LayoutActions();
+    }
+
+    /// <summary>What was switched on in the drawer can be seen, and ended, without opening it.</summary>
+    private void Looking()
+    {
+        _lookAway.Action = _lookAway.Symbol = "look";
+        _lookAway.Word = "";
+        _lookAway.Kind = TouchKind.Tap;
+        _lookAway.Lit = _lookAway.Enabled = true;
+        Below(_lookAway);
+    }
+
+    /// <summary>"Jump!" in the middle: the button for it under the thumb is orange as well.</summary>
+    private void HotToo()
+    {
+        for (var i = 0; i < _prompts.Length; i++)
+        {
+            if (_prompts[i] is not { Wanted: true, Hot: true, Action.Length: > 0 } prompt) continue;
+            foreach (var t in _all) if (t.Wanted && t.Action == prompt.Action && t.Spot is (TouchSpot.Cell or TouchSpot.Wide)) t.Hot = true;
+        }
     }
 
     // ---------- Places ----------
@@ -277,23 +299,58 @@ public sealed partial class TouchControls
     private void Speech(IStoryGoal? story)
     {
         var talking = _ui.SubtitleShown;
-        // Without subtitles there is still somebody to be cut short.
-        if (!talking && (g.Settings.Subtitles || story?.RadioBusy != true)) return;
+        var busy = story?.RadioBusy == true;
+        // Without subtitles there is still somebody to be cut short; and between two lines whoever holds it goes on holding.
+        if (!talking && !(busy && (!g.Settings.Subtitles || _skip.Down))) return;
         var zone = Plan.Subtitle;
-        if (!talking) zone = new Zone(zone.MiddleX - Plan.Corner.H / 2, zone.Bottom - Plan.Corner.H, Plan.Corner.H, Plan.Corner.H);
-        Cell(_skip, "skip", TouchKind.Stay, g.Mode, talking ? TouchSpot.Subtitle : TouchSpot.Corner, zone);
+        var spot = talking || g.Settings.Subtitles ? TouchSpot.Subtitle : TouchSpot.Corner;
+        if (spot == TouchSpot.Corner) zone = new Zone(zone.MiddleX - Plan.Corner.H / 2, zone.Bottom - Plan.Corner.H, Plan.Corner.H, Plan.Corner.H);
+        else if (Spoken.W > 0) zone = AroundText(zone);
+        Cell(_skip, "skip", TouchKind.Talk, g.Mode, spot, zone);
+        if (!_skip.Down) return;
+        for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Target == _skip) _skip.Progress = Math.Min(1, (_clock - _fingers[i].Since) / (Hesitate + SkipAll));
+    }
+
+    /// <summary>Where the subtitle is drawn, px; empty = all of its place in the plan. Beside it the thumbs steer and look.</summary>
+    public Zone Spoken { get; set; }
+
+    /// <summary>The text itself, but large enough for a finger.</summary>
+    private Zone AroundText(in Zone place)
+    {
+        double least = Tall * Plan.Dp, w = Math.Min(Math.Max(Spoken.W, 2 * least), place.W), h = Math.Max(Spoken.H, least);
+        return new Zone(Spoken.MiddleX - w / 2, Math.Min(Spoken.Y, Spoken.Bottom - h), w, h);
+    }
+
+    /// <summary>
+    /// The button of this prompt. It stays the same for as long as the prompt is there, whatever comes and goes before it: a finger may lie on it.
+    /// </summary>
+    private TouchTarget? Slot(string id)
+    {
+        foreach (var t in _prompts) if (t.Id == id && !t.Wanted) return t;
+        foreach (var t in _prompts)
+        {
+            if (t.Wanted || Prompted(t.Id)) continue;
+            t.Id = id;
+            return t;
+        }
+        return null;
+    }
+
+    private bool Prompted(string id)
+    {
+        for (var i = 0; i < _ui.Prompts.Count; i++) if (_ui.Prompts[i].Id == id) return true;
+        return false;
     }
 
     /// <summary>What stands beside a key on a computer is a button here.</summary>
     /// <param name="film">The displays are off: only what belongs to the scene.</param>
     private void Prompts(bool film)
     {
-        var n = 0;
         for (var i = 0; i < _ui.Prompts.Count; i++)
         {
             var p = _ui.Prompts[i];
-            if ((film && !p.Film && p.Id != "crew:ask" && p.Id != "crew:vote") || p.Id == "scan" || (p.RawName == "R" && p.Id != "crew:ask") || p.Id == "ui:maus" || n >= _prompts.Length) continue;
-            var t = _prompts[n++];
+            if ((film && !p.Film && p.Id != "crew:ask" && p.Id != "crew:vote") || p.Id == "scan" || (p.RawName == "R" && p.Id != "crew:ask") || p.Id == "ui:maus") continue;
+            if (Slot(p.Id) is not { } t) continue;
             t.Action = ActionOf(p);
             t.Kind = t.Action.Length == 0 ? TouchKind.Text : TouchKind.Stay;
             t.Symbol = t.Action is "" or "interact" ? "" : TouchNames.Symbol(t.Action, g.Mode);
@@ -356,7 +413,8 @@ public sealed partial class TouchControls
     {
         foreach (var t in _extras)
         {
-            if (t.Wanted) continue;
+            // Every action has one of its own, for the same reason.
+            if (t.Wanted || (t.Action != action && ExtraFor(action))) continue;
             t.Action = action;
             t.Kind = action is "receiver" or "lights" or "view" or "gear" or "autoland" or "mark" ? TouchKind.Tap : TouchKind.Stay;
             t.Symbol = action == "interact" ? "" : TouchNames.Symbol(action, g.Mode);
@@ -366,6 +424,12 @@ public sealed partial class TouchControls
             Below(t);
             return;
         }
+    }
+
+    private bool ExtraFor(string action)
+    {
+        foreach (var t in _extras) if (t.Action == action) return true;
+        return false;
     }
 
     /// <summary>There is a control for it already, outside of the drawer.</summary>
@@ -394,7 +458,7 @@ public sealed partial class TouchControls
         {
             Item("horizon");
             Item("decouple", g.Ship.Decoupled);
-            Item("look", _lookAround);
+            if (!_lookAround) Item("look");
             Item("gear", g.Ship.GearTarget > 0.5);
             Item("rollLeft", kind: TouchKind.Hold);
             Item("rollRight", kind: TouchKind.Hold);

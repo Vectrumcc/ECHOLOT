@@ -49,6 +49,8 @@ public readonly record struct TouchPlan
     public Zone Buttons { get; private init; }
     /// <summary>Below the middle of the picture: what can be done here and now, as buttons with words.</summary>
     public Zone Actions { get; private init; }
+    /// <summary>On a tablet the thumbs do not reach the middle: <see cref="Actions"/> stands beside <see cref="Buttons"/>.</summary>
+    public bool ActionsAside { get; private init; }
     /// <summary>Bottom, middle: what is being said.</summary>
     public Zone Subtitle { get; private init; }
     /// <summary>Lower corner of the hand that steers: where the stick can be seen while nobody touches it.</summary>
@@ -107,6 +109,10 @@ public readonly record struct TouchPlan
         var actionHeight = Math.Clamp(room, Target, 2 * Target + Space);
         var actions = new Zone(lineLeft, subtitle.Y - Space - actionHeight, lineWidth, actionHeight);
 
+        var aside = width / dp > 1000;
+        if (aside) actions = actions with { W = Math.Min(lineWidth, 400) };
+        if (aside) actions = actions with { X = leftHanded ? buttons.Right + Space : buttons.X - Space - actions.W };
+
         // Both columns of a left-handed player are on the right: the upper one leaves something to the lower one.
         var aidBottom = Math.Min(stickRest.Y, actions.Y) - Space;
         if (leftHanded) side = side with { H = Math.Min(side.H, Math.Max(56, aidBottom - Space - 72 - side.Y)) };
@@ -121,7 +127,7 @@ public readonly record struct TouchPlan
         return new TouchPlan
         {
             Width = width, Height = height, Dp = dp, Safe = new Zone(shape.Left, shape.Top, w * dp, h * dp), Button = button * dp, Gap = Space * dp, Columns = columns, Rows = rows,
-            LeftHanded = leftHanded, Goal = Px(goal), Strip = Px(strip), Corner = Px(corner), Side = Px(side), Aid = Px(aid), Buttons = Px(buttons), Actions = Px(actions), Subtitle = Px(subtitle),
+            LeftHanded = leftHanded, ActionsAside = aside, Goal = Px(goal), Strip = Px(strip), Corner = Px(corner), Side = Px(side), Aid = Px(aid), Buttons = Px(buttons), Actions = Px(actions), Subtitle = Px(subtitle),
             StickRest = Px(stickRest), Calls = Px(calls), Stick = Px(stick),
         };
     }

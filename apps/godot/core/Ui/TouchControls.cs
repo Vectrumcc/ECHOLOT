@@ -32,6 +32,14 @@ public sealed partial class TouchControls
     private const double PullBack = 0.9;
     /// <summary>A shorter touch of the stick, s, ends the held thrust.</summary>
     private const double Short = 0.25;
+    /// <summary>A finger that moved farther did not mean what is being said, dp. After so many seconds without that it is held.</summary>
+    private const double Slide = 10, Hesitate = 0.35;
+    /// <summary>As long as the radio waits until a conversation is skipped (Radio.Hurry), s.</summary>
+    private const double SkipAll = 0.45;
+    /// <summary>Two fingers of one hand come down within this time, s, and distance, dp.</summary>
+    private const double Together = 0.15, Hand = 260;
+    /// <summary>An autopilot begins within this time after its button, s. Otherwise it was not meant for one.</summary>
+    private const double Begins = 0.5;
 
     private enum Owner { Nobody, Stick, View, Target, Calls }
 
@@ -39,6 +47,12 @@ public sealed partial class TouchControls
     {
         public Owner Owner;
         public TouchTarget? Target;
+        /// <summary>What was pressed: the target may stand for something else before the finger is lifted.</summary>
+        public string Id, Action;
+        public TouchKind Kind;
+        public Zone Zone;
+        /// <summary>The action is held by this finger.</summary>
+        public bool Holds;
         public double X0, Y0, X, Y, Since;
     }
 
@@ -106,8 +120,8 @@ public sealed partial class TouchControls
         {
             if (!target.Enabled) return;
             f.Owner = Owner.Target;
-            f.Target = target;
-            Press(target);
+            (f.Target, f.Id, f.Action, f.Kind, f.Zone) = (target, target.Id, target.Action, target.Kind, target.Zone);
+            Press(ref f);
             // The finger may slide from here to one of the calls.
             if (target == _phrase && CallsOpen) f.Owner = Owner.Calls;
             return;
@@ -119,15 +133,49 @@ public sealed partial class TouchControls
             if (outside) CloseAll();
             if (!outside || !Plan.Stick.Holds(x, y)) return;
         }
-        if (StickOn && !Stick.Down && Plan.Stick.Holds(x, y))
+        if (Pair(finger))
+        {
+            f.Owner = Owner.View;
+            BeginView();
+            return;
+        }
+        Steers(ref f);
+    }
+
+    /// <summary>A finger beside all buttons: the stick, or the view.</summary>
+    private void Steers(ref Finger f)
+    {
+        f.Owner = Owner.Nobody;
+        if (StickOn && !Stick.Down && Plan.Stick.Holds(f.X0, f.Y0))
         {
             f.Owner = Owner.Stick;
-            Stick.Begin(x, y, Plan, g.Settings.TouchSize);
+            Stick.Begin(f.X0, f.Y0, Plan, g.Settings.TouchSize);
+            Stick.Move(f.X, f.Y);
             return;
         }
         if (_look == Look.None) return;
         f.Owner = Owner.View;
         BeginView();
+    }
+
+    /// <summary>
+    /// Another finger of the same hand came down just before: both zoom, on whichever half of the picture they lie. Without this, spreading two fingers
+    /// in the middle would steer.
+    /// </summary>
+    private bool Pair(int finger)
+    {
+        if (!_zooms) return false;
+        for (var i = 0; i < _fingers.Length; i++)
+        {
+            ref var o = ref _fingers[i];
+            if (i == finger || o.Owner is not (Owner.Stick or Owner.View) || _clock - o.Since > Together || Away(o) > Slide * Plan.Dp) continue;
+            double dx = o.X - _fingers[finger].X, dy = o.Y - _fingers[finger].Y;
+            if (dx * dx + dy * dy > Hand * Plan.Dp * Hand * Plan.Dp) continue;
+            if (o.Owner == Owner.Stick) EndStick();
+            o.Owner = Owner.View;
+            return true;
+        }
+        return false;
     }
 
     public void Move(int finger, double x, double y)
@@ -153,15 +201,21 @@ public sealed partial class TouchControls
                 break;
             case Owner.Target:
                 var t = f.Target!;
-                if (t.Looks)
+                if (f.Kind == TouchKind.Talk)
+                {
+                    if (f.Holds || Away(f) <= Slide * Plan.Dp) break;
+                    // A thumb that came down a little too far inwards.
+                    Release(ref f);
+                    Steers(ref f);
+                }
+                else if (t.Looks)
                 {
                     if (_look != Look.Rate && _look != Look.None && Away(f) > 6 * Plan.Dp) Out.Move(dx * Follow / Plan.Dp, dy * Follow / Plan.Dp);
                 }
-                else if (t.Kind is TouchKind.Stay or TouchKind.Lift && !Near(t.Zone, x, y))
+                else if (f.Kind is TouchKind.Stay or TouchKind.Lift && !Near(t.Zone, x, y) && !Near(f.Zone, x, y))
                 {
                     f.Owner = Owner.Nobody;
-                    f.Target = null;
-                    Release(t);
+                    Release(ref f);
                 }
                 break;
         }
@@ -177,10 +231,9 @@ public sealed partial class TouchControls
         Fresh();
         if (finger is < 0 or >= MostFingers) return;
         ref var f = ref _fingers[finger];
-        var (owner, target) = (f.Owner, f.Target);
+        var owner = f.Owner;
         var tap = _clock - f.Since < Short && Away(f) < 10 * Plan.Dp;
         f.Owner = Owner.Nobody;
-        f.Target = null;
         switch (owner)
         {
             case Owner.Stick:
@@ -203,12 +256,13 @@ public sealed partial class TouchControls
                 BeginView();
                 break;
             case Owner.Calls:
-                Release(_phrase);
+                Release(ref f);
                 if (counts) Say(f.X, f.Y);
                 break;
             case Owner.Target:
-                if (counts && target!.Kind == TouchKind.Lift) Fire(target);
-                Release(target!);
+                if (counts && f.Kind == TouchKind.Lift) Fire(f.Target!);
+                if (counts && f is { Kind: TouchKind.Talk, Holds: false }) Out.Tap(f.Action);
+                Release(ref f);
                 break;
         }
     }
@@ -242,13 +296,21 @@ public sealed partial class TouchControls
 
     // ---------- What it does ----------
 
-    private void Press(TouchTarget t)
+    private void Press(ref Finger f)
     {
+        var t = f.Target!;
         t.Down = true;
         t.Shine = 1;
         Feel?.Invoke(TouchFeel.Press);
-        if (t.Kind is TouchKind.Hold or TouchKind.Stay) Out.Hold(t.Action, 1);
-        else if (t.Kind == TouchKind.Tap) Fire(t);
+        if (f.Kind is TouchKind.Hold or TouchKind.Stay) Hold(ref f);
+        else if (f.Kind == TouchKind.Tap) Fire(t);
+    }
+
+    private void Hold(ref Finger f)
+    {
+        f.Holds = true;
+        Autopilot(f.Action);
+        Out.Hold(f.Action, 1);
     }
 
     private void Fire(TouchTarget t)
@@ -257,7 +319,11 @@ public sealed partial class TouchControls
         else if (t.Action == "phrase") Toggle(ref _calls);
         else if (t.Action == "look") _lookAround = !_lookAround;
         else if (t.Spot == TouchSpot.Call) Call(t);
-        else Out.Tap(t.Action);
+        else
+        {
+            Autopilot(t.Action);
+            Out.Tap(t.Action);
+        }
         // One tap away, and gone again.
         if (t.Spot == TouchSpot.Drawer) _drawer = false;
     }
@@ -270,13 +336,17 @@ public sealed partial class TouchControls
         _openedAt = _clock;
     }
 
-    /// <summary>No finger holds it any more. Another control for the same action may still be held.</summary>
-    private void Release(TouchTarget t)
+    /// <summary>The finger does not hold it any more. What it pressed counts, not what the button stands for by now.</summary>
+    private void Release(ref Finger f)
     {
+        if (f.Target is not { } t) return;
+        var held = f.Holds;
+        f.Target = null;
+        f.Holds = false;
         t.Down = false;
-        if (t.Kind is not (TouchKind.Hold or TouchKind.Stay)) return;
-        for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Target is { } other && other != t && other.Action == t.Action) return;
-        Out.Hold(t.Action, 0);
+        for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Target == t) t.Down = true;
+        // Another control for the same action may still be held.
+        if (held && !Held(f.Action)) Out.Hold(f.Action, 0);
     }
 
     private void EndStick()
@@ -284,6 +354,7 @@ public sealed partial class TouchControls
         Stick.End();
         Holding = false;
         _pulled = false;
+        _parked = false;
         foreach (var action in Axes) Out.Hold(action, 0);
         // On foot it runs.
         if (!BoostDown) Out.Hold("boost", 0);
@@ -304,11 +375,7 @@ public sealed partial class TouchControls
         for (var i = 0; i < _fingers.Length; i++)
         {
             ref var f = ref _fingers[i];
-            if (f.Target is { } t)
-            {
-                f.Target = null;
-                Release(t);
-            }
+            Release(ref f);
             f.Owner = Owner.Nobody;
         }
         if (Stick.Down) EndStick();
@@ -408,16 +475,51 @@ public sealed partial class TouchControls
     /// <summary>A finger lies on a control for this action.</summary>
     private bool Held(string action)
     {
-        for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Target is { } t && t.Action == action) return true;
+        for (var i = 0; i < _fingers.Length; i++) if (_fingers[i].Holds && _fingers[i].Action == action) return true;
         return false;
     }
+
+    /// <summary>An autopilot steers.</summary>
+    private bool Auto => Flight?.Auto is not null || g.Get<Guide>("guide")?.Auto == true;
+
+    /// <summary>
+    /// Such a button is pressed. The thumb that is still pushing must not take over in the same moment, nor thrust that is held: they would switch the
+    /// autopilot off again at once.
+    /// </summary>
+    private void Autopilot(string action)
+    {
+        if (action is not ("autoland" or "cruise") || Auto) return;
+        if (action == "autoland" && Flight is { } flight) flight.HeldThrust = 0;
+        Park();
+        _parkedAt = _clock;
+    }
+
+    /// <summary>The stick does nothing until it has been back in the middle.</summary>
+    private void Park()
+    {
+        if (!Stick.Down) return;
+        _parked = true;
+        foreach (var axis in Axes) Out.Hold(axis, 0);
+    }
+
+    private bool _parked, _auto;
+    private double _parkedAt;
 
     private void Steer(double real)
     {
         var foot = g.Mode == "eva";
-        var auto = Flight?.Auto is not null || g.Get<Guide>("guide")?.Auto == true;
+        var auto = Auto;
         var (x, y) = Stick.Value(auto, foot);
         var flight = g.Mode == "flight" ? Flight : null;
+        if (auto && !_auto)
+        {
+            // It has begun by itself, or by somebody else.
+            if (flight is not null) flight.HeldThrust = 0;
+            Park();
+        }
+        _auto = auto;
+        if (_parked && ((x == 0 && y == 0) || (!auto && _clock - _parkedAt > Begins))) _parked = false;
+        if (_parked) x = y = 0;
         if (flight is { HeldThrust: > 0 } && y < 0)
         {
             // Pulling takes back what is held first; going backwards needs a second pull.
@@ -429,7 +531,7 @@ public sealed partial class TouchControls
             if (y >= 0) _pulled = false;
             y = Math.Max(0, y);
         }
-        var far = Stick.Far && y > 0.8;
+        var far = Stick.Far && y > 0.8 && !_parked;
         if (far && !Holding && flight is not null) Feel?.Invoke(TouchFeel.Press);
         Holding = far && flight is not null;
         // Full thrust means ahead, unless the stick says something else.
@@ -438,7 +540,7 @@ public sealed partial class TouchControls
         Out.Hold("back", Math.Max(0, -y));
         Out.Hold("left", Math.Max(0, -x));
         Out.Hold("right", Math.Max(0, x));
-        if (foot) Out.Hold("boost", Stick.Far ? 1 : 0);
+        if (foot) Out.Hold("boost", Stick.Far && !_parked ? 1 : 0);
     }
 
     // ---------- Frame ----------
@@ -453,6 +555,7 @@ public sealed partial class TouchControls
         foreach (var t in _shown) if (t.Shine > 0 && !t.Down) t.Shine = Math.Max(0, t.Shine - real / 0.25);
         Situate();
         Forget();
+        Talk();
         if (!Playing)
         {
             // Also without a menu, which would have let go of everything.
@@ -484,10 +587,20 @@ public sealed partial class TouchControls
         for (var i = 0; i < _fingers.Length; i++)
         {
             ref var f = ref _fingers[i];
-            if (f.Target is not { } t || (t.Shown && t.Enabled)) continue;
-            f.Target = null;
+            if (f.Target is not { } t || (t.Shown && t.Enabled && t.Id == f.Id && t.Action == f.Action && t.Kind == f.Kind)) continue;
             f.Owner = Owner.Nobody;
-            Release(t);
+            Release(ref f);
+        }
+    }
+
+    /// <summary>Whoever keeps the finger on what is being said skips the conversation; the line below it fills up until then.</summary>
+    private void Talk()
+    {
+        for (var i = 0; i < _fingers.Length; i++)
+        {
+            ref var f = ref _fingers[i];
+            if (f.Target is null || f.Kind != TouchKind.Talk || f.Holds || _clock - f.Since < Hesitate) continue;
+            Hold(ref f);
         }
     }
 }

@@ -136,6 +136,8 @@ public partial class HudLab
         part.On = true;
         part.Tick(1);
         g.Ui!.Hud(false);
+        // Nobody plays: no controls below it.
+        g.SetMode("menu");
     }
 
     /// <summary>All symbols: large in the frame of a button, small as in a hint.</summary>
