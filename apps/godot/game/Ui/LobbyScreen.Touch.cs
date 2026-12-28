@@ -23,8 +23,8 @@ public sealed partial class LobbyScreen
         _back.Fit(M, lot, head.End.Y);
         _texts.Fit(M);
         ArrangeHead(head, safe.End.X - M.Edge);
-        // Cards scroll up to here, and then the button for the code must still be apart from them.
-        var top = Mathf.Max(head.End.Y, _copyCode.Position.Y + _copyCode.Size.Y) + Mathf.Max(0.6f * r, M.Gap + 1);
+        // Cards scroll up to 0.4 rem above this (ArrangeRight), and then the button for the code must still be apart from them.
+        var top = Mathf.Max(head.End.Y, _copyCode.Position.Y + _copyCode.Size.Y) + 0.4f * r + M.Gap + 1;
         float x = lot + 1.8f * r, width = Mathf.Min(56 * r, safe.End.X - M.Edge - x);
         if (Stopped)
         {
