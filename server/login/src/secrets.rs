@@ -51,6 +51,21 @@ pub fn seal(secret: &str, text: &str) -> String {
     URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
+/// Keys of our own, made from the one secret in the settings. Each has a name, so that a seal made with one is worth nothing elsewhere.
+pub struct Keys {
+    /// Names of the counters in the database.
+    pub limits: String,
+    /// Cookie of a browser that has signed in before.
+    pub known: String,
+}
+
+impl Keys {
+    pub fn new(secret: &str) -> Self {
+        let key = |name: &str| seal(secret, &format!("echolot-login.{name}"));
+        Self { limits: key("limits"), known: key("known") }
+    }
+}
+
 /// Lets its owner into the crew relay until `expires` (seconds since 1970). The relay checks the seal and never learns who it is.
 pub fn pass(secret: &str, expires: i64, random: [u8; 16]) -> String {
     let front = format!("v1.{expires}.{}", URL_SAFE_NO_PAD.encode(random));

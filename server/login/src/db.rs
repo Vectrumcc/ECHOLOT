@@ -45,6 +45,11 @@ impl Db {
         Ok(Self { pool })
     }
 
+    /// Without an account and without a key: nothing can be seen yet.
+    pub async fn begin(&self) -> sqlx::Result<Tx> {
+        self.pool.begin().await
+    }
+
     /// For somebody who is not signed in and shows a key: only the row of this key can be seen.
     pub async fn with_key(&self, key: &str) -> sqlx::Result<Tx> {
         let mut tx = self.pool.begin().await?;
@@ -115,37 +120,17 @@ pub async fn seen(tx: &mut Tx, account: Uuid) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// What is counted for each e-mail address, whether it has an account or not.
-#[derive(Clone, Copy)]
-pub enum Count {
-    Password,
-    Digits,
-    /// Mails in an hour and in a day.
-    Mail,
-    MailDay,
+/// Counts something that may only happen so often in so many seconds.
+pub struct Counter {
+    pub key: String,
+    pub most: i32,
+    pub seconds: f64,
 }
 
-impl Count {
-    fn rule(self) -> (&'static str, i32, f64) {
-        match self {
-            Self::Password => ("password", 10, 15.0 * 60.0),
-            Self::Digits => ("digits", 10, 3600.0),
-            Self::Mail => ("mail", 6, 3600.0),
-            Self::MailDay => ("mail-day", 12, 86400.0),
-        }
-    }
-
-    fn key(self, email_key: &str) -> String {
-        hash(&["limit", self.rule().0, email_key])
-    }
-}
-
-/// Counts one try, before anybody knows whether it is right: many at the same moment then cannot slip through. `Some` = too many, with
-/// the seconds until it goes on. Changes the key of the transaction.
-pub async fn count(tx: &mut Tx, what: Count, email_key: &str) -> sqlx::Result<Option<u64>> {
-    let (_, most, seconds) = what.rule();
-    let key = what.key(email_key);
-    show(tx, &key).await?;
+/// Counts one more: many at the same moment wait for each other here. `Some` = too many, with the seconds until it goes on. Changes the
+/// key of the transaction.
+pub async fn count(tx: &mut Tx, counter: &Counter) -> sqlx::Result<Option<u64>> {
+    show(tx, &counter.key).await?;
     let (count, wait): (i32, f64) = sqlx::query_as(
         "INSERT INTO limits AS l (key, count, expires_at) VALUES ($1, 1, now() + make_interval(secs => $2))
          ON CONFLICT (key) DO UPDATE SET
@@ -153,26 +138,24 @@ pub async fn count(tx: &mut Tx, what: Count, email_key: &str) -> sqlx::Result<Op
            expires_at = CASE WHEN l.expires_at < now() THEN excluded.expires_at ELSE l.expires_at END
          RETURNING count, extract(epoch FROM expires_at - now())::float8",
     )
-    .bind(&key)
-    .bind(seconds)
+    .bind(&counter.key)
+    .bind(counter.seconds)
     .fetch_one(&mut **tx)
     .await?;
-    Ok((count > most).then(|| wait.max(1.0).ceil() as u64))
+    Ok((count > counter.most).then(|| wait.max(1.0).ceil() as u64))
 }
 
-/// One mail to this address.
-pub async fn count_mail(tx: &mut Tx, email_key: &str) -> sqlx::Result<Option<u64>> {
-    if let Some(wait) = count(tx, Count::Mail, email_key).await? {
-        return Ok(Some(wait));
-    }
-    count(tx, Count::MailDay, email_key).await
+/// One less.
+pub async fn take_back(tx: &mut Tx, counter: &Counter) -> sqlx::Result<()> {
+    show(tx, &counter.key).await?;
+    sqlx::query("UPDATE limits SET count = greatest(count - 1, 0) WHERE key = $1").bind(&counter.key).execute(&mut **tx).await?;
+    Ok(())
 }
 
-/// It was right after all: the wrong ones before no longer count.
-pub async fn forget(tx: &mut Tx, what: Count, email_key: &str) -> sqlx::Result<()> {
-    let key = what.key(email_key);
-    show(tx, &key).await?;
-    sqlx::query("DELETE FROM limits WHERE key = $1").bind(&key).execute(&mut **tx).await?;
+/// From the beginning.
+pub async fn forget(tx: &mut Tx, counter: &Counter) -> sqlx::Result<()> {
+    show(tx, &counter.key).await?;
+    sqlx::query("DELETE FROM limits WHERE key = $1").bind(&counter.key).execute(&mut **tx).await?;
     Ok(())
 }
 

@@ -4,5 +4,6 @@ mod api;
 mod database;
 mod flood;
 mod kit;
+mod limits;
 mod pages;
 mod start;

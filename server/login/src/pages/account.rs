@@ -12,12 +12,12 @@ use serde_json::value::RawValue;
 use uuid::Uuid;
 
 use super::texts::{Lang, ago, email};
+use super::tries::Who;
 use super::visit::{Cookie, Posted, Visit};
-use super::{Shown, Wish, ask_for_digits, check_password};
+use super::{Shown, Wish, ask_for_digits, check_password, spend};
 use crate::App;
 use crate::api::saves::bring_back;
-use crate::db::{Count, Signed, Tx, count_mail, forget};
-use crate::limits::Try;
+use crate::db::{Signed, Tx};
 use crate::mail::Mail;
 use crate::secrets::digits;
 
@@ -197,15 +197,12 @@ struct Proven {
 async fn prove(p: &Posted, what: Change) -> Result<Result<Proven, Response>, super::Broken> {
     let v = &p.v;
     let Some((mut tx, who)) = v.signed_in().await? else { return Ok(Err(v.lead("/sign-in"))) };
-    let email = address(&mut tx, &who).await?;
-    tx.commit().await?;
-    let found = match check_password(v, &email.to_lowercase(), p.get("password")).await? {
-        Ok(found) => found.filter(|(account, _)| *account == who.account),
-        Err(slow) => return Ok(Err(slow)),
-    };
-    Ok(match found {
-        Some((_, hash)) => Ok(Proven { who, email, hash }),
-        None => Err(refuse(p, what, &email, v.t("Das Passwort stimmt nicht.", "The password is wrong."))),
+    let (email, hash): (String, String) =
+        sqlx::query_as("SELECT email, password FROM accounts WHERE id = $1").bind(who.account).fetch_one(&mut *tx).await?;
+    Ok(match check_password(v, tx, Who::Owner(who.account), Some(&hash), p.get("password")).await? {
+        Ok(true) => Ok(Proven { who, email, hash }),
+        Ok(false) => Err(refuse(p, what, &email, v.t("Das Passwort stimmt nicht.", "The password is wrong."))),
+        Err(slow) => Err(slow),
     })
 }
 
@@ -248,16 +245,13 @@ async fn change_email(p: Posted) -> Shown {
         Err(answer) => return Ok(answer),
     };
     let Some((new, key)) = email(p.get("email")) else { return Ok(refuse(&p, what, &me.email, v.no_address())) };
-    if let Err(wait) = v.app.limits.take(Try::Mail, v.from) {
-        return Ok(v.slow_down(wait, ""));
-    }
     // Two limits: for the one who gets the mail, and for the account that asks for it.
     let mut tx = v.app.db.with_key(&key).await?;
     let taken: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
-    let mut slow = count_mail(&mut tx, &key).await?;
+    let mut slow = v.count_mail(&mut tx, v.who(&key, taken)).await?;
     if slow.is_none() {
-        slow = count_mail(&mut tx, &me.who.account.to_string()).await?;
+        slow = v.count_mail(&mut tx, Who::Owner(me.who.account)).await?;
     }
     if let Some(wait) = slow {
         tx.commit().await?;
@@ -272,7 +266,11 @@ async fn change_email(p: Posted) -> Shown {
 }
 
 /// The digits for a new address were right. They only count in the browser that is signed in to this account.
-pub async fn finish_email(v: &Visit, digits: Tx, account: Uuid, email: &str, key: &str) -> Shown {
+pub async fn finish_email(v: &Visit, secret_key: &str, account: Uuid, email: &str, key: &str) -> Shown {
+    let mut digits = v.app.db.begin().await?;
+    if !spend(&mut digits, secret_key).await? {
+        return Ok(v.spent());
+    }
     let Some((mut tx, _)) = v.signed_in().await?.filter(|(_, who)| who.account == account) else { return Ok(v.spent()) };
     let (before, lang): (String, String) =
         sqlx::query_as("SELECT email, lang FROM accounts WHERE id = $1 FOR UPDATE").bind(account).fetch_one(&mut *tx).await?;
@@ -299,9 +297,6 @@ async fn delete(p: Posted) -> Shown {
     let mut tx = v.app.db.with_account(me.who.account).await?;
     // Everything else hangs on this row and goes with it.
     sqlx::query("DELETE FROM accounts WHERE id = $1").bind(me.who.account).execute(&mut *tx).await?;
-    for what in [Count::Password, Count::Digits] {
-        forget(&mut tx, what, &me.email.to_lowercase()).await?;
-    }
     tx.commit().await?;
     let mut page = v.message(
         StatusCode::OK,
@@ -310,6 +305,7 @@ async fn delete(p: Posted) -> Shown {
         Some(("/sign-up", v.t("Neues Konto anlegen", "Create a new account"))),
     );
     v.set(&mut page, Cookie::Session, "");
+    v.no_longer(&mut page, me.who.account);
     Ok(page)
 }
 

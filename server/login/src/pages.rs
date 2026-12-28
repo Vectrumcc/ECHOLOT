@@ -4,6 +4,7 @@
 pub mod account;
 mod goal;
 pub mod texts;
+mod tries;
 mod visit;
 
 use askama::Template;
@@ -15,13 +16,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use uuid::Uuid;
 
-use crate::db::{Count, Tx, act_as, count, count_mail, forget, reason, seen, show};
+use crate::db::{Tx, act_as, reason, seen, show};
 use crate::limits::Try;
 use crate::mail::Mail;
 use crate::secrets::{Busy, Weak, digits, hash, same, token, weak};
 use crate::{App, log};
 use goal::Goal;
 use texts::{Lang, email, masked};
+use tries::Who;
 use visit::{Cookie, Posted, Visit, html};
 
 pub fn routes() -> Router<App> {
@@ -297,6 +299,7 @@ async fn arrive(v: &Visit, mut tx: Tx, account: Uuid) -> Shown {
     tx.commit().await?;
     v.set(&mut page, Cookie::Session, &token);
     v.set(&mut page, Cookie::Mail, "");
+    v.remember(&mut page, account);
     // The one before in this browser is replaced.
     if let Some((mut tx, before)) = v.signed_in().await? {
         sqlx::query("DELETE FROM sessions WHERE id = $1").bind(before.session).execute(&mut *tx).await?;
@@ -313,12 +316,16 @@ async fn sign_in(p: Posted) -> Shown {
     let v = &p.v;
     let again = |note| Ok(v.show(StatusCode::BAD_REQUEST, &SignIn { v, note, email: p.get("email") }));
     let Some((_, key)) = email(p.get("email")) else { return again(v.no_address()) };
-    let found = match check_password(v, &key, p.get("password")).await? {
-        Ok(found) => found,
+    let mut tx = v.app.db.with_key(&key).await?;
+    let found: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT id, password FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
+    let who = v.who(&key, found.as_ref().map(|f| f.0));
+    let right = match check_password(v, tx, who, found.as_ref().map(|f| f.1.as_str()), p.get("password")).await? {
+        Ok(right) => right,
         Err(slow) => return Ok(slow),
     };
     let wrong = v.t("E-Mail oder Passwort stimmen nicht.", "E-mail or password is wrong.");
-    let Some((account, hash)) = found else { return again(wrong) };
+    let Some((account, hash)) = found.filter(|_| right) else { return again(wrong) };
 
     let mut tx = v.app.db.with_account(account).await?;
     // The password may have been changed while this one was checked. This waits for it and keeps the next change waiting.
@@ -329,28 +336,31 @@ async fn sign_in(p: Posted) -> Shown {
     arrive(v, tx, account).await
 }
 
-/// The account and its hash if the password is right. Err = the page that asks for patience. Counted before it is checked, and for every
-/// address in the same way, whether it has an account or not.
-async fn check_password(v: &Visit, key: &str, password: &str) -> Result<Result<Option<(Uuid, String)>, Response>, Broken> {
+/// Is the password right? Err = the page that asks for patience. Counted before it is checked, and for every address in the same way,
+/// whether it has an account (`hash`) or not.
+async fn check_password(
+    v: &Visit,
+    mut tx: Tx,
+    who: Who<'_>,
+    hash: Option<&str>,
+    password: &str,
+) -> Result<Result<bool, Response>, Broken> {
     let hint = v.t("Mit „Passwort vergessen“ kommst du sofort hinein.", "With “Forgotten password” you get in at once.");
-    if let Err(wait) = v.app.limits.take(Try::Password, v.from) {
+    if let Err(wait) = v.take(Try::Password, who) {
         return Ok(Err(v.slow_down(wait, hint)));
     }
-    let mut tx = v.app.db.with_key(key).await?;
-    let account: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, password FROM accounts WHERE email_key = $1").bind(key).fetch_optional(&mut *tx).await?;
-    let slow = count(&mut tx, Count::Password, key).await?;
+    let slow = v.count_password(&mut tx, who).await?;
     tx.commit().await?;
     if let Some(wait) = slow {
         return Ok(Err(v.slow_down(wait, hint)));
     }
-    if !v.app.passwords.right(password, account.as_ref().map(|a| a.1.as_str())).await? {
-        return Ok(Ok(None));
+    if !v.app.passwords.right(password, hash).await? {
+        return Ok(Ok(false));
     }
-    let mut tx = v.app.db.with_key(key).await?;
-    forget(&mut tx, Count::Password, key).await?;
+    let mut tx = v.app.db.begin().await?;
+    v.password_was_right(&mut tx, who).await?;
     tx.commit().await?;
-    Ok(Ok(account))
+    Ok(Ok(true))
 }
 
 // ---------- The six digits ----------
@@ -401,7 +411,7 @@ async fn sign_up(p: Posted) -> Shown {
     if let Some(note) = v.weak(p.get("password"), &key) {
         return again(note);
     }
-    if let Err(wait) = v.app.limits.take(Try::SignUp, v.from) {
+    if let Err(wait) = v.take(Try::SignUp, Who::Stranger(&key)) {
         return Ok(v.slow_down(wait, ""));
     }
     let password = v.app.passwords.hash(p.get("password")).await?;
@@ -409,7 +419,7 @@ async fn sign_up(p: Posted) -> Shown {
     let mut tx = v.app.db.with_key(&key).await?;
     let account: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
-    if let Some(wait) = count_mail(&mut tx, &key).await? {
+    if let Some(wait) = v.count_mail(&mut tx, v.who(&key, account)).await? {
         tx.commit().await?;
         return Ok(v.slow_down(wait, ""));
     }
@@ -430,13 +440,14 @@ async fn forgot(p: Posted) -> Shown {
     let Some((email, key)) = email(p.get("email")) else {
         return Ok(v.show(StatusCode::BAD_REQUEST, &Forgot { v, note: v.no_address(), email: p.get("email") }));
     };
-    if let Err(wait) = v.app.limits.take(Try::Mail, v.from) {
-        return Ok(v.slow_down(wait, ""));
-    }
     let mut tx = v.app.db.with_key(&key).await?;
     let account: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
-    if let Some(wait) = count_mail(&mut tx, &key).await? {
+    let who = v.who(&key, account);
+    if let Err(wait) = v.take(Try::Mail, who) {
+        return Ok(v.slow_down(wait, ""));
+    }
+    if let Some(wait) = v.count_mail(&mut tx, who).await? {
         tx.commit().await?;
         return Ok(v.slow_down(wait, ""));
     }
@@ -479,27 +490,26 @@ struct Open {
 async fn code(p: Posted) -> Shown {
     let v = &p.v;
     let Some(secret) = v.cookie(Cookie::Mail) else { return Ok(v.spent()) };
-    if let Err(wait) = v.app.limits.take(Try::Digits, v.from) {
-        return Ok(v.slow_down(wait, ""));
-    }
-    let typed: String = p.get("code").chars().filter(|c| !c.is_whitespace()).collect();
-
-    // The new password comes first: a try is not lost because it was too short, and hashing takes the same time in every case.
     let secret_key = hash(&["mail", secret]);
-    let wanted = p.get("password");
-    let new = if wanted.is_empty() {
-        None
-    } else {
-        let mut tx = v.app.db.with_key(&secret_key).await?;
-        let open: Option<(String, i32)> = sqlx::query_as("SELECT email, sent FROM mail_codes WHERE secret = $1")
+    let mut tx = v.app.db.with_key(&secret_key).await?;
+    let open: Option<(String, Option<Uuid>, i32)> =
+        sqlx::query_as("SELECT email, account_id, sent FROM mail_codes WHERE secret = $1")
             .bind(&secret_key)
             .fetch_optional(&mut *tx)
             .await?;
-        tx.commit().await?;
-        let Some((email, sent)) = open else { return Ok(v.spent()) };
-        if let Some(note) = v.weak(wanted, &email.to_lowercase()) {
-            return Ok(v.show(StatusCode::BAD_REQUEST, &Code { v, note, email: &email, password: true, again: sent < 3 }));
-        }
+    tx.commit().await?;
+    if let Err(wait) = v.take(Try::Digits, v.who("", open.as_ref().and_then(|o| o.1))) {
+        return Ok(v.slow_down(wait, ""));
+    }
+    let Some((email, _, sent)) = open else { return Ok(v.spent()) };
+
+    // The new password comes first: a try is not lost because it was too short, and hashing takes the same time in every case.
+    let wanted = p.get("password");
+    let new = if wanted.is_empty() {
+        None
+    } else if let Some(note) = v.weak(wanted, &email.to_lowercase()) {
+        return Ok(v.show(StatusCode::BAD_REQUEST, &Code { v, note, email: &email, password: true, again: sent < 3 }));
+    } else {
         Some(v.app.passwords.hash(wanted).await?)
     };
 
@@ -512,15 +522,11 @@ async fn code(p: Posted) -> Shown {
     .bind(&secret_key)
     .fetch_optional(&mut *tx)
     .await?;
+    tx.commit().await?;
     let Some(open) = open else { return Ok(v.spent()) };
-    let email_key = open.email.to_lowercase();
-    if let Some(wait) = count(&mut tx, Count::Digits, &email_key).await? {
-        tx.commit().await?;
-        return Ok(v.slow_down(wait, ""));
-    }
+    let typed: String = p.get("code").chars().filter(|c| !c.is_whitespace()).collect();
     let right = same(&hash(&["digits", secret, &typed]), open.code.as_deref().unwrap_or("none can be right"));
     if !right || (open.purpose == "password" && new.is_none()) {
-        tx.commit().await?;
         if open.tries >= 5 {
             return Ok(v.spent());
         }
@@ -528,19 +534,29 @@ async fn code(p: Posted) -> Shown {
         let page = Code { v, note, email: &open.email, password: open.purpose == "password", again: open.sent < 3 };
         return Ok(v.show(StatusCode::BAD_REQUEST, &page));
     }
-    forget(&mut tx, Count::Digits, &email_key).await?;
-    show(&mut tx, &secret_key).await?;
-    sqlx::query("DELETE FROM mail_codes WHERE secret = $1").bind(&secret_key).execute(&mut *tx).await?;
-
+    let email_key = open.email.to_lowercase();
     match (open.purpose.as_str(), open.account_id, open.password, new) {
-        ("sign-up", None, Some(password), _) => finish_sign_up(v, tx, &open.email, &email_key, &password, &open.lang).await,
-        ("password", Some(account), _, Some(password)) => finish_password(v, tx, account, &email_key, &password).await,
-        ("email", Some(account), ..) => account::finish_email(v, tx, account, &open.email, &email_key).await,
+        ("sign-up", None, Some(password), _) => {
+            finish_sign_up(v, &secret_key, &open.email, &email_key, &password, &open.lang).await
+        }
+        ("password", Some(account), _, Some(password)) => finish_password(v, &secret_key, account, &email_key, &password).await,
+        ("email", Some(account), ..) => account::finish_email(v, &secret_key, account, &open.email, &email_key).await,
         _ => Ok(v.spent()),
     }
 }
 
-async fn finish_sign_up(v: &Visit, mut tx: Tx, email: &str, key: &str, password: &str, lang: &str) -> Shown {
+/// Uses the right digits up, in the transaction that does what they were for. False = somebody was faster.
+async fn spend(tx: &mut Tx, secret_key: &str) -> sqlx::Result<bool> {
+    show(tx, secret_key).await?;
+    let gone = sqlx::query("DELETE FROM mail_codes WHERE secret = $1").bind(secret_key).execute(&mut **tx).await?;
+    Ok(gone.rows_affected() == 1)
+}
+
+async fn finish_sign_up(v: &Visit, secret_key: &str, email: &str, key: &str, password: &str, lang: &str) -> Shown {
+    let mut tx = v.app.db.begin().await?;
+    if !spend(&mut tx, secret_key).await? {
+        return Ok(v.spent());
+    }
     let account = Uuid::new_v4();
     act_as(&mut tx, account).await?;
     let made = sqlx::query(
@@ -568,8 +584,16 @@ async fn finish_sign_up(v: &Visit, mut tx: Tx, email: &str, key: &str, password:
     Ok(page)
 }
 
-async fn finish_password(v: &Visit, mut tx: Tx, account: Uuid, key: &str, password: &str) -> Shown {
-    act_as(&mut tx, account).await?;
+async fn finish_password(v: &Visit, secret_key: &str, account: Uuid, key: &str, password: &str) -> Shown {
+    // As good as knowing the password: whoever tried too often before can sign in again at once.
+    let mut tx = v.app.db.begin().await?;
+    v.password_was_right(&mut tx, v.who(key, Some(account))).await?;
+    tx.commit().await?;
+
+    let mut tx = v.app.db.with_account(account).await?;
+    if !spend(&mut tx, secret_key).await? {
+        return Ok(v.spent());
+    }
     // Only while the address still belongs to the account: digits sent to an address before are worth nothing any more.
     let changed = sqlx::query("UPDATE accounts SET password = $1 WHERE id = $2 AND email_key = $3")
         .bind(password)
@@ -581,7 +605,6 @@ async fn finish_password(v: &Visit, mut tx: Tx, account: Uuid, key: &str, passwo
         return Ok(v.spent());
     }
     sqlx::query("DELETE FROM sessions WHERE account_id = $1").bind(account).execute(&mut *tx).await?;
-    forget(&mut tx, Count::Password, key).await?;
     arrive(v, tx, account).await
 }
 
@@ -589,9 +612,6 @@ async fn finish_password(v: &Visit, mut tx: Tx, account: Uuid, key: &str, passwo
 async fn again(p: Posted) -> Shown {
     let v = &p.v;
     let Some(secret) = v.cookie(Cookie::Mail) else { return Ok(v.spent()) };
-    if let Err(wait) = v.app.limits.take(Try::Mail, v.from) {
-        return Ok(v.slow_down(wait, ""));
-    }
     let key = hash(&["mail", secret]);
     let number = digits();
     let mut tx = v.app.db.with_key(&key).await?;
@@ -604,8 +624,19 @@ async fn again(p: Posted) -> Shown {
     .bind(hash(&["digits", secret, &number]))
     .fetch_optional(&mut *tx)
     .await?;
+    let email_key = open.as_ref().map(|o| o.email.to_lowercase()).unwrap_or_default();
+    // For a new address `account_id` is who wants it, not whose it is.
+    let owner = open.as_ref().filter(|o| o.purpose == "email").and_then(|o| o.account_id);
+    let who = v.who(&email_key, open.as_ref().filter(|_| owner.is_none()).and_then(|o| o.account_id));
+    if let Err(wait) = v.take(Try::Mail, who) {
+        return Ok(v.slow_down(wait, ""));
+    }
     let Some(open) = open else { return Ok(v.spent()) };
-    if let Some(wait) = count_mail(&mut tx, &open.email.to_lowercase()).await? {
+    let mut slow = v.count_mail(&mut tx, who).await?;
+    if let (None, Some(owner)) = (slow, owner) {
+        slow = v.count_mail(&mut tx, Who::Owner(owner)).await?;
+    }
+    if let Some(wait) = slow {
         // Nothing was sent, so the old digits stay valid.
         tx.rollback().await?;
         return Ok(v.slow_down(wait, ""));

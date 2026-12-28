@@ -45,6 +45,18 @@ enum Group {
     Wide(Ipv6Addr),
 }
 
+/// The computers that count as one: with IPv6 one household has a whole /64.
+pub fn household(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(ip) => cut(ip, 64).into(),
+    }
+}
+
+fn cut(ip: Ipv6Addr, bits: u32) -> Ipv6Addr {
+    Ipv6Addr::from(u128::from(ip) >> (128 - bits) << (128 - bits))
+}
+
 const WIDE: u32 = 8;
 /// More than this is no longer remembered, so that a flood from many addresses cannot fill the memory.
 const MOST: usize = 50_000;
