@@ -7,7 +7,7 @@
 # --keep               keeps the save games of the last time (they lie in FOLDER and never touch your own ones).
 # --pictures 5         every window saves its picture every 5 seconds into FOLDER/<seat>/pictures.
 # SIZE=960x540 window size, FOLDER=/tmp/echolot-crew, SOUND=all lets all windows play sound instead of only the first,
-# PROGRAM="…/echolot.x86_64" uses an exported build. Closing the windows or Ctrl+C here ends everything.
+# PROGRAM="…/echolot.x86_64" uses a build made with "build.sh Linux test". Closing the windows or Ctrl+C here ends everything.
 # Each window counts as a computer of its own; the keys go to the window in front. Nothing leaves this computer
 # unless you open the ship's address to others: the first game listens for the home network, as "At home" always does.
 set -u
