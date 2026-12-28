@@ -32,15 +32,18 @@ public sealed class Ui_TouchOnly : Check
         var before = Loc.Lang;
         try
         {
-            foreach (var (width, height, dpi) in ((int, int, int)[])[(1280, 720, 320), (2400, 1080, 420)])
+            // The smallest phone, a usual one with its hole on the other side, and a tablet.
+            foreach (var (width, height, dpi, hole) in ((int, int, int, Cutout)[])[(1280, 720, 320, Cutout.Left), (2400, 1080, 420, Cutout.Right), (2048, 1536, 264, Cutout.Left)])
             {
                 Loc.Lang = Lang.De;
                 _where = $"{width} × {height}";
-                _bench = UiBench.Phone(Root, width, height, dpi, Cutout.Left);
+                _bench = UiBench.Phone(Root, width, height, dpi, hole);
                 _hand = new Hand(_bench);
                 await Boot();
                 await Try(MainMenu, "MainMenu");
-                foreach (var part in (Action[])[Settings, LongPages, Pause, Drawer, Log, Photo, Rest, Lobby, Join, UnderWay])
+                await Try(Language, "Language");
+                await Try(Pause, "Pause");
+                foreach (var part in (Action[])[Settings, LongPages, Drawer, Log, Photo, Rest, Lobby, Join, UnderWay])
                 {
                     await Try(() =>
                     {
@@ -141,26 +144,83 @@ public sealed class Ui_TouchOnly : Check
         Good(Lab.Asked.SequenceEqual(["again"]), "after a failure the button does not start afresh");
     }
 
+    /// <summary>Every entry a menu has. The ones without an expectation fail: nobody has thought of them here.</summary>
+    private async Task Entries(string state, IEnumerable<MenuEntry> entries, Dictionary<string, Func<Task>> expected)
+    {
+        foreach (var entry in entries)
+        {
+            Set(state);
+            var menu = Menu;
+            if (!menu.Items.Any(i => i.Id == entry.Id))
+            {
+                Good(false, $"{state}: there is no entry {entry.Id}");
+                continue;
+            }
+            if (!Press(menu.EntryOf(entry.Id), $"{state}, {entry.Id}")) continue;
+            if (entry.Disabled) Good(Ui.TopScreen == menu && menu.Open is null, $"{state}: {entry.Id} does something although it is pale");
+            else if (!expected.TryGetValue(entry.Id, out var check)) Good(false, $"{state}: nobody has said what {entry.Id} has to do");
+            else await check();
+        }
+    }
+
+    /// <summary>The entry has opened a page, from which the way back leads to the entries again.</summary>
+    private Func<Task> Page(string what) => () =>
+    {
+        Good(Menu.Open is not null, $"{what}: no page");
+        Leave(what);
+        Good(Ui.TopScreen is Shell { Open: null }, $"{what}: the way back does not lead to the entries");
+        return Task.CompletedTask;
+    };
+
+    /// <summary>The entry asks first: "no" does nothing, "yes" does it.</summary>
+    private Func<Task> Asks(string id, params string[] asked) => async () =>
+    {
+        var question = Hand.All<UiButton>(Menu.Open!);
+        Good(Lab.Asked.Count == 0 && question.Count == 2, $"{id} does not ask first");
+        Press(question[1], $"{id}: cancel");
+        Good(Menu.Open is null && Lab.Asked.Count == 0, $"{id}: cancel does not close the question");
+        // Only at the end of a frame the engine throws away the page that has been closed; until then it takes the finger.
+        await NextFrame();
+        Press(Menu.EntryOf(id), id);
+        Press(Hand.All<UiButton>(Menu.Open!)[0], $"{id}: yes");
+        Does(id, asked);
+    };
+
+    private void Does(string id, params string[] asked)
+    {
+        _bench.Frames(150);
+        Good(Lab.Asked.SequenceEqual(asked), $"{id} leads to {string.Join(' ', Lab.Asked)} instead of {string.Join(' ', asked)}");
+    }
+
     private async Task MainMenu()
     {
-        foreach (var (id, asked) in ((string, string)[])[("continue", "continue"), ("new", "new"), ("free", "free"), ("quit", "quit")])
+        Dictionary<string, Func<Task>> expected = new()
         {
-            Set("menu");
-            Press(Menu.EntryOf(id), id);
-            if (id is "new" or "free")
+            ["continue"] = () =>
             {
-                var question = Hand.All<UiButton>(Menu.Open!);
-                Good(Lab.Asked.Count == 0 && question.Count == 2, $"{id} does not ask first");
-                Press(question[1], $"{id}: cancel");
-                Good(Menu.Open is null && Lab.Asked.Count == 0, $"{id}: cancel does not close the question");
-                // Only at the end of a frame the engine throws away the page that has been closed; until then it takes the finger.
-                await NextFrame();
-                Press(Menu.EntryOf(id), id);
-                Press(Hand.All<UiButton>(Menu.Open!)[0], $"{id}: yes");
-            }
-            _bench.Frames(150);
-            Good(Lab.Asked.SequenceEqual([asked]), $"{id} leads to {string.Join(' ', Lab.Asked)}");
-        }
+                Does("continue", "continue");
+                return Task.CompletedTask;
+            },
+            ["new"] = Asks("new", "new"),
+            ["free"] = Asks("free", "free"),
+            ["quit"] = () =>
+            {
+                Does("quit", "quit");
+                return Task.CompletedTask;
+            },
+            ["crew"] = Page("crew"),
+            ["settings"] = Page("settings"),
+            ["controls"] = Page("controls"),
+            ["credits"] = Page("credits"),
+        };
+        await Entries("menu", MenuTexts.Main(new SaveSummary("", "", false)), expected);
+        // Nothing is saved, so nothing can be lost.
+        expected["new"] = () =>
+        {
+            Does("new", "new");
+            return Task.CompletedTask;
+        };
+        await Entries("menu1", MenuTexts.Main(null), expected);
     }
 
     private void Settings()
@@ -198,16 +258,36 @@ public sealed class Ui_TouchOnly : Check
             }
             else
             {
-                foreach (var button in Hand.All<UiButton>(control))
+                var options = Hand.All<UiButton>(control);
+                Good(options.Count == ((ChoiceRow)row).Options.Count, $"\"{row.Label}\" shows {options.Count} choices");
+                // The one that is chosen already comes last.
+                for (var i = 1; i <= options.Count; i++)
                 {
-                    if (Value(row) == before && !button.Checked) Press(button, $"\"{row.Label}\", {button.Label}");
+                    var option = ((int)before + i) % options.Count;
+                    Press(options[option], $"\"{row.Label}\", {options[option].Label}");
+                    Good(Value(row) == option && options[option].Checked, $"\"{row.Label}\", {options[option].Label}: a tap chooses number {Value(row)}");
                 }
+                continue;
             }
             Good(Value(row) != before, $"\"{row.Label}\" does not change with the finger");
         }
         Good(Echolot.Core.Settings.Load(G.Storage).Resolution == G.Settings.Resolution, "settings are not stored");
         Leave("settings");
         Good(Menu.Open is null, "the way back does not close the settings");
+    }
+
+    private async Task Language()
+    {
+        Set("menu");
+        Press(Menu.EntryOf("settings"), "settings");
+        foreach (var (label, english) in ((string, bool)[])[("English", true), ("Deutsch", false)])
+        {
+            Press(Labelled(label), $"the language {label}");
+            // The change is put off to the end of the frame, and the page comes back in the other language.
+            await NextFrame(2);
+            _bench.Frames(20);
+            Good(Loc.En == english && Ui.TopScreen is Shell { Open: not null }, $"a tap on {label} does not change the language");
+        }
     }
 
     private static double Value(SettingRow row) => row switch { RangeRow r => r.Get(), ChoiceRow c => c.Get(), _ => 0 };
@@ -229,7 +309,8 @@ public sealed class Ui_TouchOnly : Check
 
     private void ToTheEnd(ScrollArea area, string what)
     {
-        Good(area.Range > 0, $"{what} is expected to be longer than the screen");
+        // On a tablet a page may fit.
+        Good(area.Range > 0 || Ui.Metrics.Height > 500 * Dp, $"{what} is expected to be longer than the screen");
         var place = area.GetGlobalRect();
         for (var i = 0; i < 300 && area.At < area.Range - 1; i++)
         {
@@ -239,7 +320,7 @@ public sealed class Ui_TouchOnly : Check
         Good(area.At >= area.Range - 1, $"the end of {what} cannot be reached: {area.At} of {area.Range}");
     }
 
-    private void Pause()
+    private async Task Pause()
     {
         foreach (var (id, open) in ((string, Type)[])[("map", typeof(MapScreen)), ("log", typeof(LogScreen)), ("photo", typeof(PhotoScreen))])
         {
@@ -252,23 +333,39 @@ public sealed class Ui_TouchOnly : Check
             GoOut(id);
             Good(!G.Paused, $"after {id} the game does not go on");
         }
-        Set("pause");
-        Press(Menu.EntryOf("resume"), "continue");
-        Good(!Ui.MenuOpen, "\"continue\" does not close the pause");
-        foreach (var id in (string[])["settings", "controls"])
+        foreach (var state in (string[])["pause", "crewpause"])
         {
-            Set("pause");
-            Press(Menu.EntryOf(id), $"pause, {id}");
-            Good(Menu.Open is not null, $"pause, {id}: no page");
-            Leave($"pause, {id}");
-            Good(Ui.TopScreen is Shell { Open: null }, $"pause, {id}: the way back does not lead to the entries");
-        }
-        foreach (var (id, asked) in ((string, string[])[])[("menu", ["save", "leave"]), ("quit", ["save", "quit"])])
-        {
-            Set("pause");
-            Press(Menu.EntryOf(id), $"pause, {id}");
-            if (Menu.Open is { } question) Press(Hand.All<UiButton>(question)[0], $"pause, {id}: yes");
-            Good(Lab.Asked.SequenceEqual(asked), $"pause, {id}: {string.Join(' ', Lab.Asked)}");
+            var crew = state == "crewpause";
+            Set(state);
+            Func<Task> Opens(string id, Type screen) => () =>
+            {
+                Good(Ui.TopScreen?.GetType() == screen, $"{state}, {id}: {Ui.TopScreen} is open");
+                GoOut(id);
+                return Task.CompletedTask;
+            };
+            await Entries(state, MenuTexts.Pause(G.Mode, crew), new()
+            {
+                ["resume"] = () =>
+                {
+                    Good(!Ui.MenuOpen, $"{state}: \"continue\" does not close the menu");
+                    return Task.CompletedTask;
+                },
+                ["map"] = Opens("map", typeof(MapScreen)),
+                ["log"] = Opens("log", typeof(LogScreen)),
+                ["photo"] = Opens("photo", typeof(PhotoScreen)),
+                ["crew"] = Page($"{state}, crew"),
+                ["settings"] = Page($"{state}, settings"),
+                ["controls"] = Page($"{state}, controls"),
+                ["menu"] = Asks("menu", "save", "leave"),
+                ["leave"] = async () =>
+                {
+                    var left = false;
+                    G.Crew!.Left = () => left = true;
+                    await Asks("leave")();
+                    Good(left, "\"leave the ship\" does not leave it");
+                },
+                ["quit"] = Asks("quit", "save", "quit"),
+            });
         }
     }
 
@@ -387,19 +484,49 @@ public sealed class Ui_TouchOnly : Check
             var map = ToTheSun();
             if (!await Choose(map, planet)) continue;
             seen.Add(planet);
+            Destinations(map);
             var moons = Core.World.Bodies.All.Where(b => planet != "sun" && b.Parent == planet).Select(b => b.Id).ToList();
             if (moons.Count == 0) continue;
             if (map.LevelId == "sun" && PlaceOf(map, planet) is { } place) _hand.Tap(place);
             await Drawn();
             Good(map.LevelId == planet, $"map: a second tap on {planet} does not lead to its moons");
             if (map.LevelId != planet) continue;
-            foreach (var moon in moons) if (await Choose(map, moon)) seen.Add(moon);
+            foreach (var moon in moons)
+            {
+                if (!await Choose(map, moon)) continue;
+                seen.Add(moon);
+                Destinations(map);
+            }
             Press(Find(Ui.TopScreen, b => b.Kind == UiButton.Look.Crumb), $"the way back from {planet}");
             Good(map.LevelId == "sun", $"map: from the moons of {planet} the way back leads to {map.LevelId}");
         }
         var missing = Core.World.Bodies.All.Where(b => !seen.Contains(b.Id)).Select(b => b.Id).ToArray();
         Good(missing.Length == 0, "not reached on the map: " + string.Join(' ', missing));
+        Good(_destinations > 25, $"only {_destinations} destinations were there");
+        _destinations = 0;
         await Course();
+    }
+
+    private int _destinations;
+
+    /// <summary>Everywhere the chosen body can be travelled to.</summary>
+    private void Destinations(SystemMap map)
+    {
+        var panel = Hand.All<MapPanel>(Ui.TopScreen!)[0];
+        var (body, count) = (map.Selected, map.Info.Destinations.Count);
+        for (var i = 0; i < count; i++)
+        {
+            var place = map.Info.Destinations[i];
+            var blocks = Hand.All<DestinationsBlock>(panel);
+            if (blocks.Count != 1 || blocks[0].Buttons.Count != count)
+            {
+                Good(false, $"{body}: the panel shows other destinations than there are");
+                return;
+            }
+            Press(blocks[0].Buttons[i], $"{body}: the destination {place.Name}");
+            Good(map.Info.Place == place.Id && map.Selected == body, $"{body}: a tap on {place.Name} chooses {map.Info.Place} of {map.Selected}");
+            _destinations++;
+        }
     }
 
     private SystemMap ToTheSun()
@@ -411,7 +538,7 @@ public sealed class Ui_TouchOnly : Check
         return map;
     }
 
-    /// <summary>Every destination of a body can be chosen, and the button sets the course.</summary>
+    /// <summary>The button sets the course to the destination that was chosen last.</summary>
     private async Task Course()
     {
         Set("mapfree");
@@ -420,12 +547,7 @@ public sealed class Ui_TouchOnly : Check
         var map = ToTheSun();
         Good(await Choose(map, "mars"), "Mars cannot be chosen");
         var panel = Hand.All<MapPanel>(Ui.TopScreen!)[0];
-        for (var i = 0; i < map.Info.Destinations.Count; i++)
-        {
-            var place = map.Info.Destinations[i];
-            Press(Hand.All<DestinationsBlock>(panel)[0].Buttons[i], $"the destination {place.Name}");
-            Good(map.Info.Place == place.Id, $"the destination {place.Name} is not chosen");
-        }
+        Destinations(map);
         var last = map.Info.Destinations[^1];
         Press(Find(panel, b => b.Kind == UiButton.Look.Go), "the button that sets the course");
         Good(map.Info.Open && travel is { Body: "mars" } && travel.Place == last.Id && !Ui.MenuOpen, $"the course leads to {travel} ({map.Info.Advice})");

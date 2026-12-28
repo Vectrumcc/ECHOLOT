@@ -83,7 +83,7 @@ public sealed class Ui_Finger : Check
     /// <summary>Every entry of the main menu can be tapped and leads somewhere; every page has a way back.</summary>
     private void Entries()
     {
-        foreach (var id in (string[])["continue", "new", "crew", "free", "settings", "controls", "credits", "quit"])
+        foreach (var id in MenuTexts.Main(new SaveSummary("", "", false)).Select(e => e.Id))
         {
             Set("menu");
             var entry = Menu.EntryOf(id);
@@ -189,15 +189,15 @@ public sealed class Ui_Finger : Check
 
     private void Pause()
     {
-        Set("pause");
-        foreach (var id in (string[])["resume", "map", "log", "photo", "settings", "controls", "menu", "quit"])
+        foreach (var state in (string[])["pause", "crewpause"])
+        foreach (var id in MenuTexts.Pause("flight", state == "crewpause").Select(e => e.Id))
         {
-            Set("pause");
+            Set(state);
             var entry = Menu.EntryOf(id);
-            Good(Hand.Seen(entry).IsEqualApprox(entry.GetGlobalRect()) && _bench.Ui.Metrics.Safe.Grow(1).Encloses(entry.GetGlobalRect()), $"pause: {id} cannot be seen completely");
+            Good(Hand.Seen(entry).IsEqualApprox(entry.GetGlobalRect()) && _bench.Ui.Metrics.Safe.Grow(1).Encloses(entry.GetGlobalRect()), $"{state}: {id} cannot be seen completely");
             var menu = Menu;
             _hand.Tap(entry);
-            Good(id is "resume" ? _bench.Ui.TopScreen is null : _bench.Ui.TopScreen != menu || menu.Open is not null, $"pause: {id} does nothing");
+            Good(id is "resume" ? _bench.Ui.TopScreen is null : _bench.Ui.TopScreen != menu || menu.Open is not null, $"{state}: {id} does nothing");
         }
     }
 

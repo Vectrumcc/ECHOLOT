@@ -93,4 +93,5 @@ public sealed class TouchTarget
 /// <summary>Where an action can be touched now.</summary>
 /// <param name="Name">Of the target, "stick" or "view".</param>
 /// <param name="InDrawer">One tap away: the zone is that of the button that opens the drawer.</param>
-public readonly record struct TouchPlace(string Name, Zone Zone, bool Enabled, bool InDrawer);
+/// <param name="Kind">What a finger does there; stick and view are held.</param>
+public readonly record struct TouchPlace(string Name, Zone Zone, bool Enabled, bool InDrawer, TouchKind Kind);

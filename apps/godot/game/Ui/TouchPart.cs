@@ -39,6 +39,7 @@ public sealed partial class TouchPart(TouchControls controls, bool clear) : Part
         QueueRedraw();
     }
 
+    internal bool Draws(TouchTarget t) => Clear(t) == clear;
     private static bool Clear(TouchTarget t) => t.Hot || t.Spot is TouchSpot.Action or TouchSpot.Wide or TouchSpot.Drawer or TouchSpot.Call;
 
     public override void _Draw()

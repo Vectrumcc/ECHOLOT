@@ -207,6 +207,18 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>Lower edge of what stands there about the goal, px.</summary>
     internal float GoalBottom => _goal.Bottom;
 
+    /// <summary>What draws this control, for checks; null = nothing does.</summary>
+    internal Part? DrawnBy(string name)
+    {
+        if (name == "stick") return _touchStick;
+        foreach (var t in Touch.Shown)
+        {
+            if (t.Name != name) continue;
+            return t.Spot == TouchSpot.Subtitle ? _subtitle : _touchClear.Draws(t) ? _touchClear : _touchQuiet;
+        }
+        return null;
+    }
+
     /// <summary>A short vibration of the phone.</summary>
     private void Feel(TouchFeel what)
     {

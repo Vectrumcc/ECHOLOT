@@ -29,7 +29,7 @@ public sealed class ReachTests(ITestOutputHelper output)
             g.Input.TouchDevice = true;
             _controls.Fit(TouchPlan.Of(1280, 720, ScreenShape.Bench(1280, 720, 320, Cutout.Left), 1, false), null);
             c.Bench.Ui.Shown = _ui;
-            // The bench dives in a ball of its own, for which there are no controls. Ui_StoryByTouch has the real capsule; its controls do not ask who is in it.
+            // The bench dives in a ball of its own, for which there are no controls. Ui_StoryByTouch has the real capsule, TouchCrewTests.Capsule_… the one with a crew.
             Reach = new TouchReach(g, _controls, c.Story, bot) { Blind = () => g.Mode == "dive" };
         }
 

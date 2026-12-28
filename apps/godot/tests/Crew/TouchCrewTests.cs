@@ -18,9 +18,9 @@ public class TouchCrewTests
         public readonly UiState Ui;
         public GameInput Input => B.G.Input;
 
-        public Bench(int me = 0, double alt = 9e5, bool left = false)
+        public Bench(int me = 0, double alt = 9e5, bool left = false, bool dive = false)
         {
-            B = new PartBench(3, me, alt: alt);
+            B = new PartBench(3, me, body: dive ? "europa" : "moon", alt: alt, dive: dive);
             Ui = new UiState(B.G);
             T = new TouchControls(B.G, Ui);
             Input.TouchDevice = true;
@@ -88,6 +88,44 @@ public class TouchCrewTests
         Assert.Null(b.Of("call3"));
         // The wheel of the desktop never opens.
         Assert.Equal(0, b.Input.Held("phrase"));
+    }
+
+    /// <summary>The bots of ReachTests dive in a ball of their own, for which there are no controls; so the real capsule with a crew is looked at here.</summary>
+    [Fact]
+    public void Capsule_SteersAndCallsWithACrew()
+    {
+        foreach (var me in new[] { 0, 1 })
+        {
+            var b = new Bench(me, dive: true);
+            b.B.GoDown();
+            b.Frame();
+            Assert.Equal("dive", b.B.G.Mode);
+            foreach (var action in new[] { "forward", "back", "left", "right", "up", "down", "boost", "brake", "aim" })
+            {
+                Assert.True(b.T.Find(action) is { Enabled: true, InDrawer: false, Kind: TouchKind.Hold or TouchKind.Stay }, $"{me}: {action} cannot be held");
+            }
+            foreach (var action in new[] { "mark", "phrase" }) Assert.True(b.T.Find(action) is { Enabled: true, InDrawer: false }, $"{me}: no {action}");
+            TouchControlsTests.Apart(b.T, Dp, "crew under the ice");
+            // And they do it: climbing while steering, then a mark and a call.
+            b.Down(1, "up");
+            b.Input.Touch.FingerDown(0);
+            b.T.Down(0, b.T.Plan.StickRest.MiddleX, b.T.Plan.StickRest.MiddleY);
+            b.T.Move(0, b.T.Plan.StickRest.MiddleX, b.T.Plan.StickRest.MiddleY - 45 * Dp);
+            b.Frame();
+            Assert.True(b.Input.Held("up") == 1 && b.Input.Held("forward") > 0.3, $"{me}: up {b.Input.Held("up")}, forward {b.Input.Held("forward")}");
+            b.Up(0);
+            b.Up(1);
+            b.Frame();
+            Assert.Equal(0, b.Input.Held("up") + b.Input.Held("forward"));
+            b.Down(0, "mark");
+            Assert.True(b.Input.Pressed("mark"));
+            b.Up(0);
+            b.Frame();
+            b.Tap("phrase");
+            b.Frame();
+            b.Tap("call3");
+            Assert.Equal([3], b.Calls());
+        }
     }
 
     [Fact]

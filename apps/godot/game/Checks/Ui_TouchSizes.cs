@@ -21,7 +21,7 @@ public sealed class Ui_TouchSizes : UiPages
     private static readonly string[] NotInTheGame = ["glyphs"];
 
     private readonly HashSet<string> _known = [];
-    private int _texts, _pages, _targets;
+    private int _texts, _pages, _parts, _targets;
 
     protected override async Task Run()
     {
@@ -50,19 +50,43 @@ public sealed class Ui_TouchSizes : UiPages
         {
             Loc.Lang = before;
         }
-        GD.Print($"{_pages} pages with {_texts} texts and {_targets} things to press looked at");
+        GD.Print($"{_pages} pages in {_parts} parts with {_texts} texts and {_targets} things to press looked at");
         Expect(_texts > 3000 * screens.Length && _targets > 2000 * screens.Length, "too little was seen, the check does not work");
     }
 
+    /// <summary>What is scrolled away is looked at as well, part by part. Whatever can be pressed has to be seen completely in one of them.</summary>
     private protected override async Task Look(UiBench bench, string where)
     {
+        _pages++;
+        await Part(bench, where);
+        foreach (var area in Hand.All<ScrollArea>(bench.Ui))
+        {
+            if (area.Range <= 0 || !UiBench.Shown(area)) continue;
+            var (before, step) = (area.At, 0.7f * (area.Size.Y - area.Soft));
+            var hidden = Hand.All<Control>(area.Body).FindAll(c => c.MouseFilter == Control.MouseFilterEnum.Stop);
+            for (var at = 0f; ; at += step)
+            {
+                area.At = at;
+                if (area.At != before) await Part(bench, where);
+                hidden.RemoveAll(c => Hand.Seen(c).Grow(1).Encloses(c.GetGlobalRect()));
+                if (area.At >= area.Range) break;
+            }
+            foreach (var control in hidden) Report(where, $"{UiBench.NameOf(control)} is nowhere seen completely");
+            area.At = before;
+        }
+    }
+
+    /// <summary>What can be seen right now.</summary>
+    private async Task Part(UiBench bench, string where)
+    {
+        _parts++;
         var texts = bench.Uncovered(await bench.Look());
         var targets = bench.Targets();
-        _pages++;
         _texts += texts.Count;
         _targets += targets.Count;
         if (texts.Count == 0) Report(where, "nothing to be seen");
         foreach (var problem in bench.Problems(texts)) Report(where, problem);
+        foreach (var target in targets) if (target.On is null && UiBench.Hidden(bench.Ui, target.Name) is { } why) Report(where, $"{target.Name} {why}");
         var dp = bench.Ui.Metrics.Dp;
         Letters(texts, dp, bench.Ui.State.Spoken ?? "", where);
         Sides(targets, bench.Ui.Metrics.Safe, dp, where);

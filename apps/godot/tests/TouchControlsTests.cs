@@ -79,6 +79,30 @@ public class TouchControlsTests
             Frame();
         }
 
+        /// <summary>Under the ice, once the capsule can be steered.</summary>
+        public void Swim()
+        {
+            var dive = G.Add(new Dive(G, () => GameTask.FromResult(Crew.PartBench.SmoothIce())));
+            G.Warn = (what, e) => Assert.Fail($"{what}: {e}");
+            dive.Init();
+            // Beside the ship on Europa: from elsewhere the water would be put away again at once.
+            G.SetRef("europa");
+            G.Ship.Pos = new DVec3(0, 0, G.World.Ref.R + 5);
+            G.Ship.Vel = DVec3.Zero;
+            var begun = dive.Begin();
+            G.Tasks.Run();
+            for (var i = 0; i < 3000 && dive.Phase != DivePhase.Water; i++) G.Step(1 / 30.0);
+            Assert.Null(begun.Error);
+            Assert.Equal(("dive", DivePhase.Water), (G.Mode, dive.Phase));
+            Frame();
+        }
+
+        public void Travel()
+        {
+            Assert.True(G.Get<Cruise>("cruise")!.Start(new TravelTarget("mars")));
+            Frame();
+        }
+
         public void Autoland()
         {
             (G.Terrain, G.SurfaceId) = (new Flat(), "moon");
@@ -892,7 +916,7 @@ public class TouchControlsTests
         foreach (var (w, h, dpi) in new[] { (2400, 1080, 420), (1280, 720, 320), (1600, 720, 280), (3120, 1440, 560), (2560, 1600, 320), (2048, 1536, 264) })
         foreach (var left in new[] { false, true })
         foreach (var size in new[] { Settings.SmallestTouch, 1, Settings.LargestTouch })
-        foreach (var what in new[] { "space", "ground", "landed", "foot", "drawer", "talk" })
+        foreach (var what in new[] { "space", "ground", "landed", "foot", "dive", "cruise", "drawer", "talk" })
         {
             var b = new Bench(left, size, w, h, dpi);
             var where = $"{w}x{h}@{dpi} lefthanded {left} size {size} {what}";
@@ -903,7 +927,9 @@ public class TouchControlsTests
             }
             if (what == "landed") b.G.Ship.Landed = true;
             if (what == "foot") b.Walk();
-            if (what is "ground" or "foot" or "talk") b.G.Get<Scan>("scan")!.Fight = true;
+            if (what == "dive") b.Swim();
+            if (what == "cruise") b.Travel();
+            if (what is "ground" or "foot" or "dive" or "talk") b.G.Get<Scan>("scan")!.Fight = true;
             if (what is "landed" or "foot" or "talk") b.Ui.Prompt("interact", "Von LOT zurückholen lassen", new PromptOpts("F", 0.3));
             if (what == "talk")
             {
@@ -917,6 +943,8 @@ public class TouchControlsTests
                 b.Up(0);
                 b.Frame();
             }
+            if (what == "dive") Assert.All(new[] { "up", "down", "boost", "brake", "rollRight", "scan" }, name => Assert.True(b.Shows(name), $"{where}: no {name}"));
+            if (what == "cruise") Assert.True(b.Shows("cruise"), $"{where}: no way to end the cruise");
             Apart(b.T, dpi / 160.0, where);
         }
     }
