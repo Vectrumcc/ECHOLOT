@@ -54,6 +54,10 @@ public sealed class MenuActions
     public Crew.CrewMemory Memory { get; init; } = new();
     /// <summary>Another way to the net (tests).</summary>
     public Func<Crew.Net.NetWay, Crew.Net.INet>? OpenNet { get; init; }
+    /// <summary>Who plays, and whether they may. Null = this game knows no accounts; only builds for tests have such games.</summary>
+    public Account.IAccount? Account { get; init; }
+    /// <summary>Opens a page in the browser of the computer.</summary>
+    public Action<string>? OpenBrowser { get; init; }
     /// <summary>Closes the program.</summary>
     public Action? Quit { get; set; }
 }

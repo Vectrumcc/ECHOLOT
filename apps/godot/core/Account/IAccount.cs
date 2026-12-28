@@ -65,8 +65,6 @@ public interface IAccount
     int Version { get; }
     /// <summary>Of whoever is signed in, masked by the service. Empty = nobody.</summary>
     string Email { get; }
-    /// <summary>Where the pages of the account are.</summary>
-    Uri Address { get; }
     /// <summary>What the browser has to open while the player signs in there.</summary>
     string Link { get; }
     void Do(Wish wish);

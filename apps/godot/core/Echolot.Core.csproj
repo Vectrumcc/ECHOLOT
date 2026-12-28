@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Echolot.Tests" />
+    <InternalsVisibleTo Include="Echolot" Condition="'$(NoTests)' != 'true'" />
     <EmbeddedResource Include="World/Data/*.json" LogicalName="%(Filename)%(Extension)" />
     <!-- The texts of the story: one source for both versions, read where it stands. -->
     <EmbeddedResource Include="../../web/src/story/lines.json" LogicalName="lines.json" />

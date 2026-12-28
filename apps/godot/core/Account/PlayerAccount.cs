@@ -120,8 +120,6 @@ public sealed class PlayerAccount : IAccount, IDisposable
         }
     }
 
-    public Uri Address => _api.Address;
-
     public void Do(Wish wish)
     {
         lock (_gate) _wishes.Enqueue(wish);
