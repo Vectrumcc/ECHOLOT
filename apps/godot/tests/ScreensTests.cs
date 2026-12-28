@@ -520,6 +520,35 @@ public class ScreensTests : IDisposable
         Near(2 * Math.Atan(12 / 14.0) / MathX.Deg, g.View.Fov, 1e-9);
     }
 
+    [Fact]
+    public void PhotoCamera_WithTwoFingers_ThePictureFollowsThem()
+    {
+        var g = new GameCore(new MemoryStorage(), 1);
+        g.View.Pos = new DVec3(0, 0, 2e6);
+        var camera = new PhotoCamera(g);
+        // In parts of the height of the picture, from the middle to the right and down.
+        (double X, double Y) See(DVec3 p)
+        {
+            for (var i = 0; i < 300; i++) camera.Tick(1 / 60.0);
+            var local = (p - g.View.Pos).Rotate(g.View.Quat.Inverse());
+            var tall = 2 * Math.Tan(g.View.Fov * MathX.Deg / 2) * -local.Z;
+            return (local.X / tall, -local.Y / tall);
+        }
+        See(default);
+        var thing = g.View.Pos.AddScaled(new DVec3(0, 0, -1).Rotate(g.View.Quat), 6);
+        var (x, y) = See(thing);
+        Assert.Equal(0, Math.Abs(x) + Math.Abs(y), 1e-6);
+        camera.Shift(0.1, 0.05);
+        (x, y) = See(thing);
+        Assert.Equal(0.1, x, 1e-3);
+        Assert.Equal(0.05, y, 1e-3);
+        // Twice as far apart, twice as large.
+        camera.Pinch(2);
+        (x, y) = See(thing);
+        Assert.Equal(0.2, x, 1e-3);
+        Assert.Equal(0.1, y, 1e-3);
+    }
+
     // ---------- Loading screen ----------
 
     [Fact]

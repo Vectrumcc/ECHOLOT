@@ -14,6 +14,8 @@ public sealed partial class MapCanvas : Control, IMapCanvas
     private readonly Dictionary<int, Letters> _text = [], _medium = [];
     private Vector2[] _points = new Vector2[256];
     private float _alpha = 1, _px = 1, _rem = 16;
+    /// <summary>With fingers the pictures are small, but not the letters.</summary>
+    private int _least = 1;
 
     public MapCanvas(SystemMap map)
     {
@@ -27,6 +29,7 @@ public sealed partial class MapCanvas : Control, IMapCanvas
         Size = new Vector2(m.Width, m.Height);
         _rem = m.Rem;
         _px = Mathf.Max(1, m.Rem / 16);
+        _least = m.Touch ? m.Font(0) : 1;
         _text.Clear();
         _medium.Clear();
     }
@@ -44,7 +47,7 @@ public sealed partial class MapCanvas : Control, IMapCanvas
     private Letters Font(double size, bool medium)
     {
         var fonts = medium ? _medium : _text;
-        var px = Mathf.Max(1, Mathf.RoundToInt((float)size));
+        var px = Mathf.Max(_least, Mathf.RoundToInt((float)size));
         if (!fonts.TryGetValue(px, out var letters)) fonts[px] = letters = new Letters(medium ? Style.Medium : Style.Text, px);
         return letters;
     }

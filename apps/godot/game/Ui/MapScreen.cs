@@ -11,7 +11,8 @@ public sealed partial class MapScreen : MenuScreen
     private readonly SystemMap _map;
     private readonly MapCanvas _canvas;
     private readonly MapPanel _panel;
-    private readonly UiButton _crumb;
+    private readonly UiButton _crumb, _way;
+    private readonly PictureHand _hand = new();
     private Letters _title = null!, _date = null!, _legend = null!;
     private readonly List<List<FlowLine>> _legendLines = [];
     private string _level = "";
@@ -26,17 +27,32 @@ public sealed partial class MapScreen : MenuScreen
         AddChild(new Overlay(this));
         AddChild(_crumb = new UiButton(UiButton.Look.Crumb, SystemMap.BackLabel, () => _map.Go("sun")));
         AddChild(_panel = new MapPanel(_map));
+        AddChild(_way = new UiButton(UiButton.Look.Back, "", Leave) { Visible = false });
     }
 
     /// <summary>For tests.</summary>
     public SystemMap Map => _map;
 
+    /// <summary>The way back, for a finger: from the moons to the Sun, from there to the game.</summary>
+    private void Leave()
+    {
+        GameUi.SoundOf(this)?.UiBack();
+        if (!Back()) CloseSelf?.Invoke();
+    }
+
     protected override void Arrange()
     {
+        _way.Visible = M.Touch;
+        if (M.Touch)
+        {
+            ArrangeTouch();
+            return;
+        }
         _title = new Letters(Style.Big, M.Font(2.7f));
         _date = new Letters(Style.Text, M.Font(1));
         _legend = new Letters(Style.Text, M.Font(0.9f));
         _canvas.Fit(M);
+        _crumb.Rename(SystemMap.BackLabel);
         _crumb.Fit(M);
         _crumb.Position = new Vector2(M.Edge, 0.9f * M.Edge + (2.7f + 0.35f + 1.45f + 0.9f) * M.Rem).Round();
         _panel.Fit(M);
@@ -55,6 +71,12 @@ public sealed partial class MapScreen : MenuScreen
             var (about, selectKey, select, enterKey, enter, posts) = _map.Legend;
             var width = M.Width - (M.Narrow ? 23 : 27) * M.Rem;
             _legendLines.Clear();
+            if (M.Touch)
+            {
+                LayTouch();
+                Redraw();
+                return;
+            }
             _legendLines.Add(RichText.Layout(about, width, _legend, rich: false));
             _legendLines.Add(RichText.Layout([new TextPiece(selectKey, true), new TextPiece(select, false), new TextPiece(enterKey, true), new TextPiece(enter, false)], width, _legend));
             if (posts is not null) _legendLines.Add(RichText.Layout(posts, width, _legend, rich: false));
@@ -73,7 +95,9 @@ public sealed partial class MapScreen : MenuScreen
     public override void Tick(float real)
     {
         base.Tick(real);
-        _map.Tick(real, M.Width, M.Height, M.Rem, _panel.Size.X);
+        if (M.Touch) _map.Tick(real, _room, M.Rem, 0.55 * M.Target);
+        else _map.Tick(real, M.Width, M.Height, M.Rem, _panel.Size.X);
+        _panel.Tick(real);
         Follow();
         _canvas.QueueRedraw();
     }
@@ -89,6 +113,12 @@ public sealed partial class MapScreen : MenuScreen
 
     public override void _GuiInput(InputEvent e)
     {
+        if (Tap.Of(e))
+        {
+            // Fingers come through _Input, because there may be two.
+            AcceptEvent();
+            return;
+        }
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown, Pressed: true } wheel:
@@ -149,6 +179,11 @@ public sealed partial class MapScreen : MenuScreen
         public override void _Draw()
         {
             var m = _s.M;
+            if (m.Touch)
+            {
+                _s.DrawTouch(this);
+                return;
+            }
             float x = m.Edge, y = 0.9f * m.Edge;
             Pen.Text(this, _s._title, x, _s._title.Baseline(y, 2.7f * m.Rem), _s._map.Title, Style.Ink, Halo.None);
             Pen.Text(this, _s._date, x, _s._date.Baseline(y + 3.05f * m.Rem, 1.45f * m.Rem), _s._map.Date, Style.Dim, Halo.None);
@@ -174,6 +209,12 @@ public sealed partial class MapPanel : Control
     private List<FlowLine> _advice = [];
     private Metrics _m;
     private float _left, _inner, _adviceTop;
+    /// <summary>What lies above the first line, below the last one and on the right.</summary>
+    private float _over, _under, _aside;
+
+    /// <summary>With fingers, on a small phone, name and picture are smaller.</summary>
+    private float Heading => _m is { Touch: true, Low: true } ? 1.9f : 2.7f;
+    private float Picture => _m is { Touch: true, Low: true } ? 3.9f : 5.6f;
 
     public MapPanel(SystemMap map)
     {
@@ -187,13 +228,19 @@ public sealed partial class MapPanel : Control
     {
         _m = m;
         var narrow = m.Narrow;
-        Size = new Vector2(Mathf.Round((narrow ? 20 : 23) * m.Rem), m.Height);
+        // Its ground reaches under the camera hole and the bar for gestures, but not what stands on it.
+        (_aside, _over, _under) = m.Touch ? (m.Width - m.Safe.End.X + m.Edge, m.Safe.Position.Y + m.Edge, m.Height - m.Safe.End.Y + m.Edge) : (m.Edge, 0.9f * m.Edge, m.Edge);
+        _area.Fade = m.Touch;
+        Size = new Vector2(Mathf.Round((narrow ? m.Touch ? 18.4f : 20 : 23) * m.Rem + (m.Touch ? _aside - m.Edge : 0)), m.Height);
         Position = new Vector2(m.Width - Size.X, 0);
         _left = Mathf.Round((narrow ? 1.4f : 2) * m.Rem);
-        _inner = Size.X - _left - m.Edge;
+        _inner = Size.X - _left - _aside;
         _why = new Letters(Style.Text, m.Font(0.92f));
         _info = null;
     }
+
+    /// <summary>Once per frame: a flicked list runs on.</summary>
+    public void Tick(float real) => _area.Tick(real);
 
     public void Refresh()
     {
@@ -218,9 +265,9 @@ public sealed partial class MapPanel : Control
         _blocks.Clear();
         _go?.QueueFree();
         var info = _info = _map.Info;
-        _blocks.Add(new ParagraphBlock(info.Name) { Font = Style.Big, FontSize = 2.7f, LineHeight = 1.05f, Color = Style.Ink, Room = 6 });
-        _blocks.Add(new ParagraphBlock(info.Kind) { Room = 6 });
-        _blocks.Add(new ParagraphBlock(info.About) { Color = Style.Ink, Over = 2.1f, Under = 0.5f, Least = 2.6f });
+        _blocks.Add(new ParagraphBlock(info.Name) { Font = Style.Big, FontSize = Heading, LineHeight = 1.05f, Color = Style.Ink, Room = Picture + 0.4f });
+        _blocks.Add(new ParagraphBlock(info.Kind) { Room = Picture + 0.4f });
+        _blocks.Add(new ParagraphBlock(info.About) { Color = Style.Ink, Over = _m is { Touch: true, Low: true } ? 1.1f : 2.1f, Under = 0.5f, Least = 2.6f });
         _blocks.Add(new ParagraphBlock(info.Landing) { FontSize = 0.95f });
         if (info.Post is { } post) _blocks.Add(new ParagraphBlock(post) { FontSize = 0.95f });
         foreach (var wish in info.Wishes) _blocks.Add(new WishBlock(wish));
@@ -232,15 +279,16 @@ public sealed partial class MapPanel : Control
 
     private void Arrange(bool fresh)
     {
-        float r = _m.Rem, top = 0.9f * _m.Edge, line = 0.92f * 1.45f * r;
+        float r = _m.Rem, top = _over, line = 0.92f * 1.45f * r;
         _advice = RichText.Layout(_info!.Advice, _inner, _why, rich: false);
         var advice = Mathf.Max(2.6f * 0.92f * r, _advice.Count * line);
-        _adviceTop = Mathf.Round(_m.Height - _m.Edge - advice);
+        _adviceTop = Mathf.Round(_m.Height - _under - advice);
         if (fresh) _go!.Fit(_m, _inner);
         _go!.Position = new Vector2(_left, Mathf.Round(_adviceTop - 0.5f * r - _go.Size.Y));
         var length = Block.Stack(_blocks, _m, 0, _inner);
         if (fresh) _area.At = 0;
-        _area.Fit(_m, new Rect2(_left, top, _inner, _go.Position.Y - r - top), length);
+        // With fingers the bar stands in the margin, beside the picture.
+        _area.Fit(_m, new Rect2(_left, top, _inner + (_m.Touch ? 0.6f * _m.Edge : 0), _go.Position.Y - r - top), length);
     }
 
     public override void _Draw()
@@ -248,9 +296,9 @@ public sealed partial class MapPanel : Control
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(6 / 255f, 7 / 255f, 8 / 255f, 0.86f));
         DrawRect(new Rect2(0, 0, _m.Line, Size.Y), Style.Hair);
         if (_info is null) return;
-        var side = 5.6f * _m.Rem;
+        var side = Picture * _m.Rem;
         var picture = _info.Body.Id == "sun" ? Thumbs.Disc : Thumbs.Of(_info.Body.Id);
-        if (picture is not null) DrawTextureRect(picture, new Rect2(Size.X - _m.Edge - side, 0.9f * _m.Edge, side, side), false);
+        if (picture is not null) DrawTextureRect(picture, new Rect2(Size.X - _aside - side, _over, side, side), false);
         Pen.Lines(this, _why, _advice, _left, _adviceTop, 0.92f * 1.45f * _m.Rem, _m.Line, Style.Dim, Halo.None);
     }
 }
@@ -299,7 +347,7 @@ public sealed partial class DestinationsBlock : Block
         {
             button.Fit(M, width);
             button.Position = new Vector2(0, y);
-            y += button.Size.Y;
+            y += button.Size.Y + (M.Touch ? M.Gap : 0);
         }
         return y;
     }

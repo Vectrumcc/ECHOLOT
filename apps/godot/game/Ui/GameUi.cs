@@ -513,7 +513,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (MenuOpen || g.Get<Logbook>("log") is not { } log) return;
         var story = g.Get<StorySystem>("story");
-        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew), id));
+        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew, _m.Touch), id));
     }
 
     /// <summary>The rolling credits. Once the story stands at "free" the last page follows.</summary>

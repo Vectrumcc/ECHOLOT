@@ -22,6 +22,9 @@ public sealed partial class PhotoScreen : MenuScreen
     private float _flash, _news;
     private string _saved = "";
     private Letters _text = null!;
+    private readonly UiButton _way;
+    private readonly PictureHand _hand = new();
+    private List<FlowLine> _how = [];
 
     /// <param name="layer">Everything that must not be in the picture.</param>
     public PhotoScreen(GameCore game, CanvasLayer layer)
@@ -31,6 +34,31 @@ public sealed partial class PhotoScreen : MenuScreen
         _camera = new PhotoCamera(game);
         MouseDefaultCursorShape = CursorShape.Move;
         AddChild(_bar = new PhotoBar(_camera.Sliders(), () => _ = Save(), () => CloseSelf?.Invoke()));
+        AddChild(_way = new UiButton(UiButton.Look.Back, "", Leave) { Visible = false });
+        _hand.Free = at => !_bar.Visible || !(_bar.GetRect().HasPoint(at) || _way.GetRect().HasPoint(at));
+        // Without the bar one sees what the picture will be like.
+        _hand.Tapped = _ => ShowBar(!_bar.Visible);
+        _hand.Dragged = by => _camera.Drag(by.X * 1.6f / M.Dp, by.Y * 1.6f / M.Dp);
+        _hand.Pinched = (factor, _, by) =>
+        {
+            _camera.Pinch(factor);
+            _camera.Shift(by.X / M.Height, by.Y / M.Height);
+            return false;
+        };
+    }
+
+    /// <summary>The way back, for a finger.</summary>
+    private void Leave()
+    {
+        GameUi.SoundOf(this)?.UiBack();
+        if (!Back()) CloseSelf?.Invoke();
+    }
+
+    private void ShowBar(bool on)
+    {
+        _bar.Visible = on;
+        _way.Visible = on && M.Touch;
+        QueueRedraw();
     }
 
     /// <summary>Folder the pictures go to; tests set their own.</summary>
@@ -40,6 +68,21 @@ public sealed partial class PhotoScreen : MenuScreen
     {
         _text = new Letters(Style.Text, M.Font(0.92f));
         _bar.Fit(M);
+        _way.Visible = M.Touch && _bar.Visible;
+        _hand.Slop = 8 * M.Dp;
+        _hand.LetGo();
+        if (!M.Touch) return;
+        _way.Fit(M);
+        _way.Position = new Vector2(M.Safe.Position.X + 0.5f * M.Edge, M.Safe.Position.Y + 0.5f * M.Edge).Round();
+        var how = Loc.L("Ziehen dreht, zwei Finger zoomen und verschieben, tippen blendet aus.", "Drag to turn, two fingers to zoom and move, tap to hide.");
+        _how = RichText.Layout(how, M.Safe.End.X - M.Edge - HowX, _text, rich: false);
+    }
+
+    private float HowX => _way.Position.X + _way.Size.X + 0.5f * M.Rem;
+
+    public override void _Input(InputEvent e)
+    {
+        if (M.Touch) _hand.Take(e);
     }
 
     // ---------- Input ----------
@@ -61,7 +104,7 @@ public sealed partial class PhotoScreen : MenuScreen
                 CloseSelf?.Invoke();
                 return true;
             case "KeyH":
-                _bar.Visible = !_bar.Visible;
+                ShowBar(!_bar.Visible);
                 return true;
             case "Tab" or "Shift+Tab" when _bar.Visible:
                 _bar.Step(code == "Tab" ? 1 : -1);
@@ -81,6 +124,7 @@ public sealed partial class PhotoScreen : MenuScreen
     public override void LetGo()
     {
         _camera.ReleaseAll();
+        _hand.LetGo();
         _held = false;
     }
 
@@ -92,12 +136,18 @@ public sealed partial class PhotoScreen : MenuScreen
             return true;
         }
         if (_bar.Visible) return false;
-        _bar.Visible = true;
+        ShowBar(true);
         return true;
     }
 
     public override void _GuiInput(InputEvent e)
     {
+        if (Tap.Of(e))
+        {
+            // Fingers come through _Input, because there may be two.
+            AcceptEvent();
+            return;
+        }
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
@@ -141,9 +191,11 @@ public sealed partial class PhotoScreen : MenuScreen
     public override void _Draw()
     {
         if (_flash > 0) DrawRect(new Rect2(Vector2.Zero, Size), new Color(1, 1, 1, 0.55f * _flash));
+        float line = 1.45f * 0.92f * M.Rem;
+        if (_way.Visible) Pen.Lines(this, _text, _how, HowX, _way.GetRect().GetCenter().Y - 0.5f * _how.Count * line, line, M.Line, Style.Ink, Halo.Subtitle);
         if (_news <= 0) return;
-        float line = 1.45f * 0.92f * M.Rem, y = (_bar.Visible ? _bar.Position.Y : M.Height) - 0.8f * M.Rem - line;
-        Pen.Text(this, _text, M.Edge, _text.Baseline(y, line), _saved, new Color(Style.Ink, Mathf.Min(1, _news)), Halo.Subtitle);
+        var y = (_bar.Visible ? _bar.Position.Y : M.Touch ? M.Safe.End.Y : M.Height) - 0.8f * M.Rem - line;
+        Pen.Text(this, _text, M.Touch ? M.Safe.Position.X + M.Edge : M.Edge, _text.Baseline(y, line), _saved, new Color(Style.Ink, Mathf.Min(1, _news)), Halo.Subtitle);
     }
 
     // ---------- Saving ----------
@@ -272,6 +324,12 @@ public sealed partial class PhotoBar : Control
         _hide = RichText.Layout([new TextPiece("H", true), new TextPiece(Loc.L("Leiste ausblenden", "Hide bar"), false)], width, _hint);
         _save.Fit(m);
         _close.Fit(m);
+        if (m.Touch)
+        {
+            FitTouch();
+            return;
+        }
+        _close.Visible = true;
         var line = new List<(float Width, float Height, Action<float, float, float> Place)>();
         foreach (var item in _items)
         {
@@ -311,6 +369,31 @@ public sealed partial class PhotoBar : Control
             i = end;
         }
         Size = new Vector2(m.Width, Mathf.Round(top + r));
+        Position = new Vector2(0, m.Height - Size.Y);
+        QueueRedraw();
+    }
+
+    /// <summary>With fingers: names and values above the sliders, everything in one row.</summary>
+    private void FitTouch()
+    {
+        var m = _m;
+        float r = m.Rem, left = m.Safe.Position.X + m.Edge, gap = 1.8f * r, line = 1.45f * r;
+        _hide = [];
+        _close.Visible = false;
+        _labels.Clear();
+        var each = Mathf.Floor((m.Safe.Size.X - 2 * m.Edge - _save.Size.X) / _items.Count - gap);
+        float top = 0.6f * r, x = left;
+        foreach (var item in _items)
+        {
+            var slider = (Slider)item.Control;
+            slider.Fit(m, each, each, 0.88f);
+            slider.Position = new Vector2(x, top + line - 0.4f * r).Round();
+            _labels.Add((item.Label, x, top, line));
+            x += each + gap;
+        }
+        var row = _items[0].Control.GetRect();
+        _save.Position = new Vector2(m.Safe.End.X - m.Edge - _save.Size.X, row.GetCenter().Y - 0.5f * _save.Size.Y).Round();
+        Size = new Vector2(m.Width, Mathf.Round(row.End.Y + 0.2f * r + m.Height - m.Safe.End.Y));
         Position = new Vector2(0, m.Height - Size.Y);
         QueueRedraw();
     }

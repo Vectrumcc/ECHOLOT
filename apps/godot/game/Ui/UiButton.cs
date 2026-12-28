@@ -11,8 +11,9 @@ public partial class UiButton : Control, IPress
     /// Segment: one of several values. Plain, Go: button, Go stands out. Choice: answer to a question of the story.
     /// Place: destination on the map. Crumb: way back on the map. Play: plays a recording. Small: a little button beside a text.
     /// Link: underlined text. Back: the way back for a finger, only an arrow. Aside: entry of a menu that stands apart from the line.
+    /// Row: entry of the logbook for a finger, on the right of the line.
     /// </summary>
-    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link, Back, Aside }
+    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link, Back, Aside, Row }
 
     private Look _look;
     private Letters _text = null!, _small = null!;
@@ -135,18 +136,19 @@ public partial class UiButton : Control, IPress
         {
             Look.Rail => new Letters(Style.Text, m.Font(1.36f)),
             Look.Aside => new Letters(Style.Text, m.Font(1.1f)),
-            Look.List => new Letters(Style.Text, m.Font(1.12f)),
+            Look.List or Look.Row => new Letters(Style.Text, m.Font(1.12f)),
             Look.Segment or Look.Tab or Look.Place or Look.Crumb => new Letters(Style.Text, m.Font(1)),
             Look.Choice => new Letters(Style.Medium, m.Font(1.24f)),
             Look.Small => new Letters(Style.Medium, m.Font(0.92f)),
             Look.Link => new Letters(Style.Text, m.Font(0.92f)),
             _ => new Letters(Style.Medium, m.Font(1)),
         };
-        _small = new Letters(Style.Text, m.Font(_look switch { Look.List => 0.88f, Look.Place => 0.84f, _ => 1 }));
+        _small = new Letters(Style.Text, m.Font(_look switch { Look.List or Look.Row => 0.88f, Look.Place => 0.84f, _ => 1 }));
         var size = (_look switch
         {
             Look.Choice => FitChoice(width),
             Look.List => FitList(width),
+            Look.Row => new Vector2(width, (Detail is null ? 2.2f : 3) * r),
             Look.Rail => new Vector2(_text.Width(Label) + 2.6f * r, 2.608f * r),
             Look.Aside => new Vector2(_text.Width(Label), 2 * r),
             Look.Back => Vector2.Zero,
@@ -167,6 +169,9 @@ public partial class UiButton : Control, IPress
 
     /// <summary>What can be touched may be larger than what is drawn: so much further down the text begins.</summary>
     private float Drop => _m.Touch ? _box.Position.Y : 0;
+
+    /// <summary>In the list of the logbook the texts begin where those of its pages do.</summary>
+    private float Inset => _m.Target / 2 + 1.2f * _m.Rem;
 
     private Vector2 FitChoice(float width)
     {
@@ -213,12 +218,21 @@ public partial class UiButton : Control, IPress
             case Look.Back:
                 var way = down || bright ? Style.Sig : Style.Ink;
                 Vector2 c0 = new(Size.X / 2 + 0.22f * r, Size.Y / 2), arm = new(0.62f * r, 0.62f * r);
+                // Also to be seen over a bright picture.
+                DrawPolyline([c0 + new Vector2(0, -arm.Y), c0 - new Vector2(arm.X, 0), c0 + new Vector2(0, arm.Y)], new Color(0, 0, 0, 0.35f), 0.26f * r, true);
                 DrawPolyline([c0 + new Vector2(0, -arm.Y), c0 - new Vector2(arm.X, 0), c0 + new Vector2(0, arm.Y)], way, 0.11f * r, true);
                 break;
             case Look.List:
                 var below = Pen.Lines(this, _text, _label, Size.X - 1.6f * r, Drop + 0.42f * r, 1.4f * r, line, bright ? Style.Ink : Style.Dim, Halo.None, 1);
                 Pen.Lines(this, _small, _detail, Size.X - 1.6f * r, below, 1.1f * r, line, Style.Dim, Halo.None, 1);
                 DrawTick(Size.Y / 2, marked || down);
+                break;
+            case Look.Row:
+                var top = Mathf.Round((Size.Y - (Detail is null ? 1.45f : 2.6f) * r) / 2);
+                Pen.Text(this, _text, Inset, _text.Baseline(top, 1.45f * r), Label, Style.Ink, Halo.None);
+                if (Detail is not null) Pen.Text(this, _small, Inset, _small.Baseline(top + 1.45f * r, 1.15f * r), Detail, Style.Dim, Halo.None);
+                var lit = marked || down;
+                DrawRect(new Rect2(0, Mathf.Round(Size.Y / 2), (lit ? 1.1f : 0.7f) * r, line), lit ? Style.Sig : Style.Dim);
                 break;
             case Look.Tab:
                 Pen.Text(this, _text, _m.Touch ? middle : 0, _text.Baseline(Drop, 1.45f * r), Label, _checked || bright ? Style.Ink : Style.Dim, Halo.None);
@@ -266,7 +280,7 @@ public partial class UiButton : Control, IPress
                 break;
         }
         // Rail, list and choices show in other ways which one the keys are on.
-        if (marked && _look is not (Look.Rail or Look.List or Look.Choice or Look.Aside)) Pen.Frame(this, box.Grow(Mathf.Round(0.3f * r)), Style.Sig, line);
+        if (marked && _look is not (Look.Rail or Look.List or Look.Row or Look.Choice or Look.Aside)) Pen.Frame(this, box.Grow(Mathf.Round(0.3f * r)), Style.Sig, line);
     }
 
     private void DrawTick(float y, bool chosen)
