@@ -48,12 +48,12 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     private bool _cruising;
     private double _yaw = 9, _pitchAt = 9, _hold = -1, _power = -1;
     private int _version = -1, _frame;
-    private string _pitchText = "";
+    private string _pitchText = "", _below = "";
 
     protected override void Arrange()
     {
         Size = new Vector2(M.Width, M.Height);
-        _title = new Letters(Style.Big, M.Font(1.7f));
+        _title = new Letters(Style.Big, M.Font(M.Touch ? 1.5f : 1.7f));
         _text = new Letters(Style.Text, M.Font(1));
         _side = new Letters(Style.Text, M.Font(0.95f));
         _pitch = new Letters(Style.Text, M.Font(0.9f));
@@ -64,14 +64,46 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     {
         var r = M.Rem;
         _scale = 6.6f * r / 26;
+        if (M.Touch)
+        {
+            // Above the stick; the outline of the ship is as high as the field.
+            var tall = Mathf.Min((float)P.Aid.H, 6.6f * r);
+            _scale = tall / 26;
+            var left = P.LeftHanded ? (float)P.Aid.Right - 15 * r : (float)P.Aid.X;
+            _ship = new Vector2(left + 5.5f * _scale + 0.4f * r, (float)P.Aid.Bottom - tall / 2);
+            _hull = HullShape.Scaled(HullShape.Top, _ship, _scale);
+            return;
+        }
         _ship = new Vector2(M.Edge + 2.7f * r, M.Height - (_cruising ? 8.4f * r : M.Edge) - 2.9f * r);
         _hull = HullShape.Scaled(HullShape.Top, _ship, _scale);
     }
 
-    public void Refresh(bool cruising)
+    /// <summary>What the outline and its words cover on a touchscreen.</summary>
+    public Rect2 Extent => new(_ship.X - 5.9f * _scale, (float)P.Aid.Bottom - 26 * _scale, 15 * M.Rem, 26 * _scale);
+
+    /// <summary>On a small touchscreen something that has to be repaired takes the place of the outline and its words.</summary>
+    public bool Covered
+    {
+        set
+        {
+            if (_covered == value) return;
+            _covered = value;
+            QueueRedraw();
+        }
+    }
+
+    private bool _covered;
+
+    /// <param name="below">On a touchscreen: one more line, because the instruments of the pilot are not there.</param>
+    public void Refresh(bool cruising, string below = "")
     {
         On = head.On;
         if (!On) return;
+        if (below != _below)
+        {
+            _below = below;
+            _version = -1;
+        }
         if (cruising != _cruising)
         {
             _cruising = cruising;
@@ -92,9 +124,10 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
 
     public override void _Draw()
     {
-        DrawFrame();
+        // On a touchscreen the corners belong to other things.
+        if (!M.Touch) DrawFrame();
         DrawStrip();
-        DrawInfo();
+        if (!_covered) DrawInfo();
         if (head.Hold <= 0) return;
         var middle = Size / 2;
         DrawArc(middle, 1.76f * M.Rem, 0, Mathf.Tau, 64, Style.Faint, 0.16f * M.Rem, true);
@@ -125,8 +158,11 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     /// <summary>Bearing to the ship: strokes, four words, where the others look (their colour), and what is wanted as a diamond.</summary>
     private void DrawStrip()
     {
-        float r = M.Rem, wide = (M.Narrow ? 15 : 24) * r, top = 0.8f * M.Edge, middle = M.Width / 2, perDegree = wide / 110;
-        Pen.Shadow(this, Pen.Spot, middle - wide / 2 - 3 * r, top - 1.4f * r, middle + wide / 2 + 3 * r, top + 4.6f * r);
+        float r = M.Rem, wide = (M.Narrow ? 15 : 24) * r, top = 0.8f * M.Edge, middle = M.Width / 2;
+        if (M.Touch) (wide, top, middle) = (Mathf.Min((float)P.Strip.W, 24 * r), (float)P.Strip.Y - 0.2f * r, (float)P.Strip.MiddleX);
+        var perDegree = wide / 110;
+        if (M.Touch) StripPart.Darken(this, new Rect2(0, 0, M.Width, (float)(P.Strip.Y + 1.9 * P.Strip.H)));
+        else Pen.Shadow(this, Pen.Spot, middle - wide / 2 - 3 * r, top - 1.4f * r, middle + wide / 2 + 3 * r, top + 4.6f * r);
         float At(double degrees) => middle + (float)(MathX.WrapPi(degrees * MathX.Deg + head.Yaw) / MathX.Deg) * perDegree;
         float Fade(float x) => Mathf.Clamp((wide / 2 - Mathf.Abs(x - middle)) / (3 * r), 0, 1);
         for (var degrees = 0; degrees < 360; degrees += 15)
@@ -161,7 +197,8 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
     private void DrawInfo()
     {
         var r = M.Rem;
-        Pen.Shadow(this, Pen.CornerBottomLeft, 0, _ship.Y - 6.6f * r, M.Edge + 24 * r, M.Height);
+        if (M.Touch) Pen.Shadow(this, Pen.Spot, _ship.X - 5 * r, _ship.Y - 5 * r, _ship.X + 14 * r, _ship.Y + 5 * r, 0.6f);
+        else Pen.Shadow(this, Pen.CornerBottomLeft, 0, _ship.Y - 6.6f * r, M.Edge + 24 * r, M.Height);
         var port = _ship + new Vector2((float)head.Port.X, (float)head.Port.Z) * _scale;
         var length = (4 + Reach * Mathf.Max(0.12f, (float)Math.Cos(head.Pitch))) * _scale;
         Vector2 Edge(double turn) => port - new Vector2((float)Math.Sin(head.Yaw + turn), (float)Math.Cos(head.Yaw + turn)) * length;
@@ -170,7 +207,8 @@ public sealed partial class HeadPart(HeadDisplay head, Func<IReadOnlyList<Member
         DrawPolyline(_hull, Style.Ink, 1.1f, true);
         DrawCircle(port, 0.7f * _scale, Style.Sig);
 
-        float x = _ship.X + 4.3f * r, bottom = _ship.Y + 2.9f * r;
+        float x = _ship.X + (M.Touch ? 2.6f : 4.3f) * r, bottom = _ship.Y + (M.Touch ? 1.7f : 2.9f) * r;
+        if (_below.Length > 0) Pen.Text(this, _side, x, _side.Baseline(bottom, 1.4f * r), _below, Style.DimHud);
         var low = bottom - 0.94f * 1.5f * r;
         var name = _title.Baseline(low - 1.7f * 1.2f * r, 1.7f * 1.2f * r);
         Pen.Text(this, _title, x, name, head.Title, Style.Ink);
@@ -201,7 +239,8 @@ public sealed partial class HeadKeysPart(HeadDisplay head) : Part
 
     public void Refresh(bool cruising)
     {
-        On = head.KeysOn;
+        // On a touchscreen the buttons say it themselves.
+        On = head.KeysOn && !M.Touch;
         if (!On) return;
         MoveTo(M.Edge, M.Height - (cruising ? 15.8f * M.Rem : M.Edge + 7.4f * M.Rem));
         if (head.Version == _version) return;
@@ -236,8 +275,15 @@ public sealed partial class HeadWayPart(HeadDisplay head) : Part
     protected override void Arrange()
     {
         _text = new Letters(Style.Text, M.Font(0.98f));
-        MoveTo(M.Width / 2, 0.8f * M.Edge + 5.1f * M.Rem);
+        if (M.Touch) MoveTo((float)P.Strip.MiddleX, (float)P.Strip.Bottom + M.Gap);
+        else MoveTo(M.Width / 2, 0.8f * M.Edge + 5.1f * M.Rem);
+        _way = null;
     }
+
+    /// <summary>What it covers, px.</summary>
+    public Rect2 Extent => _way is null ? default : new Rect2(Position.X - _text.Width(_way) / 2 - 0.8f * M.Rem, Position.Y, _text.Width(_way) + 1.6f * M.Rem, 2.1f * M.Rem);
+    /// <summary>On a touchscreen: its middle, px.</summary>
+    public void Stand(float x) => MoveTo(x, Position.Y);
 
     public void Refresh()
     {
@@ -265,14 +311,19 @@ public sealed partial class HullRollPart(HeadDisplay head) : Part
     private int _count;
     private List<FlowLine> _keys = [];
 
+    /// <summary>What it covers on a touchscreen.</summary>
+    public Rect2 Extent => new(Position + new Vector2(0.4f, -5.6f) * M.Rem, new Vector2(16.6f, 5.2f) * M.Rem);
+
     protected override void Arrange()
     {
         _text = new Letters(Style.Text, M.Font(0.98f));
         _small = new Letters(Style.Text, M.Font(0.9f));
-        MoveTo(M.Edge, M.Height - 9.4f * M.Rem);
+        if (M.Touch) MoveTo(P.LeftHanded ? (float)P.Aid.Right - 17 * M.Rem : (float)P.Aid.X, (float)P.Aid.Bottom + 0.4f * M.Rem);
+        else MoveTo(M.Edge, M.Height - 9.4f * M.Rem);
         _hull = HullShape.Scaled(HullShape.Back, new Vector2(3, -3) * M.Rem, M.Rem / 4);
         string left = KeyNames.Of("rollLeft"), right = KeyNames.Of("rollRight");
-        _keys = RichText.Layout(Loc.L($"{left}  oder {right}  Rumpf rollen", $"{left}  or {right}  roll the hull"), 40 * M.Rem, _small);
+        // There the hint at the buttons says it.
+        _keys = M.Touch ? [] : RichText.Layout(Loc.L($"{left}  oder {right}  Rumpf rollen", $"{left}  or {right}  roll the hull"), 40 * M.Rem, _small);
     }
 
     public void Refresh()
@@ -301,7 +352,7 @@ public sealed partial class HullRollPart(HeadDisplay head) : Part
         DrawLine(middle + new Vector2(-3, -0.5f) * u, middle + new Vector2(-4.6f, -3) * u, Style.Ink, 1.1f, true);
         DrawLine(middle + new Vector2(3, -0.5f) * u, middle + new Vector2(4.6f, -3) * u, Style.Ink, 1.1f, true);
         var height = 0.98f * 1.5f * r;
-        var y = -3 * r - (_count * height + 0.3f * r + 0.9f * 1.6f * r) / 2;
+        var y = -3 * r - (_count * height + (M.Touch ? 0 : 0.3f * r + 0.9f * 1.6f * r)) / 2;
         for (var i = 0; i < _count; i++, y += height)
         {
             var row = _drawn[i];

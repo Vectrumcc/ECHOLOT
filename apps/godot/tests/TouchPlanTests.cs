@@ -21,13 +21,16 @@ public class TouchPlanTests
     {
         foreach (var (p, where) in All())
         {
-            var zones = new (string Name, Zone Zone)[] { ("goal", p.Goal), ("strip", p.Strip), ("corner", p.Corner), ("side", p.Side), ("buttons", p.Buttons), ("actions", p.Actions), ("subtitle", p.Subtitle), ("rest", p.StickRest), ("calls", p.Calls) };
+            var zones = new (string Name, Zone Zone)[] { ("goal", p.Goal), ("strip", p.Strip), ("corner", p.Corner), ("side", p.Side), ("buttons", p.Buttons), ("actions", p.Actions), ("subtitle", p.Subtitle), ("rest", p.StickRest), ("aid", p.Aid) };
             for (var i = 0; i < zones.Length; i++)
             {
                 var (name, a) = zones[i];
                 Assert.True(a.W > 0 && a.H > 0 && p.Safe.Holds(a), $"{where}: {name} {a} is not inside {p.Safe}");
                 for (var k = 0; k < i; k++) Assert.False(a.Meets(zones[k].Zone), $"{where}: {name} {a} lies over {zones[k].Name} {zones[k].Zone}");
             }
+            var crew = p.ForCrew();
+            foreach (var (name, zone) in zones) if (name != "aid") Assert.False(zone.Meets(crew.Aid) || zone.Meets(p.Calls), $"{where}: with a crew {name} lies over calls or aid");
+            Assert.True(p.Safe.Holds(p.Calls) && !crew.Aid.Meets(p.Calls) && crew.Aid.W >= 130 * p.Dp, $"{where}: aid with a crew {crew.Aid}, calls {p.Calls}");
             // The crosshair is 26 dp wide.
             var middle = new Zone(p.Width / 2 - 20 * p.Dp, p.Height / 2 - 20 * p.Dp, 40 * p.Dp, 40 * p.Dp);
             foreach (var (name, zone) in zones) Assert.False(zone.Meets(middle), $"{where}: {name} covers the middle");
@@ -46,6 +49,7 @@ public class TouchPlanTests
             Assert.True(p.Corner.W >= 104 * p.Dp && p.Corner.H >= 48 * p.Dp, $"{where}: corner {p.Corner}");
             Assert.True(p.Subtitle.W >= 200 * p.Dp && p.Subtitle.H >= 72 * p.Dp, $"{where}: subtitle {p.Subtitle.W / p.Dp} x {p.Subtitle.H / p.Dp} dp");
             Assert.True(p.Strip.W >= 180 * p.Dp, $"{where}: strip {p.Strip.W / p.Dp} dp");
+            Assert.True(p.Aid.H >= 48 * p.Dp && p.Aid.W >= 200 * p.Dp, $"{where}: aid {p.Aid.W / p.Dp} x {p.Aid.H / p.Dp} dp");
             Assert.True(p.Side.H >= 48 * p.Dp && p.Side.W >= 160 * p.Dp, $"{where}: side {p.Side.W / p.Dp} x {p.Side.H / p.Dp} dp");
         }
     }

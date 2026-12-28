@@ -455,6 +455,27 @@ public class TouchControlsTests
         Assert.Equal(1, b.Input.Held("forward"), 6);
     }
 
+    /// <summary>The game stops being played without a menu, as while the picture of a crew is covered: nothing goes on by itself.</summary>
+    [Fact]
+    public void Fingers_AreForgottenWhenNobodyPlaysAnyMore()
+    {
+        var b = new Bench();
+        var (x, y) = b.Rest;
+        b.Down(0, x, y);
+        b.T.Move(0, x, y - 55 * Dp);
+        b.Down(1, b.Free.X, b.Free.Y);
+        b.T.Move(1, b.Free.X + 60 * Dp, b.Free.Y);
+        b.Frame();
+        Assert.True(b.Input.Held("forward") > 0.9 && b.Input.Look().X > 0);
+        b.G.SetMode("menu");
+        b.Frame();
+        Assert.Equal((0, false), (b.Input.Held("forward"), b.T.Stick.Down));
+        Assert.Equal((0, 0), b.Input.Look());
+        b.G.SetMode("flight");
+        b.Frame(2);
+        Assert.Equal(0, b.Input.Held("forward"));
+    }
+
     [Fact]
     public void Fingers_AnotherDeviceHidesTheControls()
     {

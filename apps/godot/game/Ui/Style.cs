@@ -76,3 +76,8 @@ public readonly record struct Metrics(float Width, float Height, float Rem, Scre
     /// <summary>Font size in px.</summary>
     public int Font(float rem) => Touch ? HudLayout.FontSize(rem, Rem, Dp) : Mathf.Max(1, Mathf.RoundToInt(rem * Rem));
 }
+
+internal static class Zones
+{
+    public static Rect2 Rect(this in Zone z) => new((float)z.X, (float)z.Y, (float)z.W, (float)z.H);
+}

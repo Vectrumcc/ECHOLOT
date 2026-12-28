@@ -43,6 +43,8 @@ public readonly record struct TouchPlan
     public Zone Corner { get; private init; }
     /// <summary>Below the corner: Listener, notes, crew.</summary>
     public Zone Side { get; private init; }
+    /// <summary>Above the resting stick: landing aid, sensor head, rolling the hull. It lies in <see cref="Stick"/>, a thumb there goes through it.</summary>
+    public Zone Aid { get; private init; }
     /// <summary>Lower corner of the hand that aims: the buttons that are always needed.</summary>
     public Zone Buttons { get; private init; }
     /// <summary>Below the middle of the picture: what can be done here and now, as buttons with words.</summary>
@@ -55,6 +57,13 @@ public readonly record struct TouchPlan
     public Zone Calls { get; private init; }
     /// <summary>Wherever a thumb lands in it, the stick appears. Displays may lie over it, buttons win.</summary>
     public Zone Stick { get; private init; }
+
+    /// <summary>The same with <see cref="Calls"/> in use: <see cref="Aid"/> stands beside the two buttons.</summary>
+    public TouchPlan ForCrew()
+    {
+        var step = Calls.W + Gap;
+        return this with { Aid = Aid with { X = LeftHanded ? Aid.X : Aid.X + step, W = Aid.W - step } };
+    }
 
     /// <param name="size">Size of the controls from the settings, 1 = normal.</param>
     /// <returns>Nothing (default) without a touchscreen.</returns>
@@ -98,14 +107,21 @@ public readonly record struct TouchPlan
         var actionHeight = Math.Clamp(room, Target, 2 * Target + Space);
         var actions = new Zone(lineLeft, subtitle.Y - Space - actionHeight, lineWidth, actionHeight);
 
+        // Both columns of a left-handed player are on the right: the upper one leaves something to the lower one.
+        var aidBottom = Math.Min(stickRest.Y, actions.Y) - Space;
+        if (leftHanded) side = side with { H = Math.Min(side.H, Math.Max(56, aidBottom - Space - 72 - side.Y)) };
         var stickTop = leftHanded ? side.Bottom + Space : goal.Bottom + Space;
         var stick = leftHanded ? new Zone(middleX + Middle, stickTop, x0 + w - middleX - Middle, y0 + h - stickTop) : new Zone(x0, stickTop, middleX - Middle - x0, y0 + h - stickTop);
+
+        var aidTop = Math.Max(leftHanded ? side.Bottom + Space : goal.Bottom + Space, aidBottom - 190);
+        var aid = new Zone(0, aidTop, Math.Min(260 + pair, leftHanded ? right - middleX - Middle : middleX - Middle - left), aidBottom - aidTop);
+        aid = aid with { X = leftHanded ? right - aid.W : left };
 
         Zone Px(in Zone z) => new(z.X * dp, z.Y * dp, z.W * dp, z.H * dp);
         return new TouchPlan
         {
             Width = width, Height = height, Dp = dp, Safe = new Zone(shape.Left, shape.Top, w * dp, h * dp), Button = button * dp, Gap = Space * dp, Columns = columns, Rows = rows,
-            LeftHanded = leftHanded, Goal = Px(goal), Strip = Px(strip), Corner = Px(corner), Side = Px(side), Buttons = Px(buttons), Actions = Px(actions), Subtitle = Px(subtitle),
+            LeftHanded = leftHanded, Goal = Px(goal), Strip = Px(strip), Corner = Px(corner), Side = Px(side), Aid = Px(aid), Buttons = Px(buttons), Actions = Px(actions), Subtitle = Px(subtitle),
             StickRest = Px(stickRest), Calls = Px(calls), Stick = Px(stick),
         };
     }

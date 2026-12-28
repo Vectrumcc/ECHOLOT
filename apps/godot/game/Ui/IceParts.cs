@@ -21,13 +21,28 @@ public sealed partial class SamplePart(IceReadout ice) : Part
     private float NameHeight => NameSize * 1.35f * M.Rem;
     private float Height => NameHeight + NoteSize * 1.3f * M.Rem;
 
-    public void Refresh(bool talking)
+    /// <summary>What it covers, px.</summary>
+    public Vector2 Extent => new(5.4f * M.Rem + 0.8f * M.Rem + Mathf.Max(_name.Width(_label), _note.Width(_noteText)), Height);
+
+    /// <param name="stand">On a touchscreen: middle and upper edge.</param>
+    public void Refresh(bool talking, Vector2? stand = null)
     {
         On = ice.On;
         if (!On) return;
+        if (stand is { } at)
+        {
+            MoveTo(at.X - Extent.X / 2, at.Y);
+            Compare();
+            return;
+        }
         // In the cockpit it stands on the frame between window and displays, where it hides nothing.
         var top = ice.Below is { } below ? M.Height / 2 + (float)below : (1 - (talking ? 0.31f : 0.24f)) * M.Height - Height;
         MoveTo(M.Width / 2 - 7.5f * M.Rem, top);
+        Compare();
+    }
+
+    private void Compare()
+    {
         // A thousandth is less than a pixel of the bar.
         if (ReferenceEquals(ice.Label, _label) && ReferenceEquals(ice.Note, _noteText) && Mathf.Abs((float)ice.Sample - _sample) < 0.001f) return;
         (_label, _noteText, _sample) = (ice.Label, ice.Note, (float)ice.Sample);

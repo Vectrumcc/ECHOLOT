@@ -19,6 +19,7 @@ public sealed class Ui_Touch : Check
         var phone = UiBench.Phone(Root, 2400, 1080, 420, Cutout.Right);
         NoMouse(phone);
         Devices(phone);
+        Playing(phone);
         phone.Close();
         TurnedRound();
         Computer();
@@ -58,6 +59,78 @@ public sealed class Ui_Touch : Check
         bench.Ui.OpenPause();
         bench.Ui.Pop(bench.Ui.TopScreen!);
         Expect(!bench.Lab.MouseWanted && input.OnTouch, "closing a menu captures the mouse");
+    }
+
+    /// <summary>Events of the engine reach the controls, and every way in which a finger can end lets go of what it held.</summary>
+    private void Playing(UiBench bench)
+    {
+        var lab = bench.Lab;
+        lab.Set("aid");
+        bench.Frames(3);
+        var input = lab.Game.Input;
+        var touch = bench.Ui.Touch;
+        var dp = bench.Ui.Metrics.Dp;
+        var rest = touch.Plan.StickRest;
+        var thumb = new Vector2((float)rest.MiddleX, (float)rest.MiddleY);
+        Vector2 On(string name)
+        {
+            foreach (var t in touch.Shown) if (t.Name == name) return new Vector2((float)t.Zone.MiddleX, (float)t.Zone.MiddleY);
+            Expect(false, $"there is no button {name}");
+            return default;
+        }
+        void Push()
+        {
+            lab.Finger(0, thumb);
+            lab.Finger(0, thumb - new Vector2(0, 55 * dp));
+            lab.Finger(1, On("up"));
+            bench.Frames(2);
+            Expect(input.Held("forward") > 0.9 && input.Held("up") == 1, $"two thumbs: forward {input.Held("forward")}, up {input.Held("up")}");
+        }
+        void Free(string why)
+        {
+            bench.Frames(2);
+            Expect(input.Held("forward") == 0 && input.Held("up") == 0, $"{why}: forward {input.Held("forward")}, up {input.Held("up")} go on");
+            lab.Lift(0);
+            lab.Lift(1);
+            bench.Frames(1);
+        }
+        Push();
+        lab.Lift(0);
+        lab.Lift(1);
+        Free("lifted");
+        Push();
+        input.ReleaseAll();
+        Free("the window has lost the focus");
+        Push();
+        bench.Ui.OpenPause();
+        Free("the pause is open");
+        bench.Ui.Pop(bench.Ui.TopScreen!);
+        bench.Frames(2);
+        // A gesture of the system takes the finger away: that is no tap.
+        lab.Finger(0, On("pause"));
+        lab.Send(new InputEventScreenTouch { Index = 0, Position = On("pause"), Pressed = false, Canceled = true });
+        bench.Frames(2);
+        Expect(!bench.Ui.MenuOpen, "a gesture of the system presses pause");
+        lab.Lift(0);
+        lab.Finger(0, On("pause"));
+        lab.Lift(0);
+        bench.Frames(2);
+        Expect(bench.Ui.MenuOpen, "the button does not open the pause");
+        bench.Ui.Pop(bench.Ui.TopScreen!);
+        // A gamepad is plugged in: its hints instead of the buttons; the next finger brings them back.
+        bench.Frames(2);
+        input.PadPlugged(true);
+        input.Pad.Connected = true;
+        input.Pad.Axes[0] = 1;
+        bench.Frames(2);
+        Expect(input.OnPad && touch.Shown.Count == 0, "buttons for fingers stay while a gamepad is used");
+        input.Pad.Axes[0] = 0;
+        input.Pad.Connected = false;
+        input.PadPlugged(false);
+        lab.Finger(0, bench.Size / 2);
+        lab.Lift(0);
+        bench.Frames(3);
+        Expect(input.OnTouch && touch.Shown.Count > 4, "a touch does not bring the buttons back");
     }
 
     /// <summary>Every action has a symbol of its own, and all of them have the same size.</summary>
