@@ -10,6 +10,9 @@ public readonly record struct ControlKey
 
     public ControlKey(string action) => Action = action;
     public ControlKey(LText name) => Name = name;
+
+    /// <summary>The symbol of a button on a touchscreen, by its name in Ui/TouchGlyphs.</summary>
+    public static ControlKey Sign(string name) => new(new LText(TouchText.Sign(name), TouchText.Sign(name)));
 }
 
 public sealed record ControlRow(IReadOnlyList<ControlKey> Keys, LText What)

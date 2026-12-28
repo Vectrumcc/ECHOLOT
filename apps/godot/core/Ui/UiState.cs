@@ -13,6 +13,8 @@ public sealed class PromptView
     /// <summary>What stands on the key, or "" without one.</summary>
     public string Key { get; internal set; } = "";
     public string Text { get; internal set; } = "";
+    /// <summary>The text for a button on a touchscreen.</summary>
+    public string Word { get; internal set; } = "";
     /// <summary>How far the key has been held, 0…1; null = there is nothing to hold.</summary>
     public double? Progress { get; internal set; }
     /// <summary>Now is the moment: large and orange.</summary>
@@ -186,6 +188,7 @@ public sealed partial class UiState
             p.RawKey = opts?.Key;
             var match = string.IsNullOrEmpty(opts?.Key) ? LeadingKey().Match(text) : Match.Empty;
             p.Text = match.Success ? match.Groups[2].Value : text;
+            p.Word = TouchText.Button(p.Text);
             p.RawName = match.Success ? match.Groups[1].Value : opts?.Key ?? "";
             PromptVersion++;
         }
@@ -372,7 +375,7 @@ public sealed partial class UiState
     /// <summary>Without the mouse the ship cannot be steered: ask for a click after a while.</summary>
     private void AskForMouse(double real)
     {
-        var needed = Playing && !MenuOpen && !g.Input.Locked && g.Input.Enabled && g.Input.PadIdle > 4 && g.Get<Story.Bot>("bot") is not { Stopped: false };
+        var needed = Playing && !MenuOpen && g.Input.WantsMouse && !g.Input.Locked && g.Input.Enabled && g.Input.PadIdle > 4 && g.Get<Story.Bot>("bot") is not { Stopped: false };
         _freeTime = needed ? _freeTime + real : 0;
         // With a crew the pause menu does not open by itself when the mouse is lost: this line stands in for it.
         var ask = _freeTime > (g.Crew is null ? 1.6 : 0.25) && WindowFocused && !NeverAskForMouse;

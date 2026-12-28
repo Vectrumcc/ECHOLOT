@@ -13,12 +13,24 @@ public sealed partial class SeatPart : Control
     private Letters _name = null!, _state = null!, _lang = null!;
     private LobbySeat _seat;
     private float _lamp;
+    /// <summary>With fingers a cross stands beside the name, and only a second tap takes somebody away: for so long it waits, in seconds.</summary>
+    private const float AskFor = 4;
+    private readonly UiButton _cross;
+    private float _asks;
 
     public SeatPart(Action remove)
     {
         MouseFilter = MouseFilterEnum.Pass;
         Remove = new UiButton(UiButton.Look.Link, CrewTexts.Remove, remove);
         AddChild(Remove);
+        AddChild(_cross = new UiButton(UiButton.Look.Cross, "", () => Ask(AskFor)) { Visible = false });
+    }
+
+    private void Ask(float seconds)
+    {
+        _asks = seconds;
+        Place();
+        QueueRedraw();
     }
 
     public UiButton Remove { get; }
@@ -27,6 +39,7 @@ public sealed partial class SeatPart : Control
     public void Show(in LobbySeat seat)
     {
         if (seat == _seat) return;
+        if (seat.Name != _seat.Name) _asks = 0;
         _seat = seat;
         Place();
         QueueRedraw();
@@ -38,8 +51,11 @@ public sealed partial class SeatPart : Control
         _name = new Letters(Style.Text, m.Font(1.36f));
         _state = new Letters(Style.Text, m.Font(0.92f));
         _lang = new Letters(Style.Mono, m.Font(0.74f));
-        Size = new Vector2(width, (m.Height <= 620 ? 2.9f : 3.3f) * m.Rem).Round();
+        Size = new Vector2(width, (m.Low ? 2.9f : 3.3f) * m.Rem).Round();
+        if (m.Touch) Size = Size with { Y = Mathf.Max(Size.Y, m.Target) };
+        Remove.Dress(m.Touch ? UiButton.Look.Small : UiButton.Look.Link);
         Remove.Fit(m);
+        _cross.Fit(m);
         Place();
         QueueRedraw();
     }
@@ -49,15 +65,29 @@ public sealed partial class SeatPart : Control
     private void Place()
     {
         if (_name is null) return;
-        Remove.Visible = _seat.CanRemove;
+        _cross.Visible = _m.Touch && _seat.CanRemove && _asks <= 0;
+        Remove.Visible = _seat.CanRemove && (!_m.Touch || _asks > 0);
+        if (_m.Touch)
+        {
+            // Beside the name if it is short, and at the left edge otherwise.
+            var free = Size.X - 2.4f * _m.Rem - Mathf.Max(NameWidth, _state.Width(_seat.State ?? ""));
+            var button = _asks > 0 ? Remove : _cross;
+            button.Position = new Vector2(Mathf.Max(0, free - button.Size.X), (Size.Y - button.Size.Y) / 2).Round();
+            _room = Size.X - 1.6f * _m.Rem - (_seat.CanRemove ? button.Position.X + button.Size.X + 0.4f * _m.Rem : 0);
+            return;
+        }
         var beside = Mathf.Max(NameWidth, _state.Width(_seat.State ?? "")) + 2.6f * _m.Rem;
         Remove.Position = new Vector2(Mathf.Max(0, Size.X - beside - Remove.Size.X), (Size.Y - Remove.Size.Y) / 2).Round();
     }
 
+    /// <summary>So much of the width is left for the name, with fingers.</summary>
+    private float _room;
+
     public override void _Process(double delta)
     {
+        if (_asks > 0 && (_asks -= (float)delta) <= 0) Ask(0);
         // The way to remove somebody shows with the mouse on the seat or the keys on it.
-        var alpha = Remove.Marked || GetGlobalRect().HasPoint(GetGlobalMousePosition()) ? 1f : 0;
+        var alpha = _m.Touch || Remove.Marked || GetGlobalRect().HasPoint(GetGlobalMousePosition()) ? 1f : 0;
         if (Remove.Modulate.A != alpha) Remove.Modulate = new Color(1, 1, 1, alpha);
         var goal = _seat.On ? 1f : 0;
         if (_lamp == goal) return;
@@ -80,8 +110,10 @@ public sealed partial class SeatPart : Control
             Pen.Text(this, _lang, box.Position.X + 0.3f * r, _lang.Baseline(box.Position.Y, box.Size.Y), _seat.Lang, Style.Dim, Halo.None);
             x = box.Position.X - 0.6f * r;
         }
-        Pen.Text(this, _name, Mathf.Round(x - _name.Width(_seat.Name)), _name.Baseline(top, high), _seat.Name, _seat.On ? Style.Ink : Style.Faint, Halo.None);
-        if (two) Pen.Text(this, _state, Mathf.Round(right - _state.Width(_seat.State)), _state.Baseline(top + high, low), _seat.State, _seat.Ready ? Style.Ink : Style.Dim, Halo.None);
+        var name = _m.Touch ? _name.Fitting(_seat.Name, _room - (right - x)) : _seat.Name;
+        Pen.Text(this, _name, Mathf.Round(x - _name.Width(name)), _name.Baseline(top, high), name, _seat.On ? Style.Ink : Style.Faint, Halo.None);
+        var state = _m.Touch ? _state.Fitting(_seat.State, _room) : _seat.State;
+        if (two) Pen.Text(this, _state, Mathf.Round(right - _state.Width(state)), _state.Baseline(top + high, low), state, _seat.Ready ? Style.Ink : Style.Dim, Halo.None);
         var middle = new Vector2(Size.X + 0.5f * line, Size.Y / 2);
         var lit = new Color("ffdca8");
         if (_lamp > 0) DrawTextureRect(Glow, new Rect2(middle - Vector2.One * 1.7f * r, Vector2.One * 3.4f * r), false, new Color(1, 1, 1, _lamp));
@@ -190,7 +222,7 @@ public sealed partial class TripButton : PressControl
         _small = new Letters(Style.Text, m.Font(0.92f));
         _label = RichText.Layout(_trip.Label, width - 1.5f * m.Rem, _text, rich: false);
         _detail = RichText.Layout(_trip.Detail, width - 1.5f * m.Rem, _small, rich: false);
-        Size = new Vector2(width, 0.64f * m.Rem + _label.Count * 1.5f * m.Rem + _detail.Count * 1.3f * m.Rem).Round();
+        Size = m.Reach(new Vector2(width, 0.64f * m.Rem + _label.Count * 1.5f * m.Rem + _detail.Count * 1.3f * m.Rem).Round());
         QueueRedraw();
     }
 

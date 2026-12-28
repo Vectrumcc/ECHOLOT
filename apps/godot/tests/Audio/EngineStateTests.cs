@@ -327,6 +327,30 @@ public class EngineStateTests(ITestOutputHelper output)
         Assert.Equal(now + 1, e.Now, 0.01);
     }
 
+    /// <summary>A phone gives no further frame for a fade: silence at once.</summary>
+    [Fact]
+    public void Halt_IsSilentWithoutAnotherFrame()
+    {
+        using var e = Engine(ClockSource.Offline);
+        e.SetMusic("piece");
+        Run(e, 5);
+        var now = e.Now;
+        e.Halt();
+        Assert.False(e.Running);
+        Assert.Equal(0, Loudness.Peak(Run(e, 1)));
+        Assert.Equal(now, e.Now);
+        e.Resume();
+        Assert.True(e.Running);
+        Assert.True(Loudness.Peak(Run(e, 1)) > 0.01);
+        Assert.Equal(now + 1, e.Now, 0.01);
+        // The fade of a window that was minimised before must not end the sound afterwards.
+        e.Suspend();
+        e.Halt();
+        e.Resume();
+        Run(e, 0.5);
+        Assert.True(e.Running);
+    }
+
     /// <summary>Dispose while files are being loaded and while music plays: nothing is left behind and nothing throws.</summary>
     [Fact]
     public void Dispose_AtAnyTime()

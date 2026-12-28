@@ -14,6 +14,7 @@ namespace Echolot.Game.Dev;
 /// </summary>
 /// <remarks>
 /// godot … res://dev/hud.tscn -- --out dir --lang de,en state…   one picture per state and language
+/// … --touch --dpi 420 --cutout left|right                       the same as on a phone with this screen
 /// godot … res://dev/hud.tscn -- --perf                          time per frame with and without the displays
 /// godot … res://dev/hud.tscn -- --check                         input, menus, focus loss, allocations; exits with 0 or 1
 /// Without arguments the scene can be played with: 1–9 switch the states.
@@ -32,8 +33,12 @@ public partial class HudLab : Node
 
     /// <summary>All states, for the checks that go through them.</summary>
     internal static IReadOnlyList<string> States => All;
+    /// <summary>States that exist only on a touchscreen (HudLab.Touch.cs). Without arguments they come after the others when the bench runs with --touch.</summary>
+    internal static IReadOnlyList<string> OnlyTouch => TouchOnly;
     /// <summary>A check sets the states and draws the frames.</summary>
     internal bool Driven { get; init; }
+    /// <summary>The touchscreen it runs on, for a size of the window; null = a computer with mouse and keyboard.</summary>
+    internal Func<Vector2, ScreenShape>? Screen { get; set; }
     internal GameUi Interface => _ui;
     internal GameCore Game => g;
     /// <summary>What the menus have asked for.</summary>
@@ -117,6 +122,8 @@ public partial class HudLab : Node
         var crew = CrewStates.Contains(state);
         _nav = new TravelTarget("moon", "daedalus");
         _log.Clear();
+        _fingers.Clear();
+        _mouseFinger = -1;
         g = new GameCore(new MemoryStorage(), 1) { Warn = (what, e) => GD.PushError($"{what}: {e}") };
         g.Add(new Cruise(g));
         g.Add(new Flight(g));
@@ -144,11 +151,14 @@ public partial class HudLab : Node
             Quit = () => _log.Add("quit"),
             OpenNet = OpenNet,
         };
+        g.Input.TouchDevice = Screen is not null;
+        g.Settings.FirstSteps = false;
         _back = new Backdrop { Pipeline = g.Pipeline, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_back);
         _ui = g.Add(new GameUi(g, sources, actions));
         _ui.State.NeverAskForMouse = true;
         _ui.Stepped = true;
+        if (Screen is not null) (_ui.Shape, _ui.Keyboard) = (Screen, Keyboard);
         AddChild(_ui);
         _bridge = new InputBridge(g, _ui);
         AddChild(_bridge);
@@ -173,6 +183,11 @@ public partial class HudLab : Node
         {
             if (state.StartsWith("crew", StringComparison.Ordinal)) Board();
             CrewState(state);
+            return;
+        }
+        if (TouchOnly.Contains(state))
+        {
+            TouchState(state);
             return;
         }
         var flight = g.Get<Flight>("flight")!;
@@ -240,7 +255,7 @@ public partial class HudLab : Node
                 _saved = state != "menu1";
                 _ui.OpenMainMenu();
                 if (state != "menu" && state != "menu1") Choose(state switch { "sources" => "credits", "confirm" => "new", _ => state });
-                if (state == "settings") Keys("ArrowRight", "ArrowDown");
+                if (state == "settings" && Screen is null) Keys("ArrowRight", "ArrowDown");
                 break;
             case "pause":
                 _ui.OpenPause();
@@ -426,6 +441,12 @@ public partial class HudLab : Node
             var i = Array.IndexOf(args, "--" + name);
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
+        if (args.Contains("--touch"))
+        {
+            var dpi = double.Parse(Option("dpi") ?? "420", System.Globalization.CultureInfo.InvariantCulture);
+            var hole = Enum.Parse<Cutout>(Option("cutout") ?? "none", ignoreCase: true);
+            Screen = size => ScreenShape.Bench(size.X, size.Y, dpi, hole);
+        }
         try
         {
             // The window reaches its final size only after a few frames.
@@ -489,13 +510,52 @@ public partial class HudLab : Node
 
     internal void Send(InputEvent e) => GetViewport().PushInput(e);
 
+    private readonly Dictionary<int, Vector2> _fingers = [];
+    private int _mouseFinger = -1;
+
+    /// <summary>
+    /// A finger comes down, moves or is lifted, in px of the window. As in the engine, the first one is a mouse as well, and that event comes first
+    /// (Input::_parse_input_event_impl with emulate_mouse_from_touch).
+    /// </summary>
+    internal void Finger(int index, Vector2 at, bool down = true)
+    {
+        var known = _fingers.TryGetValue(index, out var before);
+        if (!down && !known) return;
+        var moves = down && known;
+        if (!known && _mouseFinger < 0) _mouseFinger = index;
+        if (index == _mouseFinger)
+        {
+            if (moves) Send(new InputEventMouseMotion { Device = (int)InputEvent.DeviceIdEmulation, Position = at, GlobalPosition = at, Relative = at - before, ScreenRelative = at - before, ButtonMask = MouseButtonMask.Left });
+            else Send(new InputEventMouseButton { Device = (int)InputEvent.DeviceIdEmulation, Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
+        }
+        if (moves) Send(new InputEventScreenDrag { Index = index, Position = at, Relative = at - before, ScreenRelative = at - before });
+        else Send(new InputEventScreenTouch { Index = index, Position = at, Pressed = down });
+        if (down)
+        {
+            _fingers[index] = at;
+            return;
+        }
+        _fingers.Remove(index);
+        if (index == _mouseFinger) _mouseFinger = -1;
+    }
+
+    /// <summary>The game would have the mouse now, if there were a display.</summary>
+    internal bool MouseWanted => _bridge.Wanted;
+
+    /// <summary>Lifts a finger where it is.</summary>
+    internal void Lift(int index)
+    {
+        if (_fingers.TryGetValue(index, out var at)) Finger(index, at, false);
+    }
+
     private void Press(Key key, bool down, bool echo = false) =>
         GetViewport().PushInput(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down, Echo = echo });
 
     private async Task Pictures(string folder, string[] languages, string[] args)
     {
-        var names = All.Where(args.Contains).ToArray();
-        if (names.Length == 0) names = All;
+        string[] all = Screen is null ? All : [.. All, .. TouchOnly];
+        var names = all.Where(args.Contains).ToArray();
+        if (names.Length == 0) names = all;
         DirAccess.MakeDirRecursiveAbsolute(folder);
         var missing = 0;
         foreach (var language in languages)

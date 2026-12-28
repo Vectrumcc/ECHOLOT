@@ -4,12 +4,17 @@ using Godot;
 namespace Echolot.Game.Ui;
 
 /// <summary>Entry of a menu. Small: second line of an entry in the logbook.</summary>
-public sealed record MenuItem(string Id, string Label, Action Go, string? Hint = null, string? Small = null, bool Disabled = false);
+/// <remarks>Apart: about the program and not the journey; with fingers it stands on the other side of the line.</remarks>
+public sealed record MenuItem(string Id, string Label, Action Go, string? Hint = null, string? Small = null, bool Disabled = false, bool Apart = false);
 
 /// <summary>
 /// Port of src/ui/shell.ts, the frame of all menus: the plumb line, the entries on its left, the content (a
 /// <see cref="Pane"/>) on its right. The bob hangs at the chosen entry.
 /// </summary>
+/// <remarks>
+/// With fingers everything is larger, and entries and page come one after the other: first the entries, those of the game on the left of the line and
+/// the others on its right; then the page alone, with an arrow that leads back. There the bob shows how far one has read.
+/// </remarks>
 public partial class Shell : MenuScreen
 {
     private const string TitleText = "ECHOLOT";
@@ -18,6 +23,7 @@ public partial class Shell : MenuScreen
     private readonly List<UiButton> _buttons = [];
     private readonly ScrollArea _rail = new(fade: false);
     private readonly BobShape _bob = new();
+    private readonly UiButton _way;
     private SegmentRow? _extra;
     private Pane? _pane;
     private int _current;
@@ -32,7 +38,15 @@ public partial class Shell : MenuScreen
         _title = title;
         AddChild(_rail);
         AddChild(_bob);
+        AddChild(_way = new UiButton(UiButton.Look.Back, "", Leave) { Visible = false });
         _rail.Moved = Point;
+    }
+
+    /// <summary>The way back, for a finger: the same as Esc.</summary>
+    private void Leave()
+    {
+        GameUi.SoundOf(this)?.UiBack();
+        if (!Back()) CloseSelf?.Invoke();
     }
 
     /// <summary>Large heading left of the line and lines below it (pause menu).</summary>
@@ -44,6 +58,15 @@ public partial class Shell : MenuScreen
     public bool HelpCloses { get; init; }
 
     public Pane? Open => _pane;
+    /// <summary>The arrow that leads back; only seen with fingers.</summary>
+    internal UiButton Way => _way;
+    internal UiButton EntryOf(string id) => _buttons[_items.FindIndex(i => i.Id == id)];
+    /// <summary>With fingers the entries stay below the page instead of making room for it.</summary>
+    protected virtual bool Together => false;
+    /// <summary>The page stands alone (only with fingers).</summary>
+    private bool Alone => M.Touch && _pane is not null && Reading;
+    /// <summary>With fingers: the page is what one looks at, and not the list in front of it.</summary>
+    protected virtual bool Reading => true;
     /// <summary>The keys are on the choice of language.</summary>
     public bool OnExtra => _onExtra;
     public string CurrentId => _items.Count > 0 ? _items[_current].Id : "";
@@ -51,7 +74,7 @@ public partial class Shell : MenuScreen
     public IReadOnlyList<MenuItem> Items => _items;
     protected float LotX => _lotX;
     /// <summary>Height of the upper edge of heading and page in parts of the window.</summary>
-    protected float HeadTop => (M.Height <= 620 ? 0.08f : 0.12f) * M.Height;
+    protected float HeadTop => (M.Low ? 0.08f : 0.12f) * M.Height;
     /// <summary>The entries are a list that may be longer than the window (logbook).</summary>
     protected virtual bool Listed => false;
     /// <summary>Behind the main menu the picture lives on, and its music is not to sound as muffled as in a pause.</summary>
@@ -118,9 +141,19 @@ public partial class Shell : MenuScreen
     /// <summary>Lets the bob hang at the chosen entry.</summary>
     private void Point()
     {
+        if (Alone)
+        {
+            // How far one has read.
+            var top = _way.Position.Y + _way.Size.Y + 1.3f * M.Rem;
+            _bobGoal = Mathf.Lerp(top, PageEnd - 1.6f * M.Rem, _pane!.Read);
+            return;
+        }
         if (_buttons.Count == 0) return;
         var b = _buttons[_current];
+        if (M.Touch && _items[_current].Apart) return;
         _bobGoal = Mathf.Max(0, _rail.Position.Y + _rail.Body.Position.Y + b.Position.Y + b.Size.Y / 2);
+        // Scrolled out of the picture it waits at the end of the list.
+        if (M.Touch && Listed) _bobGoal = Mathf.Clamp(_bobGoal, _rail.Position.Y + 0.6f * M.Rem, _rail.Position.Y + _rail.Size.Y - 1.2f * M.Rem);
     }
 
     /// <summary>Shows a page on the right, or none.</summary>
@@ -128,27 +161,189 @@ public partial class Shell : MenuScreen
     {
         _pane?.QueueFree();
         _pane = pane;
-        if (pane is not null)
-        {
-            AddChild(pane);
-            FitPane();
-        }
+        if (pane is not null) AddChild(pane);
+        // From a page one comes back to the beginning.
+        if (pane is null && M.Touch && _title && _items.Count > 0) Select(Math.Max(0, _items.FindIndex(i => !i.Disabled)));
+        PutPane();
         QueueRedraw();
+    }
+
+    /// <summary>The page is made for a finger, or for mouse and keys.</summary>
+    private bool _ofFingers;
+
+    /// <summary>The device has changed while a page is open.</summary>
+    private void Renew()
+    {
+        if (_ofFingers == M.Touch) return;
+        _ofFingers = M.Touch;
+        if (_pane is not { Again: { } again } old) return;
+        RemoveChild(old);
+        old.QueueFree();
+        _pane = again();
+        AddChild(_pane);
+        if (old.Active) _pane.Enter();
     }
 
     private void FitPane()
     {
-        _pane!.Position = Vector2.Zero;
+        if (_pane is null) return;
+        _pane.Position = Vector2.Zero;
         _pane.Fit(M, _lotX + (_title ? 4.8f : 2.6f) * M.Rem);
+    }
+
+    // ---------- With fingers ----------
+
+    /// <summary>Distance from one entry to the next.</summary>
+    private float Pitch => Mathf.Max(M.Target + M.Gap, 3.4f * M.Rem);
+
+    private void ArrangeTouch()
+    {
+        var alone = Alone;
+        _way.Visible = alone || Listed;
+        _rail.Visible = !alone;
+        _rail.Fade = Listed;
+        if (_pane is not null) _pane.Visible = alone;
+        if (_extra is not null) _extra.Visible = !alone;
+        foreach (var button in _buttons) button.Visible = !alone || Together;
+        if (alone) ArrangePage();
+        else if (Listed) ArrangeList();
+        else ArrangeEntries();
+        _bob.Fit(M.Rem);
+        _bobY = _bobGoal;
+        PlaceBob();
+    }
+
+    /// <summary>The page alone: the line at the left edge, below the arrow.</summary>
+    private void ArrangePage()
+    {
+        var left = HangBelowWay();
+        var bottom = PageEnd;
+        if (Together)
+        {
+            bottom -= M.Target + M.Gap + 0.5f * M.Edge;
+            var x = left;
+            foreach (var button in _buttons)
+            {
+                Lodge(button, this);
+                button.Dress(x == left ? UiButton.Look.Go : UiButton.Look.Plain);
+                button.Fit(M);
+                button.Position = new Vector2(x, bottom + M.Gap).Round();
+                x += button.Size.X + M.Gap + 0.4f * M.Rem;
+            }
+        }
+        _pane!.Position = Vector2.Zero;
+        _pane.Fit(M, left, _way.GetRect().GetCenter().Y, bottom);
+        Point();
+    }
+
+    /// <summary>Puts the arrow at the top left, with the line below it. Returns where the page begins.</summary>
+    private float HangBelowWay()
+    {
+        _way.Fit(M);
+        _way.Position = new Vector2(M.Safe.Position.X + 0.5f * M.Edge, M.Safe.Position.Y + 0.5f * M.Edge).Round();
+        _lotX = Mathf.Round(_way.Position.X + _way.Size.X / 2);
+        return _lotX + _way.Size.X / 2 + 1.2f * M.Rem;
+    }
+
+    /// <summary>A long list: at the same place as its pages, below a row for the heading and whatever belongs beside it.</summary>
+    private void ArrangeList()
+    {
+        _head = new Letters(Style.Big, M.Font(2.7f));
+        var left = HangBelowWay();
+        var row = _way.GetRect();
+        float right = M.Safe.End.X - M.Edge, top = row.End.Y + M.Gap, y = 0;
+        PlaceHead(new Rect2(left + _head.Width(Heading) + 1.6f * M.Rem, row.Position.Y, right - left - _head.Width(Heading) - 1.6f * M.Rem, row.Size.Y));
+        // The entries begin at the line and are as wide as the page: that is where a finger looks for them.
+        var width = Mathf.Min(right - _lotX, 60 * M.Rem);
+        foreach (var button in _buttons)
+        {
+            button.Dress(UiButton.Look.Row);
+            Lodge(button, _rail.Body);
+            button.Fit(M, width);
+            button.Position = new Vector2(0, y);
+            y += button.Size.Y + M.Gap;
+        }
+        _rail.Fit(M, new Rect2(_lotX, top, width, M.Safe.End.Y - top), y + RailTail(y));
+        Point();
+    }
+
+    /// <summary>With fingers: room beside the heading of a list.</summary>
+    protected virtual void PlaceHead(Rect2 room) { }
+
+    /// <summary>The entries of the game on the left of the line, below the name of the game, the others on its right.</summary>
+    private void ArrangeEntries()
+    {
+        var safe = M.Safe;
+        var main = _items.Count(i => !i.Apart);
+        float pitch = Mathf.Round(Pitch), tall = main * pitch - (pitch - M.Target), mark = _title ? 0.8f * _mark.Size + 1.6f * M.Rem : 0;
+        _top = Mathf.Round(safe.Position.Y + Mathf.Max(M.Edge, 0.4f * (safe.Size.Y - mark - tall)));
+        float left = safe.Position.X, width = _lotX - left, y = 0, start = _top + mark, others = 0;
+        var x = _lotX + 1.8f * M.Rem;
+        for (var i = 0; i < _buttons.Count; i++)
+        {
+            var button = _buttons[i];
+            var apart = _items[i].Apart;
+            button.Dress(apart ? UiButton.Look.Aside : UiButton.Look.Rail);
+            Lodge(button, apart ? this : _rail.Body);
+            button.Fit(M);
+            if (apart) continue;
+            button.Position = new Vector2(width - button.Size.X, y);
+            y += pitch;
+        }
+        // Two columns, their lines at the height of the last entries on the left.
+        var aside = _buttons.Where((_, i) => _items[i].Apart).ToList();
+        for (var i = 0; i < aside.Count; i += 2) others = Mathf.Max(others, aside[i].Size.X);
+        var first = main - (aside.Count + 1) / 2;
+        for (var i = 0; i < aside.Count; i++) aside[i].Position = new Vector2(x + (i % 2) * (others + 2.4f * M.Rem), start + (first + i / 2) * pitch).Round();
+        _rail.Fit(M, new Rect2(left, start, width, Mathf.Min(Mathf.Ceil(tall) + 1, safe.End.Y - start)), tall);
+        if (_extra is not null)
+        {
+            _extra.Fit(M, 13 * M.Rem);
+            _extra.Position = new Vector2(safe.End.X - M.Edge - _extra.Size.X, _top).Round();
+        }
+        Point();
+    }
+
+    private float _top;
+
+    private static void Lodge(UiButton button, Control home)
+    {
+        if (button.GetParent() == home) return;
+        button.GetParent()?.RemoveChild(button);
+        home.AddChild(button);
+    }
+
+    /// <summary>A page or the entries come and go: with fingers that changes everything.</summary>
+    private void PutPane()
+    {
+        if (M.Touch) Arrange();
+        else FitPane();
     }
 
     protected override void Arrange()
     {
         var r = M.Rem;
+        Renew();
         _hint = new Letters(Style.Text, M.Font(1));
         _head = new Letters(Style.Big, M.Font(3.6f));
         _small = new Letters(Style.Text, M.Font(0.9f));
         (_lotX, _stem, _mark) = Lot(M);
+        if (M.Touch)
+        {
+            ArrangeTouch();
+            return;
+        }
+        _way.Visible = false;
+        _rail.Visible = true;
+        _rail.Fade = false;
+        if (_pane is not null) _pane.Visible = true;
+        if (_extra is not null) _extra.Visible = true;
+        foreach (var button in _buttons)
+        {
+            button.Visible = true;
+            button.Dress(Listed ? UiButton.Look.List : UiButton.Look.Rail);
+            Lodge(button, _rail.Body);
+        }
         FitRail();
         if (_extra is not null)
         {
@@ -165,20 +360,22 @@ public partial class Shell : MenuScreen
     /// <summary>Where the plumb line hangs: below the middle of the stem of the T, in all menus at the same place.</summary>
     internal static (float X, float Stem, Letters Mark) Lot(in Metrics m)
     {
-        var mark = new Letters(Style.Big, Mathf.RoundToInt((m.Width <= 1080 ? 7.4f : 9.4f) * m.Rem));
+        // A logo as wide as four letters are high, on less than half of the screen of a phone.
+        var size = m.Touch ? Mathf.Min(Mathf.Min(0.23f * m.Safe.Size.Y, 0.102f * m.Safe.Size.X), 9.4f * m.Rem) : (m.Narrow ? 7.4f : 9.4f) * m.Rem;
+        var mark = new Letters(Style.Big, Mathf.RoundToInt(size));
         var spacing = 0.035f * mark.Size;
         var width = 0f;
         foreach (var c in TitleText[..^1]) width += mark.Width(c.ToString()) + spacing;
         var stem = width + mark.Width("T") / 2;
-        return (Mathf.Round(Mathf.Max(2.4f * m.Rem, 0.055f * m.Width) + stem), stem, mark);
+        return (Mathf.Round((m.Touch ? m.Safe.Position.X + m.Edge : Mathf.Max(2.4f * m.Rem, 0.055f * m.Width)) + stem), stem, mark);
     }
 
-    private float MarkSize => (M.Width <= 1080 ? 7.4f : 9.4f) * M.Rem;
+    private float MarkSize => (M.Narrow ? 7.4f : 9.4f) * M.Rem;
 
     /// <summary>Where the entries begin and, for a list, where they end.</summary>
     protected virtual (float Top, float Bottom) RailRange()
     {
-        var low = M.Height <= 620;
+        var low = M.Low;
         var top = _title ? (low ? 0.09f : 0.13f) * M.Height + 0.8f * MarkSize + (low ? 1.4f : 3.2f) * M.Rem : HeadTop + (low ? 8.6f : 9.6f) * M.Rem;
         return (top, M.Height);
     }
@@ -201,13 +398,17 @@ public partial class Shell : MenuScreen
     /// <summary>Height of what follows below the entries.</summary>
     protected virtual float RailTail(float top) => 0;
     protected Control RailBody => _rail.Body;
+    protected void RailToTop() => _rail.At = 0;
 
     private void PlaceBob() => _bob.Position = new Vector2(_lotX + 0.5f * M.Line, Mathf.Round(_bobY));
 
     public override void Tick(float real)
     {
         base.Tick(real);
+        _rail.Tick(real);
+        _pane?.Tick(real);
         _pane?.Ticked?.Invoke();
+        if (Alone) Point();
         if (_bobY == _bobGoal) return;
         _bobY = Mathf.Lerp(_bobY, _bobGoal, 1 - Mathf.Exp(-real * 14));
         if (Mathf.Abs(_bobY - _bobGoal) < 0.5f) _bobY = _bobGoal;
@@ -223,6 +424,23 @@ public partial class Shell : MenuScreen
         }
         return _title;
     }
+
+    public override TextField? Field => _pane?.Field;
+    public override void EndWriting() => _pane?.Leave();
+
+    /// <summary>So much of the lower edge lies under the keyboard on the glass, px.</summary>
+    private float _covered;
+
+    public override void Cover(float height)
+    {
+        if (height == _covered) return;
+        _covered = height;
+        if (!Alone) return;
+        _pane!.EndAt(PageEnd);
+        Point();
+    }
+
+    private float PageEnd => Mathf.Min(M.Safe.End.Y, M.Height - _covered);
 
     public override bool Write(InputEventKey key) => _pane is { Active: true } && _pane.Field?.Write(key) == true;
 
@@ -289,6 +507,14 @@ public partial class Shell : MenuScreen
 
     public override void _Draw()
     {
+        if (Alone || (M.Touch && Listed))
+        {
+            DrawRect(new Rect2(0, 0, M.Width, M.Height), Night(0.88f));
+            var from = _way.Position.Y + _way.Size.Y;
+            DrawRect(new Rect2(_lotX, from, M.Line, M.Height - from), Style.Dim);
+            if (!Alone) Pen.Text(this, _head, _lotX + _way.Size.X / 2 + 1.2f * M.Rem, _head.Baseline(_way.Position.Y, _way.Size.Y), Heading, Style.Ink, Halo.None);
+            return;
+        }
         float r = M.Rem, line = M.Line, lot = _lotX / M.Width;
         var all = new Rect2(0, 0, M.Width, M.Height);
         if (!_title) Pen.Gradient(this, all, false, (0, Night(0.9f)), (lot, Night(0.86f)), (1, Night(0.74f)));
@@ -298,7 +524,7 @@ public partial class Shell : MenuScreen
         if (_title) top = DrawMark();
         DrawRect(new Rect2(_lotX, top, line, M.Height - top), Style.Dim);
         if (Heading.Length > 0) DrawHeading();
-        if (Foot.Length > 0 && _pane is null) Pen.Text(this, _small, Mathf.Round(M.Width - M.Edge - _small.Width(Foot)), _small.Baseline(M.Height - 0.8f * M.Edge - 0.9f * 1.45f * r, 0.9f * 1.45f * r), Foot, Style.Dim);
+        if (Foot.Length > 0 && _pane is null && !M.Touch) Pen.Text(this, _small, Mathf.Round(M.Width - M.Edge - _small.Width(Foot)), _small.Baseline(M.Height - 0.8f * M.Edge - 0.9f * 1.45f * r, 0.9f * 1.45f * r), Foot, Style.Dim);
         if (_pane is not null || _onExtra || _items.Count == 0 || _items[_current].Hint is not { } hint) return;
         var lines = RichText.Layout(hint, 21 * r, _hint, rich: false);
         Pen.Lines(this, _hint, lines, _lotX + 1.8f * r, _bobGoal - 0.72f * r, 1.45f * r, line, Style.Ink, Halo.Marker);
@@ -308,7 +534,7 @@ public partial class Shell : MenuScreen
     private float DrawMark()
     {
         var size = _mark.Size;
-        var top = (M.Height <= 620 ? 0.09f : 0.13f) * M.Height;
+        var top = M.Touch ? _top : (M.Low ? 0.09f : 0.13f) * M.Height;
         var x = _lotX - _stem;
         var baseline = _mark.Baseline(top, 0.8f * size);
         for (var i = 0; i < TitleText.Length; i++)
@@ -320,7 +546,7 @@ public partial class Shell : MenuScreen
             x += _mark.Width(letter) + 0.035f * size;
         }
         var y = Mathf.Round(top + 0.765f * size - 0.125f * M.Rem);
-        float half = 0.031f * size, height = 3.4f * M.Rem, middle = _lotX + 0.5f * M.Line;
+        float half = 0.031f * size, height = (M.Touch ? 2.2f : 3.4f) * M.Rem, middle = _lotX + 0.5f * M.Line;
         Pen.Shape(this, [new Vector2(middle - half, y), new Vector2(middle + half, y), new Vector2(middle + half * 0.08f, y + height), new Vector2(middle - half * 0.08f, y + height)], Style.Ink);
         return y + height - 1;
     }
@@ -328,6 +554,19 @@ public partial class Shell : MenuScreen
     private void DrawHeading()
     {
         float r = M.Rem, right = _lotX - 1.5f * r, y = HeadTop;
+        if (M.Touch)
+        {
+            // On the other side of the line, above the entries there.
+            (right, y) = (_lotX + 1.8f * r, _top - 0.4f * r);
+            Pen.Text(this, _head, right, _head.Baseline(y, 3.6f * r), Heading, Style.Ink, Halo.None);
+            y += 3.9f * r;
+            foreach (var text in HeadingLines)
+            {
+                Pen.Text(this, _hint, right, _hint.Baseline(y, 1.45f * r), text, Style.Dim, Halo.None);
+                y += 1.45f * r;
+            }
+            return;
+        }
         Pen.Text(this, _head, Mathf.Round(right - _head.Width(Heading)), _head.Baseline(y, 3.6f * r), Heading, Style.Ink, Halo.None);
         y += 4 * r;
         foreach (var text in HeadingLines)

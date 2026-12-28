@@ -15,12 +15,19 @@ public sealed partial class TextField : Control, IStop
     private bool _marked, _hover;
     private int _version = -1;
     private double _blink;
+    private readonly Tap _tap;
 
     /// <param name="code">Large letters far apart.</param>
     public TextField(TextInput input, bool code = false)
     {
         Input = input;
         _code = code;
+        _tap = new Tap(this, () =>
+        {
+            Input.Move(1000);
+            Asked++;
+            Wanted?.Invoke();
+        });
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.Ibeam;
         MouseEntered += () => Hover(true);
@@ -37,6 +44,12 @@ public sealed partial class TextField : Control, IStop
     /// <summary>The mouse has clicked into it: the page puts the keys here.</summary>
     public Action? Wanted { get; set; }
     public bool Marked => _marked;
+    /// <summary>With fingers: the line is finished; the page takes the keys away.</summary>
+    public Action? Finished { get; set; }
+    /// <summary>Counts the taps on the line. Each one brings the keyboard on the glass back.</summary>
+    internal int Asked { get; private set; }
+    /// <summary>The line has not taken over exactly what was written: the keyboard on the glass knows another text now.</summary>
+    internal bool Strange { get; set; }
     public bool Repeats => true;
 
     private void Hover(bool on)
@@ -59,6 +72,7 @@ public sealed partial class TextField : Control, IStop
         _m = m;
         _text = _code ? new Letters(Style.Mono, m.Font(1.5f)) : new Letters(Style.Text, m.Font(1.1f));
         Size = new Vector2(width, (_code ? 2.9f : 2.5f) * m.Rem).Round();
+        if (m.Touch) Size = Size with { Y = Mathf.Max(Size.Y, m.Target) };
         QueueRedraw();
     }
 
@@ -87,6 +101,7 @@ public sealed partial class TextField : Control, IStop
             case "Enter" or "NumpadEnter":
                 if (Input.Alphabet.Length > 0 && OnPad?.Invoke() == true) Input.Dial(true);
                 else Done?.Invoke();
+                if (Tap.ByFinger) Finished?.Invoke();
                 return true;
             default: return false;
         }
@@ -113,13 +128,16 @@ public sealed partial class TextField : Control, IStop
         }
         if (key.Unicode < 32) return false;
         Input.Dial(false);
-        Input.Insert(char.ConvertFromUtf32((int)key.Unicode));
+        var before = Input.Text.Length;
+        var letter = char.ConvertFromUtf32((int)key.Unicode);
+        Input.Insert(letter);
+        Strange |= Input.Text.Length != before + letter.Length;
         return true;
     }
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+        if (_tap.Take(e) || e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
         AcceptEvent();
         Wanted?.Invoke();
     }
@@ -132,6 +150,9 @@ public sealed partial class TextField : Control, IStop
         _version = Input.Version;
         QueueRedraw();
     }
+
+    /// <summary>Height of the caret. The box is higher for a finger, but not the letters.</summary>
+    private float Tall => _m.Touch ? (_code ? 2.1f : 1.6f) * _m.Rem : Size.Y - _m.Rem;
 
     public override void _Draw()
     {
@@ -157,6 +178,6 @@ public sealed partial class TextField : Control, IStop
         Pen.Frame(this, box.Grow(Mathf.Round(0.3f * r)), Style.Sig, line);
         var at = Mathf.Round(pad - shift + caret);
         if (Input.Dialing) DrawRect(new Rect2(at, Size.Y - 0.45f * r, Mathf.Max(_text.Width("M"), _text.Width(Input.AtCaret)), 2 * line), Style.Sig);
-        else if (_blink % 1 < 0.55) DrawRect(new Rect2(at, 0.5f * r, line, Size.Y - r), Style.Ink);
+        else if (_blink % 1 < 0.55) DrawRect(new Rect2(at, Mathf.Round((Size.Y - Tall) / 2), line, Mathf.Round(Tall)), Style.Ink);
     }
 }

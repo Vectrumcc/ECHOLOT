@@ -106,7 +106,7 @@ public sealed partial class ParagraphBlock(string text) : Block
     /// <summary>Least height, in rem.</summary>
     public float Least { get; init; }
     /// <summary>0 = on the left, 0.5 = in the middle, 1 = on the right.</summary>
-    public float Align { get; init; }
+    public float Align { get; set; }
     /// <summary>Lines of about the same length.</summary>
     public bool Balanced { get; init; }
 
@@ -164,21 +164,38 @@ public sealed partial class SettingBlock : Block
             RangeRow range => new Slider(range),
             ChoiceRow choice => new SegmentRow(choice.Options, choice.Get(), choice.Set),
             TextRow text => new TextField(text.Input) { Placeholder = text.Placeholder },
+            ActionRow action => new ButtonRow([ButtonOf(action)]),
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
         };
         return row.Note is null ? new SettingBlock(row.Label, control) : new SettingBlock(row.Label, control, row.Note);
     }
 
+    /// <summary>Pale once there is nothing left to do: that is how one sees that it has worked.</summary>
+    private static UiButton ButtonOf(ActionRow row)
+    {
+        UiButton button = null!;
+        button = new UiButton(UiButton.Look.Plain, row.Button, () =>
+        {
+            row.Go();
+            button.Disabled = !row.May();
+        }) { Disabled = !row.May() };
+        return button;
+    }
+
+    internal string Label => _label;
+    /// <summary>With fingers the controls of two rows keep apart.</summary>
+    public override float Below => M.Touch ? M.Gap / M.Rem : 0;
     public override IReadOnlyList<IStop> Stops => [(IStop)_control];
 
     protected override float Arrange(float width)
     {
-        float r = M.Rem, label = (M.Width <= 1080 ? 10.5f : 13) * r, value = (M.Width <= 1080 ? 4 : 4.4f) * r, gap = 1.4f * r;
+        float r = M.Rem, label = (M.Narrow ? 10.5f : 13) * r, value = (M.Narrow ? 4 : 4.4f) * r, gap = 1.4f * r;
         _column = label + gap;
         var middle = width - _column - gap - value;
-        if (M.Width > 1080) middle = Mathf.Min(20 * r, middle);
+        if (!M.Narrow) middle = Mathf.Min(20 * r, middle);
         if (_control is Slider slider) slider.Fit(M, middle, middle + gap + value);
         else if (_control is TextField field) field.Fit(M, middle + gap + value);
+        else if (_control is ButtonRow button) button.Fit(M, middle + gap + value);
         else ((SegmentRow)_control).Fit(M, middle);
         _big = new Letters(Style.Text, M.Font(1.02f));
         _small = new Letters(Style.Text, M.Font(0.88f));
@@ -214,6 +231,9 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
     private Letters _head = null!, _key = null!, _text = null!;
     private float _keyWidth;
 
+    /// <summary>It shows the buttons of a touchscreen instead of keys.</summary>
+    internal bool OfFingers => groups[0].Rows[0].Labels()[0][0] == TouchText.Open;
+
     public override float Below => 1.9f;
 
     protected override float Arrange(float width)
@@ -224,7 +244,7 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
         _text = new Letters(Style.Text, M.Font(1));
         _rows.Clear();
         _titles.Clear();
-        var columns = M.Width <= 1080 ? 1 : 2;
+        var columns = M.Narrow ? 1 : 2;
         var column = (width - (columns - 1) * 1.8f * r) / columns;
         var labels = groups.Select(g => g.Rows.Select(k => k.Labels()).ToList()).ToList();
         var heights = groups.Select((g, i) => Section(g, labels[i], column, 0, 0, false)).ToList();
@@ -251,20 +271,22 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
         return tallest;
     }
 
-    private float KeyWidth(string name) => Mathf.Round(Mathf.Max(1.9f * M.Rem, _key.Width(name) + M.Rem + 2 * M.Line));
+    private static bool IsSign(string name) => name[0] == TouchText.Open;
+
+    private float KeyWidth(string name) => IsSign(name) ? Mathf.Round(2.4f * M.Rem) : Mathf.Round(Mathf.Max(1.9f * M.Rem, _key.Width(name) + M.Rem + 2 * M.Line));
 
     private float Section(ControlGroup group, List<List<string>> labels, float width, float x, float top, bool keep)
     {
         var r = M.Rem;
         var y = top + (1.12f * 1.3f + 0.7f) * r;
-        _keyWidth = 9.3f * r;
+        _keyWidth = labels.TrueForAll(names => names.TrueForAll(IsSign)) ? 0 : 9.3f * r;
         foreach (var names in labels) _keyWidth = Mathf.Max(_keyWidth, names.Sum(n => KeyWidth(n) + 0.3f * r));
         _starts[group] = _keyWidth;
         if (keep) _titles.Add((group.Title, x, top));
         for (var i = 0; i < labels.Count; i++)
         {
             var what = RichText.Layout(group.Rows[i].What, width - _keyWidth - 0.8f * r, _text, rich: false);
-            var height = Mathf.Max(1.8f * r, what.Count * 1.45f * r);
+            var height = Mathf.Max((IsSign(labels[i][0]) ? 2.4f : 1.8f) * r, what.Count * 1.45f * r);
             if (keep) _rows.Add(new Row(labels[i], what, x, y, height));
             y += height + (i < labels.Count - 1 ? 0.3f * r : 0);
         }
@@ -286,6 +308,12 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
                 var x = row.X;
                 foreach (var name in row.Keys)
                 {
+                    if (IsSign(name))
+                    {
+                        TouchGlyphs.Draw(this, name[1..^1], new Vector2(x + 0.8f * r, row.Y + row.Height / 2).Round(), 1.35f * r, Style.Ink, 1.5f * line);
+                        x += KeyWidth(name) + 0.3f * r;
+                        continue;
+                    }
                     var box = new Rect2(x, row.Y + (row.Height - 1.64f * r) / 2, KeyWidth(name), 1.64f * r);
                     box = new Rect2(box.Position.Round(), box.Size.Round());
                     Pen.Frame(this, box, Style.Faint, line);

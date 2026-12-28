@@ -15,9 +15,10 @@ tests() { # name, filter
   timeout 900 dotnet test tests --no-build --filter "$2" > "$out/$1" 2>&1 &
   jobs[$1]=$!
 }
-check() { # name, limit in s
-  timeout "${2:-120}" godot --headless --path game -- --check "$1" > "$out/$1" 2>&1 &
-  jobs[$1]=$!
+check() { # name, limit in s, name of the job if the same check runs more than once
+  local job=${3:-$1}
+  timeout "${2:-120}" godot --headless --path game -- --check "$1" > "$out/$job" 2>&1 &
+  jobs[$job]=$!
 }
 finish() {
   for name in "${!jobs[@]}"; do
@@ -31,12 +32,19 @@ finish() {
 # The long ones of the co-op part (Category=Long) have a script of their own: apps/godot/scripts/crew-tests.sh
 tests story "Category!=Slow&Category!=Long&FullyQualifiedName~Story"
 tests others "Category!=Slow&Category!=Long&FullyQualifiedName!~Story&FullyQualifiedName!~Under8ms&FullyQualifiedName!~Under2ms"
-tests slow "Category=Slow"
+tests slow "Category=Slow&Suite!=reach"
 finish
-for name in ShadersCompile PostShadersCompile BodyViewsLoad GlobeMeetsTerrain ModelsConvert MeshesOutliveCollections ShipGeometry ShipFrames AllGroundsLoad WeatherLoads GearLoads CrewLoads CrewDives CrewCamp RockSitesLoad IceSitesLoad DiveLoads CockpitLoads CloudsLoad Ui_AllTextsFit Ui_KeyboardOnly Ui_KeyboardCrew Ui_Edges; do check $name; done
+for name in ShadersCompile PostShadersCompile BodyViewsLoad GlobeMeetsTerrain ModelsConvert MeshesOutliveCollections ShipGeometry ShipFrames AllGroundsLoad WeatherLoads GearLoads CrewLoads CrewDives CrewCamp RockSitesLoad IceSitesLoad DiveLoads CockpitLoads CloudsLoad Ui_AllTextsFit Ui_KeyboardOnly Ui_KeyboardCrew Ui_Edges Ui_Touch Ui_Finger Ui_SeveralFingers Ui_Writing Ui_NoKeys Ui_SubtitlesFit Ui_Displays AppLife; do check $name; done
+finish
+# Every page of the interface as on phones and tablets, one job for each screen of UiBench.Phones.
+for screen in 2400x1080 1280x720 1600x720 3120x1440 2560x1600 2048x1536; do ECHOLOT_SCREEN=$screen check Ui_TouchSizes 900 "Ui_TouchSizes-$screen"; done
+check Ui_TouchOnly 400
 finish
 check ModelsReload
-check StoryPlays 850 # the bot plays the whole story in the real session, 2 to 4 minutes
+# The bot plays the whole story in the real session, 2 to 4 minutes: once as on a computer, once as on a phone. A crew of two does it without a picture.
+check StoryPlays 850
+check Ui_StoryByTouch 850
+tests reach "Suite=reach"
 finish
 check SoundPlays # runs in real time, so alone
 finish

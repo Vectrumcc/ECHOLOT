@@ -15,6 +15,8 @@ public sealed partial class LogScreen : Shell
     private List<LogItem> _entries = [];
     private ParagraphBlock? _below;
     private LogTab _tab;
+    /// <summary>With fingers the list comes first, and a page only after a tap on it.</summary>
+    private bool _reading;
     private TalkBlock? _playing;
     private double _until;
     private double _clock;
@@ -43,21 +45,40 @@ public sealed partial class LogScreen : Shell
     public LogTab Tab => _tab;
 
     protected override bool Listed => true;
-    protected override (float Top, float Bottom) RailRange() => (HeadTop + (M.Height <= 620 ? 8 : 8.2f) * M.Rem, 0.93f * M.Height);
+    protected override bool Reading => _reading;
+    protected override (float Top, float Bottom) RailRange() => (HeadTop + (M.Low ? 8 : 8.2f) * M.Rem, 0.93f * M.Height);
 
     private void Show(LogTab tab, string? open = null)
     {
         Quiet();
+        _reading = open is not null;
         _tab = LogPages.LastTab = tab;
         for (var i = 0; i < _tabs.Count; i++) _tabs[i].Checked = LogPages.Tabs[i] == tab;
         _entries = _pages.Items(tab);
-        SetItems(_entries.Select((e, i) => new MenuItem(e.Id, e.Label, () => Open?.Enter(), Small: e.Small)), select: Math.Max(0, _entries.FindIndex(e => e.Id == open)));
+        SetItems(_entries.Select((e, i) => new MenuItem(e.Id, e.Label, Enter, Small: e.Small)), select: Math.Max(0, _entries.FindIndex(e => e.Id == open)));
         _below?.QueueFree();
         _below = _pages.Below(tab) is { } text ? new ParagraphBlock(text) { Align = 1 } : null;
         if (_below is not null) RailBody.AddChild(_below);
         if (_entries.Count > 0) Selected(Math.Max(0, _entries.FindIndex(e => e.Id == CurrentId)));
         else ShowPane(null);
+        if (M.Touch) RailToTop();
         if (M.Rem > 0) Arrange();
+    }
+
+    /// <summary>Goes to the page of the chosen entry.</summary>
+    private void Enter()
+    {
+        Read(true);
+        Open?.Enter();
+    }
+
+    private void Read(bool on)
+    {
+        if (_reading == on) return;
+        _reading = on;
+        if (!on) Quiet();
+        if (M.Touch) Arrange();
+        QueueRedraw();
     }
 
     protected override void Selected(int index)
@@ -91,6 +112,8 @@ public sealed partial class LogScreen : Shell
     protected override void Arrange()
     {
         base.Arrange();
+        foreach (var tab in _tabs) tab.Visible = !M.Touch || !_reading || Open is null;
+        if (M.Touch) return;
         var x = LotX - 1.6f * M.Rem;
         for (var i = _tabs.Count - 1; i >= 0; i--)
         {
@@ -100,10 +123,30 @@ public sealed partial class LogScreen : Shell
         }
     }
 
+    /// <summary>With fingers the headings stand beside the title, at the right edge.</summary>
+    protected override void PlaceHead(Rect2 room)
+    {
+        var x = room.End.X;
+        for (var i = _tabs.Count - 1; i >= 0; i--)
+        {
+            _tabs[i].Fit(M);
+            x -= _tabs[i].Size.X;
+            _tabs[i].Position = new Vector2(x, room.GetCenter().Y - _tabs[i].Size.Y / 2).Round();
+            x -= Mathf.Max(M.Gap, 1.6f * M.Rem);
+        }
+    }
+
     protected override float RailTail(float top)
     {
         if (_below is null) return 0;
         var r = M.Rem;
+        _below.Align = M.Touch ? 0 : 1;
+        if (M.Touch)
+        {
+            _below.Lay(M, Mathf.Min(38 * r, M.Safe.End.X - LotX - 6 * r));
+            _below.Position = new Vector2(M.Target / 2 + 1.2f * r, top + 0.8f * r).Round();
+            return _below.Size.Y + 1.6f * r;
+        }
         var width = Mathf.Min(20 * r, LotX - r) - 3.2f * r;
         _below.Lay(M, width);
         _below.Position = new Vector2(LotX - r - 1.6f * r - width, top + 0.4f * r).Round();
@@ -157,7 +200,13 @@ public sealed partial class LogScreen : Shell
 
     // ---------- Keys ----------
 
-    public override bool Back() => false;
+    public override bool Back()
+    {
+        if (!M.Touch || !_reading || Open is null) return false;
+        Open.Leave();
+        Read(false);
+        return true;
+    }
 
     public override bool Key(string code)
     {
@@ -172,6 +221,12 @@ public sealed partial class LogScreen : Shell
                 return true;
             case "Shift+Tab":
                 Turn(-1);
+                return true;
+            case "ArrowRight" when M.Touch && !_reading && Items.Count > 0:
+                Enter();
+                return true;
+            case "ArrowLeft" when M.Touch && _reading && !inPage:
+                Read(false);
                 return true;
             case "ArrowLeft" when !inPage:
                 Turn(-1);
@@ -208,7 +263,7 @@ public sealed partial class EntryBlock : Block
         foreach (var block in _blocks) AddChild(block);
     }
 
-    private bool Pictured => _picture is not null && M.Width > 1080;
+    private bool Pictured => _picture is not null && !M.Narrow;
 
     protected override float Arrange(float width)
     {
@@ -260,14 +315,17 @@ public sealed partial class TalkBlock : Block, IStop
         _font = new Letters(Style.Text, M.Font(1));
         _name = new Letters(Style.Text, M.Font(Small));
         _button.Fit(M);
-        _lines = RichText.Layout(_text, Mathf.Min(38 * r, width - 3.1f * r), _font, rich: false);
-        return Mathf.Max(2.2f * r, (Small + _lines.Count) * 1.45f * r);
+        _lines = RichText.Layout(_text, Mathf.Min(38 * r, width - Beside), _font, rich: false);
+        return Mathf.Max(M.Touch ? M.Target : 2.2f * r, (Small + _lines.Count) * 1.45f * r);
     }
+
+    /// <summary>Where the text begins, beside the button.</summary>
+    private float Beside => M.Touch ? _button.Size.X + M.Gap : 3.1f * M.Rem;
 
     public override void _Draw()
     {
         float r = M.Rem, line = 1.45f * r;
-        Pen.Text(this, _name, 3.1f * r, _name.Baseline(0, Small * line), _who, Style.Dim, Halo.None);
-        Pen.Lines(this, _font, _lines, 3.1f * r, Small * line, line, M.Line, Style.Ink, Halo.None);
+        Pen.Text(this, _name, Beside, _name.Baseline(0, Small * line), _who, Style.Dim, Halo.None);
+        Pen.Lines(this, _font, _lines, Beside, Small * line, line, M.Line, Style.Ink, Halo.None);
     }
 }

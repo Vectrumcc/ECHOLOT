@@ -9,7 +9,7 @@ public sealed class PadState
 }
 
 /// <summary>
-/// Port of src/core/input.ts: keyboard, mouse and gamepad as actions. The Godot side reports keys under the names that
+/// Port of src/core/input.ts: keyboard, mouse and gamepad as actions, and the touchscreen, which the browser version does not have. The Godot side reports keys under the names that
 /// browsers use for physical keys ("KeyW", "Mouse0"), so the bindings stay the same.
 /// </summary>
 public sealed class GameInput
@@ -40,6 +40,13 @@ public sealed class GameInput
     private readonly bool[] _padBefore = new bool[16];
     private double _backTime, _realTime, _padUsed = -1e9;
     private bool _tap;
+    private Device _last = Device.Desk;
+    /// <summary>A real mouse has been used, so there is one.</summary>
+    private bool _mouse;
+
+    private enum Device { Desk, Pad, Touch }
+
+    public GameInput() => Touch = new TouchState(this);
 
     public double MouseDX, MouseDY, Wheel;
     /// <summary>The mouse is captured by the game.</summary>
@@ -57,10 +64,26 @@ public sealed class GameInput
     public bool Still;
     /// <summary>Filled by the Godot side before each frame.</summary>
     public readonly PadState Pad = new();
+    /// <summary>The fingers on a touchscreen.</summary>
+    public TouchState Touch { get; }
+
+    /// <summary>A phone or tablet: touch is the device until something else is used, and there are no keys to fall back on.</summary>
+    public bool TouchDevice
+    {
+        get => _touchDevice;
+        set
+        {
+            _touchDevice = value;
+            _last = value ? Device.Touch : Device.Desk;
+        }
+    }
+
+    private bool _touchDevice;
 
     /// <summary>The bound keys have changed state: called by the Godot side, without key repeats.</summary>
     public void KeyDown(string code)
     {
+        _last = Device.Desk;
         _down.Add(code);
         _pressedKeys.Add(code);
     }
@@ -82,11 +105,15 @@ public sealed class GameInput
         else if (Locked) KeyDown(code);
     }
 
-    /// <summary>The right mouse button is held: the view moves freely, the ship does not turn.</summary>
-    public bool RightMouse => _down.Contains("Mouse2");
+    /// <summary>The right mouse button is held, or its place on the touchscreen: the view moves freely, the ship does not turn.</summary>
+    public bool RightMouse => _down.Contains("Mouse2") || Touch.FreeLook;
 
     /// <summary>The window has lost the focus: nothing stays pressed.</summary>
-    public void ReleaseAll() => _down.Clear();
+    public void ReleaseAll()
+    {
+        _down.Clear();
+        Touch.Release();
+    }
 
     public void SetLocked(bool locked)
     {
@@ -105,7 +132,7 @@ public sealed class GameInput
         if (Virtual.TryGetValue(action, out var v) && v != 0) return v;
         if (!Enabled) return 0;
         if (Bindings.TryGetValue(action, out var keys)) foreach (var key in keys) if (_down.Contains(key)) return 1;
-        return PadHeld(action);
+        return Math.Max(PadHeld(action), Touch.Held(action));
     }
 
     public double Axis(string negative, string positive) => Held(positive) - Held(negative);
@@ -117,7 +144,7 @@ public sealed class GameInput
         if (_pressedVirtual.Contains(action)) return true;
         if (!Enabled && action != "pause") return false;
         if (Bindings.TryGetValue(action, out var keys)) foreach (var key in keys) if (_pressedKeys.Contains(key)) return true;
-        return PadPressed(action);
+        return Touch.Pressed(action) || PadPressed(action);
     }
 
     /// <summary>Simulates a press in this frame.</summary>
@@ -127,7 +154,29 @@ public sealed class GameInput
     public void Take(string action) => _taken.Add(action);
 
     /// <summary>The gamepad was used last: hints name its buttons instead of keys.</summary>
-    public bool OnPad => _realTime - _padUsed < 8;
+    public bool OnPad => _touchDevice ? _last == Device.Pad : _last != Device.Touch && _realTime - _padUsed < 8;
+
+    /// <summary>The touchscreen was used last: its controls are shown, and hints name them instead of keys.</summary>
+    public bool OnTouch => _last == Device.Touch;
+
+    internal void TouchUsed() => _last = Device.Touch;
+
+    /// <summary>A real mouse or a key in a menu was used: called by the Godot side, never for what the engine makes out of a finger.</summary>
+    public void DeskUsed(bool mouse = false)
+    {
+        _last = Device.Desk;
+        _mouse |= mouse;
+    }
+
+    /// <summary>The view needs a captured mouse. With fingers, or on a phone with a gamepad or only a keyboard, nobody is asked for one.</summary>
+    public bool WantsMouse => _touchDevice ? _last == Device.Desk && _mouse : !OnTouch;
+
+    /// <summary>A gamepad was plugged in or pulled out. Whoever plugs one in wants to play with it.</summary>
+    public void PadPlugged(bool connected)
+    {
+        if (connected && _last == Device.Touch) _last = _touchDevice ? Device.Pad : Device.Desk;
+        else if (!connected && _touchDevice && _last == Device.Pad) _last = Device.Touch;
+    }
 
     /// <summary>Seconds since the gamepad was used.</summary>
     public double PadIdle => _realTime - _padUsed;
@@ -137,7 +186,7 @@ public sealed class GameInput
     {
         get
         {
-            if (_down.Count > 0 || MouseDX != 0 || MouseDY != 0 || Wheel != 0 || _pressedVirtual.Count > 0 || _pressedKeys.Count > 0 || PadIdle < 0.3) return true;
+            if (_down.Count > 0 || MouseDX != 0 || MouseDY != 0 || Wheel != 0 || _pressedVirtual.Count > 0 || _pressedKeys.Count > 0 || PadIdle < 0.3 || Touch.Active) return true;
             foreach (var v in Virtual.Values) if (v != 0) return true;
             return false;
         }
@@ -148,7 +197,7 @@ public sealed class GameInput
     {
         get
         {
-            if (_pressedKeys.Count > 0) return true;
+            if (_pressedKeys.Count > 0 || Touch.AnyPress) return true;
             if (Pad.Connected) for (var i = 0; i < 16; i++) if (ButtonDown(i) && !_padBefore[i]) return true;
             return false;
         }
@@ -191,12 +240,19 @@ public sealed class GameInput
             _tap = !on && _backTime > 0 && _backTime <= TapTime;
             _backTime = on ? _backTime + dt : 0;
         }
+        Touch.BeginFrame(dt);
         if (!Pad.Connected) return;
-        for (var i = 0; i < 16; i++) if (ButtonDown(i)) _padUsed = _realTime;
-        for (var i = 0; i < 4; i++) if (Math.Abs(Pad.Axes[i]) > 0.3) _padUsed = _realTime;
+        for (var i = 0; i < 16; i++) if (ButtonDown(i)) PadUsed();
+        for (var i = 0; i < 4; i++) if (Math.Abs(Pad.Axes[i]) > 0.3) PadUsed();
         double x = DeadZone(Pad.Axes[2], 0.12), y = DeadZone(Pad.Axes[3], 0.12);
         MouseDX += x * Math.Abs(x) * 1100 * dt;
         MouseDY += y * Math.Abs(y) * 900 * dt;
+    }
+
+    private void PadUsed()
+    {
+        _padUsed = _realTime;
+        _last = Device.Pad;
     }
 
     /// <summary>Movement of the view in rad.</summary>
@@ -204,7 +260,8 @@ public sealed class GameInput
     {
         if (Still) return (0, 0);
         var s = 0.0021 * Sensitivity;
-        return (MouseDX * s, MouseDY * s * (InvertY ? -1 : 1));
+        var (x, y) = Touch.View;
+        return (MouseDX * s + x, (MouseDY * s + y) * (InvertY ? -1 : 1));
     }
 
     public void EndFrame()
@@ -213,6 +270,7 @@ public sealed class GameInput
         _pressedVirtual.Clear();
         _taken.Clear();
         MouseDX = MouseDY = Wheel = 0;
+        Touch.EndFrame();
         for (var i = 0; i < 16; i++) _padBefore[i] = Pad.Connected && ButtonDown(i);
     }
 }

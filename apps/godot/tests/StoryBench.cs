@@ -6,6 +6,7 @@ using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
+using Echolot.Core.Ui;
 using Echolot.Core.World;
 
 namespace Echolot.Tests;
@@ -243,16 +244,35 @@ internal sealed class StoryBench
         public readonly Dictionary<string, PromptOpts?> PromptOptions = [];
         public readonly List<(string Who, string Text, double Seconds)> Subtitles = [];
 
+        /// <summary>Hears what a player would see as well; null = nobody looks.</summary>
+        public UiState? Shown { get; set; }
+
         private void Add(string name, params object?[] args) => Calls.Add(new Entry(bench.Tick, name, Plain(args)));
 
         IEnumerable<MarkerDef> IUi.Markers => Markers.Values;
         public string Name => "ui";
         public bool MenuOpen { get; set; }
-        public void Subtitle(string who, string text, double seconds) => Subtitles.Add((who, text, seconds));
+        public void Subtitle(string who, string text, double seconds)
+        {
+            Subtitles.Add((who, text, seconds));
+            Shown?.Subtitle(who, text, seconds);
+        }
+
         public void Objective(string? text, string? hint) => Add("objective", text, hint);
         public void Notify(string text, string kind) => Add("notify", text, kind);
-        public void Letterbox(bool on) => Add("letterbox", on);
-        public void Hud(bool visible) => Add("hud", visible);
+
+        public void Letterbox(bool on)
+        {
+            Add("letterbox", on);
+            if (Shown is not null) Shown.Boxed = on;
+        }
+
+        public void Hud(bool visible)
+        {
+            Add("hud", visible);
+            if (Shown is not null) Shown.HudOn = visible;
+        }
+
         public void OpenMap() => Add("openMap");
         public void OpenLog(string? id) => Add("openLog", id);
 
@@ -261,6 +281,7 @@ internal sealed class StoryBench
             if (text is null) Prompts.Remove(id);
             else Prompts[id] = text;
             PromptOptions[id] = text is null ? null : opts;
+            Shown?.Prompt(id, text, opts);
         }
 
         public void Marker(string id, MarkerDef? marker)

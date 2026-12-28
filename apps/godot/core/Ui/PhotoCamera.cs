@@ -110,6 +110,21 @@ public sealed class PhotoCamera
     /// <summary>In px as browsers count it, 100 per step; positive = away.</summary>
     public void Wheel(double delta) => _distanceGoal = MathX.Clamp(_distanceGoal * Math.Exp(delta * 0.001), _nearest, _ship ? 400 : 60);
 
+    /// <summary>Two fingers pull apart: so much larger everything is then.</summary>
+    public void Pinch(double factor)
+    {
+        if (factor > 0) Wheel(-1000 * Math.Log(factor));
+    }
+
+    /// <summary>Two fingers push the picture along, in heights of the picture; down is positive.</summary>
+    public void Shift(double dx, double dy)
+    {
+        _shiftX += dx;
+        _shiftY += dy;
+    }
+
+    private double _shiftX, _shiftY;
+
     /// <summary>Left stick of the gamepad, −1…1. New: in the browser version the gamepad cannot move the camera.</summary>
     public (double X, double Y) Stick { get; set; }
 
@@ -154,6 +169,13 @@ public sealed class PhotoCamera
         var right = forward.Cross(_up).Normalized();
         _offsetGoal = _offsetGoal.AddScaled(right, Axis("KeyD", "KeyA") * step).AddScaled(_up, Axis("KeyE", "KeyQ") * step)
             .AddScaled(_up.Cross(right), Axis("KeyW", "KeyS") * step).ClampLength(0, _ship ? 120 : 12);
+        if (_shiftX != 0 || _shiftY != 0)
+        {
+            // What was under the fingers stays there.
+            var tall = 2 * _distance * 12 / FocalLength;
+            _offsetGoal = _offsetGoal.AddScaled(right, -_shiftX * tall).AddScaled(right.Cross(forward), _shiftY * tall).ClampLength(0, _ship ? 120 : 12);
+            _shiftX = _shiftY = 0;
+        }
         _yawGoal += (Axis("ArrowLeft", "ArrowRight") - Stick.X) * dt;
         _pitchGoal = MathX.Clamp(_pitchGoal + (Axis("ArrowUp", "ArrowDown") - Stick.Y) * dt, -Steepest, Steepest);
         _offset = _offset.Lerp(_offsetGoal, 1 - Math.Exp(-9 * dt));

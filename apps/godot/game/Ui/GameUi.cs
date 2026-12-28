@@ -23,7 +23,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private readonly GameCore g;
     private readonly HudSources _sources;
-    private readonly Control _hud = Plane(), _film = Plane(), _top = Plane();
+    private readonly Control _hud = Plane(), _film = Plane(), _fingers = Plane(), _top = Plane();
     private readonly List<MenuScreen> _screens = [];
     private readonly List<Part> _parts = [];
     private readonly Menus _menus;
@@ -42,6 +42,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly WarningsPart _warnings = new();
     private readonly NotesPart _notes = new();
     private readonly SubtitlePart _subtitle = new();
+    private readonly FirstStepPart _step = new();
     private readonly TitlePart _title = new();
     private readonly FilmBars _bars = new();
     private readonly VisorPart _visor = new();
@@ -58,6 +59,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly SuitPart _suit;
     private readonly SuitRightPart _suitRight;
     private readonly TripPart _trip;
+    private readonly StripPart _line;
     private readonly ListenerPart _listener;
     private readonly TagsPart _tags = new();
     private readonly CrewStripPart _strip = new();
@@ -77,18 +79,34 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private RepairVeilPart? _veil;
     private RepairPart? _repair;
     private readonly CoverPart _cover = new();
+    private readonly TouchPart _touchQuiet, _touchClear;
+    private readonly TouchStickPart _touchStick;
+    private float _touchAlpha = 1;
 
     private Metrics _m;
     private float _hudAlpha;
     private double _real, _dt;
     private ulong _last;
     private int _padBefore;
+    private ScreenShape _shape;
+    private double _shapeAt;
+    /// <summary>Size of the controls with which Plan was made.</summary>
+    private readonly TouchText _hints = new();
+    private double _planned;
+    private bool _forCrew;
 
     public GameUi(GameCore game, HudSources? sources = null, MenuActions? actions = null)
     {
         g = game;
         _sources = sources ?? new HudSources();
         State = new UiState(g);
+        Shape = size => TouchScreen.Read(g.Input, size);
+        Touch = new TouchControls(g, State) { Feel = Feel };
+        if (OS.HasFeature("mobile") && SystemKeyboard.Exists) Keyboard = new SystemKeyboard();
+        _touchQuiet = new TouchPart(Touch, false);
+        _touchClear = new TouchPart(Touch, true);
+        _touchStick = new TouchStickPart(Touch);
+        FirstSteps = new FirstSteps(g, State, Touch);
         _flow = new MenuFlow(g, State);
         _menus = new Menus(g, this, _flow, actions ?? new MenuActions());
         _markers = new Markers(g, _sources);
@@ -107,6 +125,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _suit = new SuitPart(_readouts);
         _suitRight = new SuitRightPart(_readouts);
         _trip = new TripPart(_readouts);
+        _line = new StripPart(_readouts);
         _listener = new ListenerPart(_readouts);
         Layer = 10;
         Listen();
@@ -132,9 +151,11 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         AddChild(_hud);
         AddChild(_film);
+        AddChild(_fingers);
         AddChild(_top);
-        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel]) AddPart(_hud, p);
+        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel, _step]) AddPart(_hud, p);
         foreach (var p in (Part[])[_bars, _title, _filmPrompts, _subtitle, _count]) AddPart(_film, p);
+        foreach (var p in (Part[])[_touchStick, _touchQuiet, _touchClear]) AddPart(_fingers, p);
         AddPart(this, _notes); // above the pages: with a crew the news go on there
         AddPart(this, _cover);
         _hud.Visible = false;
@@ -153,18 +174,73 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private void Resize()
     {
-        _m = Metrics.Of(GetViewport().GetVisibleRect().Size);
-        State.PageLength = HudLayout.PageLength(_m.Width, _m.Rem);
-        foreach (var part in _parts) part.Fit(_m);
+        var size = GetViewport().GetVisibleRect().Size;
+        _shape = Shape(size);
+        _m = Metrics.Of(size, _shape);
+        _planned = g.Settings.TouchSize;
+        Plan = TouchPlan.Of(size.X, size.Y, _shape, g.Settings.TouchSize, g.Settings.LeftHanded);
+        // The first two buttons of a crew stand above the stick.
+        _forCrew = g.Crew is not null;
+        if (_forCrew) Plan = Plan.ForCrew();
+        _markers.Taken = _m.Touch ? [] : null;
+        _readouts.InsideToo = _m.Touch;
+        Part.Hints = _m.Touch ? _hints : null;
+        Touch.Fit(Plan, _m.Touch ? TouchPart.Words(_m) : null);
+        foreach (var part in _parts) part.Fit(_m, Plan);
+        State.PageLength = _subtitle.PageLength;
         foreach (var screen in _screens) screen.Fit(_m);
         _boot?.Fit(_m);
+    }
+
+    /// <summary>What the touchscreen is like, for a size of the window; None = sizes as in the browser version. The test bench has its own.</summary>
+    public Func<Vector2, ScreenShape> Shape { get; set; }
+
+    /// <summary>Sizes and places of everything, for whoever draws beside this class.</summary>
+    internal Metrics Metrics => _m;
+    /// <summary>Which part of the touchscreen belongs to what; empty without one.</summary>
+    internal TouchPlan Plan { get; private set; }
+
+    /// <summary>The controls while playing by touch; the InputBridge tells them of the fingers.</summary>
+    internal TouchControls Touch { get; }
+    internal FirstSteps FirstSteps { get; }
+    internal SubtitlePart Subtitles => _subtitle;
+    /// <summary>Lower edge of what stands there about the goal, px.</summary>
+    internal float GoalBottom => _goal.Bottom;
+
+    /// <summary>What draws this control, for checks; null = nothing does.</summary>
+    internal Part? DrawnBy(string name)
+    {
+        if (name == "stick") return _touchStick;
+        foreach (var t in Touch.Shown)
+        {
+            if (t.Name != name) continue;
+            return t.Spot == TouchSpot.Subtitle ? _subtitle : _touchClear.Draws(t) ? _touchClear : _touchQuiet;
+        }
+        return null;
+    }
+
+    /// <summary>A short vibration of the phone.</summary>
+    private void Feel(TouchFeel what)
+    {
+        if (g.Settings.Vibration && OS.HasFeature("mobile")) Godot.Input.VibrateHandheld(what == TouchFeel.Done ? 30 : 12, what == TouchFeel.Done ? 0.6f : 0.35f);
+    }
+
+    /// <summary>Turning a phone by 180° moves the camera hole but keeps the size of the window, so nobody reports it. A first touch on a laptop is the same.</summary>
+    private void FollowShape(double real)
+    {
+        if (_m.Touch && _forCrew != (g.Crew is not null)) Resize();
+        _shapeAt -= real;
+        if (_shapeAt > 0 && _shape.Touch == (g.Input.OnTouch || g.Input.TouchDevice)) return;
+        _shapeAt = 0.5;
+        if (Shape(GetViewport().GetVisibleRect().Size) != _shape) Resize();
     }
 
     /// <summary>The language has changed: every display draws its words again.</summary>
     public void Relabel()
     {
         _readouts.Relabel();
-        foreach (var part in _parts) part.Fit(_m);
+        _hints.Forget();
+        foreach (var part in _parts) part.Fit(_m, Plan);
         _boot?.Relabel();
     }
 
@@ -173,6 +249,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         g.Input.Sensitivity = g.Settings.Sensitivity;
         g.Input.InvertY = g.Settings.InvertY;
+        g.Input.Touch.Sensitivity = g.Settings.TouchSensitivity;
+        if (_shape.Touch && (_planned != g.Settings.TouchSize || Plan.LeftHanded != g.Settings.LeftHanded)) Resize();
         g.Settings.Store(g.Storage);
         // Size and quality of the picture follow by themselves; whoever makes the sound listens to this.
         g.Events.Emit("settings", g.Settings);
@@ -286,6 +364,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         }
         if (!Booting && _screens.Count > 0 && !_flow.Leaving && _screens[^1].Write(key)) return;
         if (key.CtrlPressed || key.MetaPressed) return;
+        // Only keys that lead through menus: letters may come from the keyboard on a touchscreen.
+        if (code == "Tab" || code.StartsWith("Arrow", StringComparison.Ordinal)) g.Input.DeskUsed();
         // Held keys go on through lists and pages; the photo mode knows itself what is held.
         if (key.Echo && !code.StartsWith("Arrow", StringComparison.Ordinal) && !code.StartsWith("Page", StringComparison.Ordinal)) return;
         Send(code == "Tab" && key.ShiftPressed ? "Shift+Tab" : code);
@@ -293,7 +373,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMWindowFocusOut && _screens.Count > 0) _screens[^1].LetGo();
+        if (what != NotificationWMWindowFocusOut) return;
+        Tap.LetGo();
+        if (_screens.Count > 0) _screens[^1].LetGo();
     }
 
     /// <summary>
@@ -375,10 +457,27 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (!MenuOpen) _menus.Pause(page);
     }
 
+    /// <summary>The back gesture of a phone: like Esc, but in the main menu and in the lobby, where Esc leads nowhere, it asks whether to leave.</summary>
+    public void GoBack()
+    {
+        if (Booting || _flow.Leaving) return;
+        if (_screens.Count > 0)
+        {
+            if (!_menus.GoBack(_screens[^1])) Send("Escape");
+        }
+        else if (State.Playing)
+        {
+            OpenPause();
+        }
+    }
+
     public void OpenPhoto()
     {
         if (!MenuOpen && g.Mode != "cruise") Push(new PhotoScreen(g, this));
     }
+
+    /// <summary>The main menu fades out and a game begins.</summary>
+    public bool Starting => _flow.Leaving;
 
     /// <summary>What lies on top, for tests.</summary>
     public MenuScreen? TopScreen => _screens.Count > 0 ? _screens[^1] : null;
@@ -433,7 +532,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         if (MenuOpen || g.Get<Logbook>("log") is not { } log) return;
         var story = g.Get<StorySystem>("story");
-        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew), id));
+        Push(new LogScreen(g, new LogPages(log, line => story?.Radio.Heard.Contains(line) == true, story?.Done == true, g.Crew, _m.Touch), id));
     }
 
     /// <summary>The rolling credits. Once the story stands at "free" the last page follows.</summary>
@@ -468,6 +567,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         _real = real;
         _dt = dt;
+        FollowShape(real);
+        if (Tap.Follow(g.Input.OnTouch)) Redraw(_top);
         State.Update(dt, real);
         if (State.Clock > _autolandEnded)
         {
@@ -480,12 +581,39 @@ public sealed partial class GameUi : CanvasLayer, IUi
             _endAt = double.PositiveInfinity;
             _menus.End();
         }
+        Write();
         if (MenuOpen) PadInMenu();
         else if (State.Playing) Keys();
         _menus.Tick((float)real);
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
+    }
+
+    private Writing? _writing;
+
+    /// <summary>The keyboard on the glass; tests set their own.</summary>
+    internal IGlassKeyboard? Keyboard { set => _writing = value is null ? null : new Writing(value); }
+
+    /// <summary>A line that a finger has chosen brings the keyboard on the glass, and stays visible above it.</summary>
+    private void Write()
+    {
+        if (_writing is not { } writing) return;
+        if (_screens.Count == 0)
+        {
+            writing.Follow(null);
+            return;
+        }
+        var top = _screens[^1];
+        if (writing.Follow(top.Field)) top.EndWriting();
+        top.Cover(Mathf.Round(writing.Share * _m.Height));
+    }
+
+    /// <summary>Whether something is marked depends on the device.</summary>
+    private static void Redraw(Node node)
+    {
+        if (node is CanvasItem item) item.QueueRedraw();
+        foreach (var child in node.GetChildren()) Redraw(child);
     }
 
     private void Keys()
@@ -502,6 +630,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         var real = (float)_real;
         State.Late();
+        if (_m.Touch) _hints.Set(g.Input.OnPad ? HintWay.Pad : HintWay.Touch, AtHead ? "head" : g.Mode, g.Settings.LeftHanded, Touch.AskedAction);
         var visible = State.HudShown;
         _hudAlpha = Mathf.Clamp(_hudAlpha + (visible ? real : -real) / HudFade, 0, 1);
         var alpha = visible ? _hudAlpha * (float)State.HudOpacity : _hudAlpha;
@@ -513,9 +642,34 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (crew is not null)
         {
             _cover.Refresh(crew, real);
-            MeasureCrew(visible);
+            if (!_m.Touch) MeasureCrew(visible);
         }
+        ShowTouch(real);
         foreach (var part in _parts) part.Tick(real);
+    }
+
+    /// <summary>Seconds without a touch after which the controls fade back.</summary>
+    private const double Calm = 3;
+
+    private void ShowTouch(float real)
+    {
+        Touch.Spoken = _m.Touch ? _subtitle.Place : default;
+        Touch.Update(_real);
+        var on = Touch.Playing;
+        // A fade of the picture takes them along; what a scene asks for stays readable like a subtitle.
+        var seen = State.HudShown ? (float)State.HudOpacity : 1;
+        var strength = (float)g.Settings.TouchStrength;
+        _touchAlpha = Mathf.MoveToward(_touchAlpha, Touch.Idle > Calm && !Touch.DrawerOpen ? 0.8f * strength : 0.35f + 0.65f * strength, real / 0.6f);
+        _touchStick.Rim = g.Mode switch { "eva" => "run", "flight" => "lock", _ => "" };
+        _touchStick.Refresh(on, _touchAlpha * seen);
+        _touchQuiet.Refresh(on, _touchAlpha * seen);
+        _touchClear.Refresh(on, 1);
+        FirstSteps.Update(real);
+        _step.Refresh(FirstSteps, Touch.Spoken, Touch.ActionsAbove);
+        if (!on) return;
+        // Their buttons stand where the keys would be named.
+        _prompts.On = _filmPrompts.On = false;
+        if (_headKeys is not null) _headKeys.On = false;
     }
 
     /// <summary>Fight with a prospector.</summary>
@@ -546,8 +700,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private void ShowCrew(CrewHud crew)
     {
-        _strip.Refresh(crew);
-        _side.Refresh(crew, _goal.Bottom);
+        _strip.Refresh(crew, _m.Touch && !_column.CrewShown);
+        if (_m.Touch) _side.Refresh(crew, _goal.Bottom, AidNow is { } aid ? aid.Position.Y : (float)(Plan.LeftHanded ? Plan.Buttons.Y : Plan.Calls.Y) - _m.Gap);
+        else _side.Refresh(crew, _goal.Bottom);
         if (g.Crew!.Tags is not Tags tags) return;
         tags.Screen = (_m.Width, _m.Height, _m.Rem);
         tags.Markers = _markers;
@@ -556,7 +711,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (g.Crew.Pings is Pings pings)
         {
             _wheel.Refresh(pings);
-            _phrase.Refresh(pings, _prompts.On ? _prompts.Extent.Top : _m.Height - PromptBottom);
+            _phrase.Refresh(pings, _m.Touch ? (float)Plan.Actions.Y : _prompts.On ? _prompts.Extent.Top : _m.Height - PromptBottom, _m.Touch && _side.On ? _side.Extent.End.X : 0, _m.Touch && !Plan.LeftHanded ? (float)Plan.Buttons.X : _m.Width);
         }
         if (g.Crew.Help is Help help) _down.Refresh(help);
     }
@@ -567,12 +722,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_head is null) BuildHead(heads);
         _head!.Update(_dt, true, _m.Width / _m.Height);
         _lid.Refresh(_head);
-        _headPart!.Refresh(_readouts.Cruising);
+        _headPart!.Refresh(_readouts.Cruising, !_m.Touch ? "" : _readouts.Cruising ? _readouts.Days.Text : HeadHeight());
         _headKeys!.Refresh(_readouts.Cruising);
         _headWay!.Refresh();
         _roll!.Refresh();
         _veil?.Refresh((float)_dt);
         _repair?.Refresh((float)_dt);
+        if (_m.Touch) _headPart.Covered = _repair?.On == true && _repair.Extent.Intersects(_headPart.Extent);
     }
 
     private void BuildHead(Heads heads)
@@ -583,13 +739,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         AddPart(_hud, _headKeys = new HeadKeysPart(_head));
         AddPart(_hud, _headWay = new HeadWayPart(_head));
         AddPart(_hud, _roll = new HullRollPart(_head));
-        foreach (var part in (Part[])[_headPart, _headKeys, _headWay, _roll]) part.Fit(_m);
+        foreach (var part in (Part[])[_headPart, _headKeys, _headWay, _roll]) part.Fit(_m, Plan);
         if (g.Crew!.Repair is not Repair repair) return;
         AddPart(_hud, _veil = new RepairVeilPart(repair));
         _hud.MoveChild(_veil, 0);
         AddPart(_hud, _repair = new RepairPart(repair));
-        _veil.Fit(_m);
-        _repair.Fit(_m);
+        _veil.Fit(_m, Plan);
+        _repair.Fit(_m, Plan);
     }
 
     /// <summary>The picture comes from a sensor head: the instruments of the pilot are not in it, only the height (.headon).</summary>
@@ -597,6 +753,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     private void ShowHud(float real)
     {
+        if (_m.Touch) MarkTaken();
         _markers.Update(_m.Width, _m.Height, _m.Rem, State.Talking);
         _readouts.Update();
         _ice.Update(g.Get<IIce>("ice") as IIceDisplay, _readouts.Outside, _m.Width, _m.Height, _m.Rem);
@@ -604,24 +761,33 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _markersPart.Refresh(real);
         _sight.Refresh();
         _lock.Refresh();
-        _sample.Refresh(State.Talking);
-        _goal.Refresh(State.ObjectiveText, State.ObjectiveHint, State.ObjectiveFresh);
+        if (_m.Touch) _sample.Refresh(State.Talking, new Vector2(UnderMiddle(_sample.Extent.X), (float)Plan.Strip.Bottom + _m.Gap + _warnings.Extent.Y));
+        else _sample.Refresh(State.Talking);
+        // On a touchscreen goal and instruments stand where the bars of a film are.
+        _goal.Refresh(_m.Touch && State.Boxed ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
         if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
         _prompts.Refresh(State, PromptBottom, real);
         _warnings.Refresh(_readouts, real);
         if (AtHead) _warnings.On = false;
-        _speed.Refresh(_readouts.Outside && !AtHead, _readouts.FlightVersion);
-        _horizon.Refresh();
-        _altitude.Refresh(_readouts.Outside, _readouts.FlightVersion);
         _landing.Refresh();
         if (AtHead) _landing.On = false;
         _visor.On = _readouts.Helmet;
+        if (_m.Touch) ShowLine();
+        else ShowInstruments();
+        _listener.Refresh(_sources.Listener, _m.Touch ? (float)(Plan.Side.Y + _column.EarTop) : ListenerTop, real);
+    }
+
+    /// <summary>The instruments in the lower corners, as in the browser version.</summary>
+    private void ShowInstruments()
+    {
+        _speed.Refresh(_readouts.Outside && !AtHead, _readouts.FlightVersion);
+        _horizon.Refresh(_readouts.Outside);
+        _altitude.Refresh(_readouts.Outside, _readouts.FlightVersion);
         _suit.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
         _suitRight.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
         _dive.Refresh(_readouts.Diving, _readouts.DiveVersion);
         _diveRight.Refresh(_readouts.Diving, _readouts.DiveVersion);
         _trip.Refresh();
-        _listener.Refresh(_sources.Listener, ListenerTop, real);
     }
 
     private void ShowFilm(bool hud, float real, CrewHud? crew)
@@ -632,18 +798,21 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (crew is not null)
         {
             _count.Refresh(crew);
-            _notes.Down = (hud && _strip.On ? _strip.Tall : 0) + 0.5f * _m.Rem;
+            if (!_m.Touch) _notes.Down = (hud && _strip.On ? _strip.Tall : 0) + 0.5f * _m.Rem;
             _subtitle.Crewed = true;
         }
         if (_film.Visible == State.Covered) _film.Visible = !State.Covered;
         // Whole sentences on black stand alone, and in the credits there are only names.
         var notes = crew is null ? !State.Covered : !(State.TitleShown && State.TitleIsSentence) && TopScreen is not (RollScreen or PhotoScreen);
+        // An open drawer would lie below them, with the button that closes it.
+        notes &= Touch.Panel.W <= 0;
         if (_notes.Visible != notes) _notes.Visible = notes;
         // On an open page there is room at the lower right.
         _notes.Low = crew is not null && State.MenuOpen;
         _bars.Refresh(State.Boxed, real);
         _title.Refresh(State, (float)HudLayout.TitleBottom(_m.Height, State.Talking), real);
         _notes.Refresh(State);
-        _subtitle.Refresh(State, AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && _readouts.Cruising, LandingAid));
+        if (_m.Touch) ShowColumn(hud, crew);
+        _subtitle.Refresh(State, _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && _readouts.Cruising, LandingAid));
     }
 }

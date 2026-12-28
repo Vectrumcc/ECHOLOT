@@ -111,14 +111,18 @@ public sealed partial class Bot
             foreach (var m in crew.Members)
             {
                 if (!Other(m) || !Near(m, from, 2e4) || Near(m, from, 180) || m.Body!.Pos.DistanceTo(p) >= from.DistanceTo(p) - 120) continue;
-                g.Input.Press("group");
+                Tap("group");
                 Note("gruppe");
                 break;
             }
         }
         var n = (int)Math.Floor(_crewT * 2) + crew.Me * 37;
-        if (n % 90 == 0) g.Input.Press("mark");
-        if (n % 130 == 0) crew.Pings.Phrase(n / 130 % 8);
+        if (n % 90 == 0) Tap("mark");
+        if (n % 130 == 0)
+        {
+            Using?.Invoke("phrase", false);
+            crew.Pings.Phrase(n / 130 % 8);
+        }
     }
 
     // ---------- On board ----------
@@ -135,7 +139,7 @@ public sealed partial class Bot
         }
         _empty = flown ? 0 : _empty + dt;
         if (flown || !beat || _empty <= (outside ? 22 : 1.5) + crew.Me * 1.2) return;
-        g.Input.Press("seat1");
+        Tap("seat1");
         Note("sitz");
     }
 
@@ -168,11 +172,11 @@ public sealed partial class Bot
         {
             var n = 0;
             foreach (var m in crew.Members) if (Other(m) && m.Slot < crew.Me && m.Station != Station.Pilot) n++;
-            g.Input.Press("seat" + (2 + n % 3));
+            Tap("seat" + (2 + n % 3));
         }
         if ((goal.Kind == "use" && goal.Pos is null) || goal.Kind is "key" or "tap") return false;
         // The pilot sleeps.
-        if (goal.Kind == "travel" && g.Mode == "flight" && beat && _t - _lastKey > 55 && story.CanLaunch().Ok) g.Input.Press("cruise");
+        if (goal.Kind == "travel" && g.Mode == "flight" && beat && _t - _lastKey > 55 && story.CanLaunch().Ok) Tap("cruise");
         Watchman(crew, goal, beat, dt);
         return true;
     }
@@ -212,7 +216,7 @@ public sealed partial class Bot
             }
             var on = f is < 0.08 or (> 0.155 and < 0.23);
             // Tapping is a press, not a hold.
-            if (on && !_tapped) g.Input.Press("interact");
+            if (on && !_tapped) Tap("interact");
             _tapped = on;
             return;
         }
@@ -224,7 +228,7 @@ public sealed partial class Bot
         }
         // Read for a moment, press, and only then see what happens.
         var s = _t - _lastKey + 4;
-        if (Math.Floor(s / 5) != Math.Floor((s - dt) / 5)) g.Input.Press(key);
+        if (Math.Floor(s / 5) != Math.Floor((s - dt) / 5)) Tap(key);
     }
 
     /// <summary>At a sensor head: ice, find, goal of the story, otherwise measuring what is in reach; and marking the landing place and giving power.</summary>
@@ -233,7 +237,7 @@ public sealed partial class Bot
         var heads = crew.Heads;
         if (g.Get<IIce>("ice") is { State: "läuft" } ice)
         {
-            if (beat && !heads.Locked && crew.IceCrew.Free is { } free) g.Input.Press(SeatOf(free));
+            if (beat && !heads.Locked && crew.IceCrew.Free is { } free) Tap(SeatOf(free));
             Defend(ice, dt);
             return;
         }
@@ -248,10 +252,10 @@ public sealed partial class Bot
         if (p is { } to)
         {
             // If another head sees it better, change there.
-            if (beat && !heads.Locked && heads.Seer(to) is { } head && head != heads.Head) g.Input.Press(SeatOf(head));
+            if (beat && !heads.Locked && heads.Seer(to) is { } head && head != heads.Head) Tap(SeatOf(head));
             var a = Aim(to, dt);
             if (scan && a < 0.12) Keys["scan"] = 1;
-            if (goal.Kind == "land" && a < 0.1 && beat && Math.Floor(_crewT) % 9 == 0) g.Input.Press("mark");
+            if (goal.Kind == "land" && a < 0.1 && beat && Math.Floor(_crewT) % 9 == 0) Tap("mark");
         }
         // Giving power.
         if (_crewT % 13 > 12.3) Keys["up"] = 1;
@@ -302,7 +306,7 @@ public sealed partial class Bot
                 return true;
             }
         }
-        if (part == Core.Crew.Part.Krach && driving && x.T < 1.6 && !Calm && eva.Grounded && eva.JumpT < 0 && d > 3.6) g.Input.Press("up");
+        if (part == Core.Crew.Part.Krach && driving && x.T < 1.6 && !Calm && eva.Grounded && eva.JumpT < 0 && d > 3.6) Tap("up");
         return false;
     }
 

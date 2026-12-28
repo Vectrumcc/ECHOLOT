@@ -45,17 +45,52 @@ public sealed partial class InputBridge : Node
 
     // ---------- Mouse and keyboard ----------
 
+    /// <summary>Whether the mouse was to be captured last, for tests: without a display it never is.</summary>
+    internal bool Wanted { get; private set; }
+
     /// <summary>Hides the mouse and takes its movement for the game, or gives it back.</summary>
     public void Capture(bool on)
     {
+        Wanted = on && g.Input.WantsMouse;
         // Without the focus the system refuses; the interface then asks for a click.
-        on &= GetWindow().HasFocus();
+        on = Wanted && GetWindow().HasFocus();
         Godot.Input.MouseMode = on ? Godot.Input.MouseModeEnum.Captured : Godot.Input.MouseModeEnum.Visible;
         g.Input.SetLocked(Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured);
     }
 
+    /// <summary>Sees every event before the interface does: which device is being used, and which fingers are on the glass.</summary>
+    public override void _Input(InputEvent e)
+    {
+        switch (e)
+        {
+            case InputEventScreenTouch { Pressed: true } touch:
+                g.Input.Touch.FingerDown(touch.Index);
+                _ui.Touch.Down(touch.Index, touch.Position.X, touch.Position.Y);
+                break;
+            case InputEventScreenTouch touch:
+                // The system took it away, for a gesture of its own: nothing was meant by lifting it.
+                if (touch.Canceled) _ui.Touch.Cancel(touch.Index);
+                else _ui.Touch.Up(touch.Index);
+                g.Input.Touch.FingerUp(touch.Index);
+                break;
+            case InputEventScreenDrag drag:
+                _ui.Touch.Move(drag.Index, drag.Position.X, drag.Position.Y);
+                break;
+            case InputEventMouseButton { Pressed: true } when !FromFinger(e):
+                g.Input.DeskUsed(mouse: true);
+                break;
+            case InputEventMouseMotion motion when !FromFinger(e) && motion.ScreenRelative.LengthSquared() > 4:
+                g.Input.DeskUsed(mouse: true);
+                break;
+        }
+    }
+
+    /// <summary>The engine makes a mouse out of the first finger. Menus live on that; while playing the finger would arrive twice.</summary>
+    private static bool FromFinger(InputEvent e) => e.Device == InputEvent.DeviceIdEmulation;
+
     public override void _UnhandledInput(InputEvent e)
     {
+        if (FromFinger(e)) return;
         switch (e)
         {
             case InputEventMouseMotion motion:
@@ -98,7 +133,12 @@ public sealed partial class InputBridge : Node
 
     // ---------- Gamepad ----------
 
-    private void PadChanged(long device, bool connected) => FindPad();
+    private void PadChanged(long device, bool connected)
+    {
+        var before = _pad;
+        FindPad();
+        if (before >= 0 != _pad >= 0) g.Input.PadPlugged(_pad >= 0);
+    }
 
     /// <summary>First gamepad with a known layout: wheels and pedals would only send nonsense.</summary>
     private void FindPad()
@@ -117,9 +157,25 @@ public sealed partial class InputBridge : Node
         Array.Clear(pad.Buttons);
     }
 
+    private bool _keyboard;
+    private ulong _keyboardAt;
+
+    /// <summary>Plugging a keyboard into a phone hides the touch controls. Nobody reports it, so it is asked for now and then.</summary>
+    private void FollowKeyboard()
+    {
+        // Computers always say yes.
+        if (!OS.HasFeature("mobile") || Time.GetTicksMsec() < _keyboardAt) return;
+        var first = _keyboardAt == 0;
+        _keyboardAt = Time.GetTicksMsec() + 1000;
+        var there = DisplayServer.HasHardwareKeyboard();
+        if (there && !_keyboard && !first) g.Input.DeskUsed();
+        _keyboard = there;
+    }
+
     /// <summary>Reads the gamepad; before every step of the game.</summary>
     public void Poll()
     {
+        FollowKeyboard();
         if (_pad < 0) return;
         var pad = g.Input.Pad;
         for (var i = 0; i < Axes.Length; i++) pad.Axes[i] = Godot.Input.GetJoyAxis(_pad, Axes[i]);

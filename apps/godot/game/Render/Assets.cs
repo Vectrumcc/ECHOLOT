@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Echolot.Core.Game;
+using Echolot.Core.World;
 using Godot;
 
 namespace Echolot.Game.Render;
@@ -51,6 +52,7 @@ public static class Assets
     public static Image ReadImage(string path, bool mipmaps = true, bool srgb = false, bool flip = false)
     {
         var bytes = Bytes(path);
+        if (path.EndsWith(".ktx2", StringComparison.Ordinal) && !KnowsBc4) Ktx2.GreyAsColour(bytes);
         var image = new Image();
         var error = path.GetExtension() switch
         {
@@ -66,6 +68,9 @@ public static class Assets
         image.GenerateMipmaps();
         return image;
     }
+
+    /// <summary>The graphics chip reads the block format of one channel; those of phones do not.</summary>
+    private static readonly bool KnowsBc4 = RenderingServer.HasOsFeature("rgtc");
 
     private static readonly ushort[] Linear = [.. Enumerable.Range(0, 256).Select(i => (ushort)Math.Round(65535 * ToLinear(i / 255.0)))];
     private static readonly byte[] Encoded = [.. Enumerable.Range(0, 4096).Select(i => (byte)Math.Round(255 * ToSrgb(i / 4095.0)))];

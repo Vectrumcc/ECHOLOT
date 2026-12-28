@@ -18,6 +18,9 @@ public sealed partial class BoardingBlock : Block
     private readonly List<(Letters Font, List<FlowLine> Lines, float X, float Y, float Height, Color Color)> _texts = [];
     private float _bar, _barHeight, _hair;
 
+    /// <summary>Where the message stands, from and to.</summary>
+    public (float Top, float Bottom) Told { get; private set; }
+
     public BoardingBlock(Boarding boarding, Func<bool> onPad)
     {
         _b = boarding;
@@ -93,7 +96,7 @@ public sealed partial class BoardingBlock : Block
         y += _way.Size.Y + 1.5f * r;
 
         // Two columns, or one below the other in a small window.
-        var two = M.Width > 1080;
+        var two = !M.Narrow;
         float gap = 2.6f * r, half = two ? (width - gap) / 2 : width;
         var left = Write(head, Loc.L("Ein neues Schiff", "A new ship"), 0, y, half, 1.46f * r, Style.Ink) + 0.7f * r;
         left = Write(plain, Loc.L("Du stellst das Schiff bereit, die anderen kommen mit einem Code zu dir.", "You open the ship, the others join you with a code."), 0, left, half, 1.45f * r, Style.Dim) + r;
@@ -132,6 +135,7 @@ public sealed partial class BoardingBlock : Block
             _homeStop.Position = new Vector2(at, y + 0.9f * r).Round();
             y += 0.9f * r + _homeStop.Size.Y;
         }
+        Told = (top, y);
         y = Mathf.Max(y, top + 5.6f * r) + r;
         _hair = y;
         y = Write(small, _b.WayText, 0, y + r, width, 0.95f * 1.45f * r, Style.Dim);

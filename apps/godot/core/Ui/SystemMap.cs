@@ -92,7 +92,9 @@ public sealed partial class SystemMap
 
     // ---------- Texts ----------
 
-    public string Title => _level.Sun ? Loc.L("Sonnensystem", "Solar system") : Bodies.Get(_level.Id).Name;
+    /// <summary>Name of the level with the Sun.</summary>
+    public static string SunTitle => Loc.L("Sonnensystem", "Solar system");
+    public string Title => _level.Sun ? SunTitle : Bodies.Get(_level.Id).Name;
     public string Date => Loc.L($"Stand {Fmt.Date(g.World.Jd)}, Tag {Fmt.Number(Fmt.Day(g.World.Jd))}", $"As of {Fmt.Date(g.World.Jd)}, day {Fmt.Number(Fmt.Day(g.World.Jd))}");
     public static string BackLabel => Loc.L("Zurück zum Sonnensystem", "Back to the solar system");
 
@@ -150,6 +152,7 @@ public sealed partial class SystemMap
         _oldT = 0;
         _level = Build(id);
         Zoom = _zoomGoal = 1;
+        _panX = _panY = 0;
         Aim();
         if (!_into && SystemOf(Selected) != Selected) Pick(SystemOf(Selected));
         Version++;
@@ -311,6 +314,7 @@ public sealed partial class SystemMap
     /// <summary>The body at a place of the picture, or null.</summary>
     public string? At(double x, double y)
     {
+        if (_room is not null) return Nearest(x, y, _reach);
         string? found = null;
         var best = 1e9;
         for (var i = 0; i < _hits; i++)

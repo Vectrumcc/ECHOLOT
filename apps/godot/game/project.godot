@@ -12,6 +12,8 @@ boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=false
 run/max_fps=0
 run/flush_stdout_on_print=true
+; Android: the back gesture is the Esc key of the game (GameSession._Notification)
+config/quit_on_go_back=false
 
 [audio]
 
@@ -23,11 +25,20 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="disabled"
 window/vsync/vsync_mode=1
+window/energy_saving/keep_screen_on=true
+; Android: landscape both ways round, by the sensor; never half a screen beside another app
+window/handheld/orientation=4
+window/size/resizable.android=false
 
 [dotnet]
 
 project/assembly_name="Echolot"
 project/solution_directory="../"
+
+[editor_plugins]
+
+; Pictures of the Android app, see import/phone/plugin.gd
+enabled=PackedStringArray("res://import/phone/plugin.cfg")
 
 [physics]
 
@@ -43,6 +54,8 @@ environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 environment/defaults/default_environment=""
 ; 8 samples along the view (3 = 8x), as src/render/assets.ts
 textures/default_filters/anisotropic_filtering_level=3
+; Without it Godot exports nothing for Android. The other builds leave these files out (texture_format in their presets).
+textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=0
 anti_aliasing/quality/screen_space_aa=0
 anti_aliasing/quality/use_taa=false

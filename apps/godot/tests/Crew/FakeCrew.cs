@@ -393,7 +393,7 @@ internal sealed class PartBench
     }
 
     /// <summary>The two tiles of the ceiling without their relief: the models of the game are not needed for this.</summary>
-    private static IceUnderside SmoothIce()
+    public static IceUnderside SmoothIce()
     {
         const string json = """
             {"nodes":[{"name":"ceiling","mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],

@@ -52,6 +52,9 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
     private DVec3 _prev;
 
     public string Name => "bot";
+    /// <summary>Hears of every action in the moment the bot uses it: checks look whether a finger could do the same. "aim" turns the view.
+    /// True: it holds it, and once is not enough.</summary>
+    public Action<string, bool>? Using { get; set; }
     public bool Stopped { get; private set; }
 
     private bool Calm => _options.Style == "ruhig";
@@ -119,6 +122,20 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
     // ---------- Loop ----------
 
     public void Update(double dt)
+    {
+        Play(dt);
+        if (Stopped || dt <= 0 || Using is not { } hears) return;
+        foreach (var (action, value) in Keys) if (value > 0) hears(action, true);
+    }
+
+    /// <summary>Presses once.</summary>
+    private void Tap(string action)
+    {
+        g.Input.Press(action);
+        Using?.Invoke(action, false);
+    }
+
+    private void Play(double dt)
     {
         // The choice at the end stops the game.
         if (!Stopped && dt <= 0 && story.Goal.Kind == "choice") Choose();
@@ -211,7 +228,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
         if (guide.Offer is not { } offer || _t - _lastKey <= 0.8) return false;
         if (beat)
         {
-            g.Input.Press("cruise");
+            Tap("cruise");
             Note("T", offer, $"{d:F0}");
         }
         return true;
@@ -219,7 +236,6 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
 
     private void Act(Goal goal, DVec3? pos, double d, bool beat, double dt)
     {
-        var i = g.Input;
         var ship = g.Ship;
         var onFoot = g.Mode == "eva";
         switch (goal.Kind)
@@ -232,7 +248,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
                 break;
             case "land":
                 if (ship.Landed || g.Get<Flight>("flight")?.Auto is not null || !beat || _grace > 0) break;
-                i.Press("autoland");
+                Tap("autoland");
                 _grace = 3;
                 break;
             case "exit":
@@ -284,16 +300,16 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
                 if (pos is { } source) Aim(source, dt, 4);
                 break;
             case "quiet":
-                if (ship.Lights && beat) i.Press("lights");
+                if (ship.Lights && beat) Tap("lights");
                 break;
             case "lampOff":
-                if (Eva is { } eva && beat && eva.Lamp != (goal.Min is not (null or 0))) i.Press("lights");
+                if (Eva is { } eva && beat && eva.Lamp != (goal.Min is not (null or 0))) Tap("lights");
                 break;
             case "lookDown":
                 AimDir((-g.View.Pos.Normalized()).AddScaled(new DVec3(0, 0, -1).Rotate(g.View.Quat), 0.6), dt);
                 break;
             case "receiver":
-                if (beat && g.Get<Receiver>("receiver")?.On != true) i.Press("receiver");
+                if (beat && g.Get<Receiver>("receiver")?.On != true) Tap("receiver");
                 break;
             case "choice":
                 Choose();
@@ -330,6 +346,8 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
             x /= 0.42;
             y /= 0.42;
         }
+        // What is a finger's breadth away needs no turning.
+        if (angle > 0.05) Using?.Invoke("aim", true);
         g.Input.MouseDX += x;
         g.Input.MouseDY -= y;
         return angle;
@@ -380,7 +398,6 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
 
     private void Travel(Goal goal, bool beat, double dt)
     {
-        var i = g.Input;
         var ship = g.Ship;
         if (g.Mode == "eva")
         {
@@ -390,13 +407,17 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
         if (ship.Landed || !story.CanLaunch().Ok)
         {
             Keys["up"] = 1;
-            if (!ship.Landed && ship.GearTarget > 0.5 && ship.Alt > 300 && beat) i.Press("gear");
+            if (!ship.Landed && ship.GearTarget > 0.5 && ship.Alt > 300 && beat) Tap("gear");
             return;
         }
         // Without a course (arrived already, the name of the place is shown) T would open the map and stop the game.
         if (!beat || story.Nav is null || _t - _lastKey <= 1.5) return;
-        if (goal.Body == "saturn") g.Events.Emit("travel", new TravelTarget("saturn"));
-        else i.Press("cruise");
+        if (goal.Body == "saturn")
+        {
+            Using?.Invoke("map", false);
+            g.Events.Emit("travel", new TravelTarget("saturn"));
+        }
+        else Tap("cruise");
     }
 
     private void Climb(Goal goal, bool beat, double dt)
@@ -407,7 +428,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
             Keys["up"] = 1;
             return;
         }
-        if (ship.GearTarget > 0.5 && ship.RadarAlt > 200 && beat) g.Input.Press("gear");
+        if (ship.GearTarget > 0.5 && ship.RadarAlt > 200 && beat) Tap("gear");
         double low = goal.Min ?? -1e9, high = goal.Max ?? 1e9;
         var far = ship.Alt - (high < 1e8 ? (low + high) / 2 : low + 1e3);
         var up = ship.Pos.Normalized();
@@ -503,7 +524,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
         _stuck = 0;
         _avoid = 3.2;
         _side = -_side;
-        g.Input.Press("up");
+        Tap("up");
         Note("ausweichen", $"{left:F1}");
     }
 
@@ -521,7 +542,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
         var d = eva.Pos.DistanceTo(m.Pos);
         if (machines.Dodge && !Calm && eva.Grounded && eva.JumpT < 0)
         {
-            g.Input.Press("up");
+            Tap("up");
             Note("sprung", $"{d:F1}");
         }
         var wanted = goal.Id == m.Id && goal.Kind is ("walk" or "scan");

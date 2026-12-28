@@ -53,13 +53,22 @@ public sealed partial class SegmentRow : Control, IStop
     public void Fit(in Metrics m, float width)
     {
         var x = 0f;
+        // Fingers need room between them.
+        var gap = m.Touch ? m.Gap : -m.Line;
         for (var i = 0; i < _buttons.Count; i++)
         {
+            if (m.Touch)
+            {
+                var each = Mathf.Floor((width - (_buttons.Count - 1) * gap) / _buttons.Count);
+                _buttons[i].Fit(m, each);
+                _buttons[i].Position = new Vector2(i * (each + gap), 0);
+                continue;
+            }
             // Neighbours share their border.
             var right = Mathf.Round(width * (i + 1) / _buttons.Count);
             _buttons[i].Fit(m, right - x);
             _buttons[i].Position = new Vector2(x, 0);
-            x = right - m.Line;
+            x = right + gap;
         }
         Size = new Vector2(width, _buttons[0].Size.Y);
     }
@@ -102,7 +111,8 @@ public sealed partial class Slider : Control, IStop
     private Metrics _m;
     private Letters _mono = null!;
     private float _track;
-    private bool _marked, _hover, _held;
+    private bool _marked, _hover, _held, _pulled;
+    private ScrollArea? _area;
 
     public Slider(RangeRow row)
     {
@@ -116,6 +126,8 @@ public sealed partial class Slider : Control, IStop
     public bool Repeats => true;
     /// <summary>The value follows the slider at once instead of ending at the right edge (photo mode).</summary>
     public bool ValueBeside { get; init; }
+    /// <summary>With fingers the values of the photo mode stand above the end of the slider, beside its name.</summary>
+    private bool ValueAbove => ValueBeside && _m.Touch;
 
     /// <param name="track">Width of the slider itself; the value stands at the right end of width.</param>
     public void Fit(in Metrics m, float track, float width, float size = 0.92f)
@@ -123,22 +135,22 @@ public sealed partial class Slider : Control, IStop
         _m = m;
         _track = Mathf.Round(track);
         _mono = new Letters(Style.Mono, m.Font(size));
-        Size = new Vector2(width, 1.6f * m.Rem).Round();
+        Size = m.Reach(new Vector2(width, 1.6f * m.Rem).Round());
         QueueRedraw();
     }
 
-    private float ThumbWidth => 0.8f * _m.Rem;
+    private float ThumbWidth => (_m.Touch ? 1.1f : 0.8f) * _m.Rem;
 
     private void Hover(bool on)
     {
-        if (on && !_marked) GameUi.SoundOf(this)?.UiMove();
+        if (on && !_marked && !Tap.ByFinger) GameUi.SoundOf(this)?.UiMove();
         _hover = on;
         QueueRedraw();
     }
 
     public void Mark(bool on)
     {
-        if (on && !_marked) GameUi.SoundOf(this)?.UiMove();
+        if (on && !_marked && !Tap.ByFinger) GameUi.SoundOf(this)?.UiMove();
         _marked = on;
         QueueRedraw();
     }
@@ -158,8 +170,48 @@ public sealed partial class Slider : Control, IStop
         return true;
     }
 
+    /// <summary>To the side the finger moves the slider, up and down the page. A tap puts it there.</summary>
+    private void Finger(InputEvent e)
+    {
+        switch (e)
+        {
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } button:
+                _area = ScrollArea.Around(this);
+                _area?.FingerDown();
+                _pulled = false;
+                _held = _area is not { Caught: true } && button.Position.X <= _track + ThumbWidth;
+                QueueRedraw();
+                break;
+            case InputEventMouseMotion motion:
+                _area?.FingerMove(motion.Relative);
+                if (_area is { Dragging: true } && _held)
+                {
+                    _held = false;
+                    QueueRedraw();
+                }
+                if (!_held) break;
+                _pulled |= _area is null or { Aside: true };
+                if (_pulled) Pull(motion.Position.X);
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
+                _area?.FingerUp();
+                _area = null;
+                if (!_held) break;
+                _held = false;
+                Pull(button.Position.X);
+                GameUi.SoundOf(this)?.UiSelect();
+                break;
+        }
+    }
+
     public override void _GuiInput(InputEvent e)
     {
+        if (Tap.Of(e))
+        {
+            AcceptEvent();
+            Finger(e);
+            return;
+        }
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
@@ -186,15 +238,16 @@ public sealed partial class Slider : Control, IStop
 
     public override void _Draw()
     {
-        float r = _m.Rem, y = Mathf.Round(Size.Y / 2), share = (float)_row.Share;
+        float r = _m.Rem, high = _m.Touch ? 1.375f * r : r, y = Mathf.Round(Size.Y / 2), share = (float)_row.Share;
         DrawRect(new Rect2(0, y, _track, _m.Line), Style.Faint);
         var bar = Mathf.Max(1, Mathf.Round(0.125f * r));
         DrawRect(new Rect2(0, y - Mathf.Floor(bar / 2), share * _track, bar), Style.Ink);
-        float x = share * (_track - ThumbWidth), top = y - 0.575f * r;
-        (_thumb[0], _thumb[1], _thumb[2], _thumb[3], _thumb[4]) = (new Vector2(x, top), new Vector2(x + ThumbWidth, top), new Vector2(x + ThumbWidth, top + 0.63f * r), new Vector2(x + ThumbWidth / 2, top + 1.15f * r), new Vector2(x, top + 0.63f * r));
-        Pen.Shape(this, _thumb, _marked || _hover || _held ? Style.Sig : Style.Ink);
+        float x = share * (_track - ThumbWidth), top = y - 0.575f * high;
+        (_thumb[0], _thumb[1], _thumb[2], _thumb[3], _thumb[4]) = (new Vector2(x, top), new Vector2(x + ThumbWidth, top), new Vector2(x + ThumbWidth, top + 0.63f * high), new Vector2(x + ThumbWidth / 2, top + 1.15f * high), new Vector2(x, top + 0.63f * high));
+        Pen.Shape(this, _thumb, _held || (!Tap.ByFinger && (_marked || _hover)) ? Style.Sig : Style.Ink);
         var text = _row.Show(_row.Get());
-        Pen.Number(this, _mono, ValueBeside ? _track + 0.8f * r : Size.X - Pen.NumberWidth(_mono, text), _mono.Baseline(0, Size.Y), text, Style.Ink, Halo.None);
+        if (ValueAbove) Pen.Number(this, _mono, _track - Pen.NumberWidth(_mono, text), _mono.Baseline(-1.45f * r, 1.45f * r), text, Style.Ink, Halo.None);
+        else Pen.Number(this, _mono, ValueBeside ? _track + 0.8f * r : Size.X - Pen.NumberWidth(_mono, text), _mono.Baseline(0, Size.Y), text, Style.Ink, Halo.None);
     }
 }
 
@@ -213,7 +266,7 @@ public sealed partial class ButtonRow : Control, IStop
 
     public void Fit(in Metrics m, float width)
     {
-        float x = 0, y = 0, gap = 0.8f * m.Rem;
+        float x = 0, y = 0, gap = Mathf.Max(0.8f * m.Rem, m.Gap);
         foreach (var b in _buttons)
         {
             b.Fit(m);

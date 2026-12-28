@@ -9,6 +9,7 @@ namespace Echolot.Game.Ui;
 public sealed partial class CrewStripPart : Part
 {
     private const float RowHeight = 1.7f;
+    private static readonly string[] Places = ["seat1", "seat2", "seat3", "seat4"];
     private static readonly Color LowAir = new("ffa877");
     private readonly CrewRow[] _rows = new CrewRow[CrewTables.Max];
     private readonly Color[] _colors = new Color[CrewTables.Max];
@@ -16,8 +17,12 @@ public sealed partial class CrewStripPart : Part
     private float _wide;
     private Letters _name = null!, _me = null!, _word = null!, _key = null!;
 
+    /// <summary>A small screen has one line for all: a stroke, the name and one word for each of the others.</summary>
+    private bool Short => M.Touch && P.Side.H < 200 * M.Dp;
+    private const float ShortHeight = 2.5f;
+
     /// <summary>Height of the list in px, 0 = not shown.</summary>
-    public float Tall => On ? _count * RowHeight * M.Rem : 0;
+    public float Tall => !On ? 0 : Short ? ShortHeight * M.Rem : _count * RowHeight * M.Rem;
     /// <summary>Its left edge in px from the left of the picture.</summary>
     public float Left => Position.X - _wide;
     public float Bottom => Position.Y + Tall;
@@ -28,13 +33,16 @@ public sealed partial class CrewStripPart : Part
         _me = new Letters(Style.Text, M.Font(1));
         _word = new Letters(Style.Text, M.Font(0.9f));
         _key = new Letters(Style.Medium, M.Font(0.8f));
-        MoveTo(M.Width - M.Edge, M.Edge * 0.9f);
+        if (M.Touch) MoveTo((float)P.Side.Right, (float)P.Side.Y);
+        else MoveTo(M.Width - M.Edge, M.Edge * 0.9f);
         Measure();
     }
 
-    public void Refresh(CrewHud hud)
+    /// <param name="hidden">On a small screen a note stands there for a moment.</param>
+    public void Refresh(CrewHud hud, bool hidden = false)
     {
         On = hud.Shown > 0;
+        if (Visible != (On && !hidden)) Visible = On && !hidden;
         if (hud.Version == _version) return;
         _version = hud.Version;
         _count = hud.Shown;
@@ -55,13 +63,54 @@ public sealed partial class CrewStripPart : Part
     private void Measure()
     {
         _wide = 0;
+        if (Short)
+        {
+            _wide = Others * ShortWidth - ShortSpace;
+            return;
+        }
         for (var i = 0; i < _count; i++) _wide = Mathf.Max(_wide, NameOf(_rows[i]).Width(_rows[i].Name) + 0.7f * M.Rem + WordWidth(_rows[i]) + Signs);
+    }
+
+    private float ShortSpace => 0.5f * M.Rem;
+    private float ShortWidth => ((float)P.Side.W + ShortSpace) / (CrewTables.Max - 1);
+    private int Others
+    {
+        get
+        {
+            var n = 0;
+            for (var i = 0; i < _count; i++) if (!_rows[i].Me) n++;
+            return n;
+        }
+    }
+
+    private void DrawShort()
+    {
+        float r = M.Rem, half = ShortHeight * r / 2, bar = Mathf.Round(0.2f * r), x = -_wide;
+        Pen.Shadow(this, Pen.Spot, x - 3 * r, -half, 3 * r, 3 * half, 0.6f);
+        for (var i = 0; i < _count; i++)
+        {
+            var row = _rows[i];
+            if (row.Me) continue;
+            var box = new Rect2(Mathf.Round(x), 0, bar, Mathf.Round(2 * half));
+            if (row.Gone) Pen.Frame(this, box, _colors[i], M.Line);
+            else DrawRect(box, _colors[i]);
+            float left = Mathf.Round(x + bar + 0.4f * r), width = ShortWidth - ShortSpace - bar - 0.4f * r;
+            Pen.Text(this, _name, left, _name.Baseline(0, half), _name.Fitting(row.Name, width), new Color(Style.Ink, row.Gone ? 0.5f : 1));
+            Pen.Text(this, _word, left, _word.Baseline(half, half), _word.Fitting(row.Word, width), row.Low ? LowAir : Style.DimHud);
+            x += ShortWidth;
+        }
     }
 
     public override void _Draw()
     {
+        if (Short)
+        {
+            DrawShort();
+            return;
+        }
         float r = M.Rem, height = RowHeight * r;
-        Pen.Gradient(this, new Rect2(-_wide - 6 * r, -Position.Y, _wide + 6 * r + M.Edge, _count * height + Position.Y + 3.2f * r), false, (0, Pen.Clear), (0.3f, new Color(Style.Band, 0.24f)), (1, new Color(Style.Band, 0.5f)));
+        if (M.Touch) Pen.Shadow(this, Pen.Spot, -_wide - 4 * r, -2 * r, M.Width - Position.X + 2 * r, _count * height + 2 * r, 0.7f);
+        else Pen.Gradient(this, new Rect2(-_wide - 6 * r, -Position.Y, _wide + 6 * r + M.Edge, _count * height + Position.Y + 3.2f * r), false, (0, Pen.Clear), (0.3f, new Color(Style.Band, 0.24f)), (1, new Color(Style.Band, 0.5f)));
         for (var i = 0; i < _count; i++) DrawRow(_rows[i], _colors[i], i * height, height);
     }
 
@@ -74,7 +123,12 @@ public sealed partial class CrewStripPart : Part
         else DrawRect(bar, color);
         x -= (0.6f + 1.35f / 2) * r;
         var middle = new Vector2(x, y + height / 2);
-        if (row.Key.Length > 0)
+        if (row.Key.Length > 0 && M.Touch)
+        {
+            // The symbol of the button that leads there.
+            TouchGlyphs.Draw(this, Places[row.Key[0] - '1'], middle, 1.25f * r, new Color(Style.Ink, pale), M.Line);
+        }
+        else if (row.Key.Length > 0)
         {
             var box = new Rect2((middle - new Vector2(0.625f, 0.625f) * r).Round(), new Vector2(1.25f, 1.25f) * r);
             Pen.Frame(this, box, new Color(Style.Faint, Style.Faint.A * pale), M.Line);
@@ -130,20 +184,66 @@ public sealed partial class CrewSidePart : Part
 
     private void Break()
     {
-        _roleLines = _role is null ? [] : RichText.Layout(_role, Wide * M.Rem, _big, rich: false);
-        _hintLines = _role is null ? [] : RichText.Layout(_hint, Wide * M.Rem, _small);
+        var width = M.Touch ? Mathf.Min(Wide * M.Rem, (float)P.Goal.W - M.Rem) : Wide * M.Rem;
+        _roleLines = _role is null ? [] : RichText.Layout(_role, width, _big, rich: false);
+        _hintLines = _role is null ? [] : RichText.Layout(Say(_hint), width, _small);
         _jobLines.Clear();
-        foreach (var job in _jobs) _jobLines.Add((RichText.Layout(job.Text, (Wide - 1.2f) * M.Rem, _job, rich: false), job.Done));
+        foreach (var job in _jobs) _jobLines.Add((RichText.Layout(Say(job.Text), width - 1.2f * M.Rem, _job, rich: false), job.Done));
+        if (M.Touch) Fold();
+    }
+
+    /// <summary>What does not fit above the thumb: first what is done already goes, then the hint, then the last points of the list.</summary>
+    private void Fold()
+    {
+        if (Tall > _room) _jobLines.RemoveAll(j => j.Done);
+        if (Tall > _room) _hintLines = [];
+        while (Tall > _room && _jobLines.Count > 1) _jobLines.RemoveAt(_jobLines.Count - 1);
+        if (Tall > _room) _jobLines.Clear();
+    }
+
+    private float _room;
+    private int _said;
+
+    private float Tall
+    {
+        get
+        {
+            float r = M.Rem, y = 0;
+            if (_role is not null) y += 0.75f * r + _roleLines.Count * 1.3f * r + (_hintLines.Count > 0 ? 0.15f * r + Pen.Height(_small, _hintLines, 0.92f * 1.38f * r, M.Line) : 0);
+            if (_jobLines.Count > 0) y += 0.75f * r;
+            foreach (var (lines, _) in _jobLines) y += 0.24f * r + lines.Count * 0.95f * 1.35f * r;
+            return y;
+        }
+    }
+
+    /// <summary>What it covers, px.</summary>
+    public Rect2 Extent
+    {
+        get
+        {
+            var width = Mathf.Max(Pen.Width(_roleLines), Pen.Width(_hintLines)) + M.Rem;
+            foreach (var (lines, _) in _jobLines) width = Mathf.Max(width, Pen.Width(lines) + 2.2f * M.Rem);
+            return new Rect2(Position, new Vector2(width, Tall));
+        }
     }
 
     /// <param name="top">Lower edge of the objective.</param>
-    public void Refresh(CrewHud hud, float top)
+    /// <param name="bottom">On a touchscreen: so far down it may go.</param>
+    public void Refresh(CrewHud hud, float top, float bottom = float.MaxValue)
     {
         On = hud.RoleText is not null || hud.Jobs.Count > 0;
-        MoveTo(M.Edge, top);
-        if (hud.Version == _version) return;
+        MoveTo(M.Touch ? (float)P.Goal.X : M.Edge, top);
+        if (M.Touch && _room != bottom - top)
+        {
+            _room = bottom - top;
+            Break();
+            QueueRedraw();
+        }
+        var said = Hints?.Version ?? 0;
+        if (hud.Version == _version && said == _said) return;
         _version = hud.Version;
-        if (_role == hud.RoleText && _hint == hud.RoleHint && ReferenceEquals(_jobs, hud.Jobs)) return;
+        if (said == _said && _role == hud.RoleText && _hint == hud.RoleHint && ReferenceEquals(_jobs, hud.Jobs)) return;
+        _said = said;
         (_role, _hint, _jobs) = (hud.RoleText, hud.RoleHint, hud.Jobs);
         Break();
         QueueRedraw();
@@ -192,7 +292,7 @@ public sealed partial class CountPart : Part
     {
         _label = new Letters(Style.Text, M.Font(1.15f));
         _number = new Letters(Style.Big, M.Font(8));
-        MoveTo(M.Width / 2, 0.17f * M.Height);
+        MoveTo(M.Width / 2, M.Touch ? Mathf.Max(0.17f * M.Height, (float)P.Strip.Bottom + M.Gap) : 0.17f * M.Height);
     }
 
     public void Refresh(CrewHud hud)
@@ -267,7 +367,7 @@ public sealed partial class CoverPart : Part
         if (Modulate.A != _alpha) Modulate = new Color(1, 1, 1, _alpha);
         if (!hud.Covered || hud.Version == _version) return;
         _version = hud.Version;
-        (_sentences, _below) = (hud.SoFar, hud.CoverFoot);
+        (_sentences, _below) = (hud.SoFar, Say(hud.CoverFoot));
         Break();
         QueueRedraw();
     }

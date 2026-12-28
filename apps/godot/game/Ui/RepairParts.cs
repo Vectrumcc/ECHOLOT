@@ -62,17 +62,21 @@ public sealed partial class RepairPart(Repair repair) : Part
         Break();
     }
 
+    /// <summary>What it covers, px.</summary>
+    public Rect2 Extent => new(Position.X - 0.5f * Wide * M.Rem, Position.Y, Wide * M.Rem, Tall);
+
     private float Tall => (0.5f + Line + Gap + LineBox + Gap + Line + 0.5f) * M.Rem;
 
-    private void Break() => _lines = _howText.Length == 0 ? [] : RichText.Layout(_howText, 60 * M.Rem, _how);
+    private void Break() => _lines = _howText.Length == 0 ? [] : RichText.Layout(_howText, M.Touch ? (float)P.Actions.W : 60 * M.Rem, _how);
 
     public void Refresh(float real)
     {
         On = repair.Shown;
         if (!On) return;
         _time += real;
-        MoveTo(M.Width / 2, (1 - 0.33f) * M.Height - Tall);
-        var (title, how) = (repair.Title, repair.How);
+        if (M.Touch) MoveTo((float)P.Actions.MiddleX, (float)P.Actions.Y - M.Gap - Tall);
+        else MoveTo(M.Width / 2, (1 - 0.33f) * M.Height - Tall);
+        var (title, how) = (repair.Title, Say(repair.How));
         var lamp = repair.Fixed ? 1 : Lamp(_time);
         if (title == _titleText && how == _howText && Mathf.Abs(lamp - _lamp) < 0.03f && Math.Abs(repair.Place - _place) < 0.0005
             && repair.Holding == _holding && repair.Fixed == _fixed) return;

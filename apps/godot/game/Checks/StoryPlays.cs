@@ -14,7 +14,7 @@ namespace Echolot.Game.Checks;
 /// first line to the last page. The unit test Story_Full_MatchesWeb compares every step with the browser version, but with
 /// smooth balls as ground and without places. Works with --headless. ECHOLOT_STYLE=normal|auto|ruhig|eilig, ECHOLOT_ENDING=answer|listen.
 /// </summary>
-public sealed class StoryPlays : Check
+public class StoryPlays : Check
 {
     /// <summary>Steps of a 30th of a second per frame. More would leave the threads that load no time.</summary>
     private const int Speed = 4;
@@ -42,12 +42,21 @@ public sealed class StoryPlays : Check
         GD.Print($"info {_stages.Count} stages, {result.T / 60:0.0} min of play in {clock.Elapsed.TotalSeconds:0} s");
     }
 
+    /// <summary>As on a phone.</summary>
+    private protected virtual bool Phone => false;
+
+    /// <summary>The session is there, but no step has been taken yet.</summary>
+    private protected virtual void Begin(GameSession session) { }
+
+    /// <summary>After each frame.</summary>
+    private protected virtual void After(GameSession session) { }
+
     private async Task<BotResult?> Play(Stopwatch clock)
     {
         BotResult? result = null;
         var session = new GameSession
         {
-            Name = "Session", Storage = new MemoryStorage(), Seed = 12345, Leave = () => { }, Quit = () => { }, Manual = true, BotSpeed = Speed,
+            Name = "Session", Storage = new MemoryStorage(), Seed = 12345, Leave = () => { }, Quit = () => { }, Manual = true, BotSpeed = Speed, Phone = Phone,
             Autoplay = new BotOptions
             {
                 Style = System.Environment.GetEnvironmentVariable("ECHOLOT_STYLE") ?? "auto", Choice = System.Environment.GetEnvironmentVariable("ECHOLOT_ENDING") ?? "answer",
@@ -56,10 +65,12 @@ public sealed class StoryPlays : Check
             BotDone = r => result = r,
         };
         Root.AddChild(session);
+        Begin(session);
         session.G.Events.On<StoryStep>("story", s => _stages.Add($"{s.Step}/{s.Stage}"));
         while (result is null && clock.Elapsed.TotalSeconds < Limit)
         {
             session.Step(1 / 60.0);
+            After(session);
             await NextFrame();
             if (session.Ui.TopScreen is not RollScreen roll || roll.Roll is null || _credits) continue;
             // They roll in real time, far too slowly for the bot. Closed as with Esc.

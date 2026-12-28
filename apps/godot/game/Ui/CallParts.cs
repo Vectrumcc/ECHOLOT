@@ -59,11 +59,13 @@ public sealed partial class PhraseLinePart : Part
     }
 
     /// <param name="bottom">Upper edge of whatever stands below it, px from the top.</param>
-    public void Refresh(Pings pings, float bottom)
+    /// <param name="left">Right edge of whatever stands beside it on the left.</param>
+    public void Refresh(Pings pings, float bottom, float left = 0, float right = float.MaxValue)
     {
         On = pings.Line is not null;
         if (pings.Line is not { } line) return;
-        MoveTo(M.Width / 2, bottom - 0.5f * M.Rem);
+        var half = M.Touch ? (_name.Width(line.Name) + _text.Width(line.Text) + 1.8f * M.Rem) / 2 : 0;
+        MoveTo(Mathf.Min(Mathf.Max(M.Width / 2, left + half), right - half), bottom - 0.5f * M.Rem);
         if (line == _line) return;
         _line = line;
         QueueRedraw();
@@ -116,7 +118,7 @@ public sealed partial class DownPart : Part
     public override void _Draw()
     {
         var r = M.Rem;
-        float x = M.Width / 2, y = 0.19f * M.Height;
+        float x = M.Width / 2, y = M.Touch ? (float)P.Actions.Y - 4.4f * r : 0.19f * M.Height;
         Pen.Text(this, _text, Mathf.Round(x - _text.Width(_notice) / 2), _text.Baseline(y, 1.9f * r), _notice, Style.Ink);
         Pen.Text(this, _number, Mathf.Round(x - _number.Width(_seconds) / 2), _number.Baseline(y + 2.2f * r, 1.9f * r), _seconds, Style.Ink);
     }

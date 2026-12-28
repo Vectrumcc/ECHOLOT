@@ -43,6 +43,11 @@ public sealed class Readouts
 
     // ---------- What is shown ----------
 
+    /// <summary>On a small screen the displays of the cockpit are hard to read: the numbers are renewed in there as well.</summary>
+    public bool InsideToo { get; set; }
+    /// <summary>In flight, with numbers and landing aid: outside, or in the cockpit with <see cref="InsideToo"/>.</summary>
+    public bool Flying { get; private set; }
+
     /// <summary>Flying with the camera outside.</summary>
     public bool Outside { get; private set; }
     /// <summary>Close to the ground: the landing aid.</summary>
@@ -155,7 +160,8 @@ public sealed class Readouts
         var s = g.Ship;
         var eva = g.Mode == "eva" ? g.Get<Eva>("eva") : null;
         Outside = g.Mode == "flight" && g.Get<Flight>("flight")?.Cam == "chase";
-        Landing = Outside && !s.Landed && g.World.Ref.Landable && s.RadarAlt < 1500;
+        Flying = Outside || (InsideToo && g.Mode == "flight" && !s.Landed);
+        Landing = Flying && !s.Landed && g.World.Ref.Landable && s.RadarAlt < 1500;
         OnFoot = g.Mode == "eva";
         Helmet = eva?.View == "first";
         Diving = g.Mode == "dive";
@@ -164,7 +170,7 @@ public sealed class Readouts
         ListenerOn = (g.Mode is "flight" or "eva" or "dive" || (g.Mode == "cruise" && g.Crew?.Heads.On == true)) && _sources.Listener?.Shown() == true;
         if (ListenerOn) UpdateListener(_sources.Listener!, texts);
         if (texts) UpdateWarnings();
-        if (Outside)
+        if (Flying)
         {
             Attitude();
             if (texts) UpdateFlight();
@@ -175,12 +181,12 @@ public sealed class Readouts
         if (Cruising && g.Get<Cruise>("cruise") is { } cruise) UpdateCruise(cruise, texts);
     }
 
-    private static string WarningText(string id) => id switch
+    private string WarningText(string id) => id switch
     {
         "AUSSENDRUCK" => Loc.L("Außendruck zu hoch", "Outside pressure too high"),
         "TREIBSTOFF" => Loc.L("Treibstoff unter 20 %", "Fuel below 20%"),
         "SINKRATE" => Loc.L("Sinkrate zu hoch", "Sink rate too high"),
-        "FAHRWERK" => Loc.L("Fahrwerk ausfahren: ", "Lower landing gear: ") + KeyNames.Of("gear"),
+        "FAHRWERK" => Loc.L("Fahrwerk ausfahren", "Lower landing gear") + (g.Input.TouchDevice ? "" : ": " + KeyNames.Of("gear")),
         _ => id,
     };
 

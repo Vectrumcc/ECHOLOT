@@ -78,6 +78,8 @@ public sealed partial class Flight : IGameSystem
     public DVec3 Accel { get; private set; }
 
     private double _setSpeed;
+    /// <summary>Thrust that goes on without a finger, 0…1: the mouse wheel in the cockpit sets it, on a touchscreen the stick. Braking and autopilots end it.</summary>
+    public double HeldThrust { get => _setSpeed; set => _setSpeed = MathX.Clamp(value, 0, 1); }
     /// <summary>Key H: the nose goes to the horizon.</summary>
     private bool _leveling;
     private DVec3 _sway, _lastVel;

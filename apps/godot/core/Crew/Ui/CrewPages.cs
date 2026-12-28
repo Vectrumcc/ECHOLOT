@@ -61,13 +61,27 @@ public sealed class CrewPage(ICrew crew, Boarding? boarding = null)
     public void Room(bool on) => crew.Lobby.Room(on);
     public void Lock(bool on) => crew.Lobby.Lock(on);
 
+    /// <summary>The same before the ship has cast off; only a phone asks there, after the back gesture.</summary>
+    public static Question LeavingLobby(ICrew crew, bool carries)
+    {
+        var text = !crew.Members.Any(m => !m.Me && !m.Lost)
+            ? Loc.L("Du kannst jederzeit ein neues bereitstellen.", "You can open a new one at any time.")
+            : carries ? Loc.L("Dieses Gerät trägt die Verbindung. Wenn du gehst, reißt sie für alle ab.", "This device carries the connection. If you leave, it breaks off for everyone.")
+            : Loc.L("Mit demselben Code kommst du jederzeit zurück.", "The same code brings you back at any time.");
+        return new Question(Loc.L("Schiff verlassen?", "Leave the ship?"), text, CrewTexts.Leave);
+    }
+
     /// <summary>The question before somebody leaves the ship.</summary>
-    public static Question Leaving(ICrew crew, bool carries)
+    /// <param name="carries">The connection of the others goes through this game.</param>
+    /// <param name="phone">This is a phone or tablet.</param>
+    public static Question Leaving(ICrew crew, bool carries, bool phone = false)
     {
         var text = !crew.Members.Any(m => !m.Me && !m.Lost)
             ? Loc.L("Eure Reise ist gespeichert. Sie steht unter „Gemeinsam fliegen“ bereit, sobald du wieder ein Schiff bereitstellst.",
                 "Your journey is saved. It is waiting under “Fly together” when you open a ship again.")
             // New: in the browser version the window with start.mjs carries the connection, not the game.
+            : carries && phone ? Loc.L("Dieses Gerät trägt die Verbindung. Wenn du gehst, reißt sie für alle ab. Eure Reise ist gespeichert.",
+                "This device carries the connection. If you leave, it breaks off for everyone. Your journey is saved.")
             : carries ? Loc.L("Dieser Computer trägt die Verbindung. Wenn du gehst, reißt sie für alle ab. Eure Reise ist gespeichert.",
                 "This computer carries the connection. If you leave, it breaks off for everyone. Your journey is saved.")
             : Loc.L("Die anderen fliegen weiter. Mit demselben Code kommst du jederzeit zurück.", "The others carry on. The same code brings you back at any time.");

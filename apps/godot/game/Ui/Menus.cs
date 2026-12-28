@@ -43,6 +43,60 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
     }
 
     /// <summary>
+    /// The back gesture where Esc is not enough: the main menu and the lobby ask whether to leave, and writing ends before its page closes.
+    /// False = Esc does it.
+    /// </summary>
+    public bool GoBack(MenuScreen top)
+    {
+        if (top is LobbyScreen lobby)
+        {
+            LeaveLobby(lobby.Model);
+            return true;
+        }
+        if (top is Shell { Open: { Field: not null } writing })
+        {
+            writing.Leave();
+            return true;
+        }
+        if (top != _main || _main is not { Open: null } shell) return false;
+        Ask(shell, MenuTexts.QuitGame, () => actions.Quit?.Invoke());
+        return true;
+    }
+
+    /// <summary>On the desktop Esc puts the keys on the button that leaves. A finger sees nothing of that, so it is asked.</summary>
+    private void LeaveLobby(LobbyModel lobby)
+    {
+        if (lobby.Begun) return;
+        if (lobby.Over is not null)
+        {
+            // Not aboard: there is nothing to leave.
+            lobby.Quit();
+            return;
+        }
+        QuestionShell shell = null!;
+        shell = new QuestionShell(() => ui.Pop(shell));
+        ui.Push(shell);
+        var question = CrewPage.LeavingLobby(lobby.Crew, Boarding.Carries);
+        var pane = new Pane(question.Title).Text(question.Text).Buttons(
+            new UiButton(UiButton.Look.Go, question.Yes, lobby.Quit),
+            new UiButton(UiButton.Look.Plain, MenuTexts.Cancel, () => ui.Pop(shell)));
+        shell.ShowPane(pane);
+        pane.Enter();
+    }
+
+    /// <summary>A question alone, without a menu around it.</summary>
+    private sealed partial class QuestionShell(Action no) : Shell(title: false)
+    {
+        public override bool Pauses => false;
+
+        public override bool Back()
+        {
+            no();
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Right after the main menu has opened: whoever has cast off alone in the lobby begins the normal journey, and whoever was aboard a
     /// ship goes back to it. (arrive() in src/ui/menus.ts.)
     /// </summary>
@@ -87,6 +141,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         var block = new BoardingBlock(boarding, () => g.Input.OnPad);
         Pane pane = null!;
         var fresh = false;
+        var told = "";
         void Changed() => fresh = true;
         void Wants(TextInput field) => pane.Go(block.Of(field));
         boarding.Changed += Changed;
@@ -99,6 +154,10 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
                 if (!fresh) return;
                 fresh = false;
                 pane.Refit(static () => { });
+                // The message about what was pressed stands below the buttons.
+                var say = boarding.Notice.Say ?? "";
+                if (Tap.ByFinger && say.Length > 0 && say != told) pane.Reveal(block, block.Told.Top, block.Told.Bottom);
+                told = say;
             },
             Left = () =>
             {
@@ -121,7 +180,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         g.Crew?.Leave();
     }
 
-    private static MenuItem Item(MenuEntry e, Action go) => new(e.Id, e.Label, go, e.Hint, Disabled: e.Disabled);
+    private static MenuItem Item(MenuEntry e, Action go) => new(e.Id, e.Label, go, e.Hint, Disabled: e.Disabled, Apart: e.Id is "settings" or "controls" or "credits" or "menu" or "leave" or "quit");
 
     private static void Ask(Shell shell, Question q, Action yes)
     {
@@ -171,8 +230,8 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
             "controls" => () => shell.ShowPane(ControlsPane()),
             "menu" => () => Ask(shell, MenuTexts.Interrupt("menu"), BackToMain),
             "crew" => () => ShowCrew(shell, g.Crew!),
-            "leave" => () => Ask(shell, CrewPage.Leaving(g.Crew!, Boarding.Carries), LeaveShip),
-            "quit" => () => Ask(shell, g.Crew is { } crew ? MenuTexts.QuitCrew(crew, Boarding.Carries) : MenuTexts.Interrupt("quit"), () =>
+            "leave" => () => Ask(shell, CrewPage.Leaving(g.Crew!, Boarding.Carries, g.Input.TouchDevice), LeaveShip),
+            "quit" => () => Ask(shell, g.Crew is { } crew ? MenuTexts.QuitCrew(crew, Boarding.Carries, g.Input.TouchDevice) : MenuTexts.Interrupt("quit"), () =>
             {
                 actions.Autosave?.Invoke();
                 actions.Quit?.Invoke();
@@ -243,6 +302,7 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
     /// <summary>The game goes on behind the last page, and Esc leads back into it.</summary>
     private sealed partial class EndShell(Action free) : Shell(title: false)
     {
+        protected override bool Together => true;
         public override bool Pauses => false;
 
         public override bool Back()
@@ -301,16 +361,23 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         var en = g.Crew is null ? "The game returns to the main menu. “Continue” takes you on from the last save point." : "The game reloads and brings you straight back aboard.";
         // Whoever changes the language reads the other one: the note stands there in both.
         string[] note = inGame ? [L(de, en), L(en, de)] : [];
-        var pane = new Pane(L("Einstellungen", "Settings")).Add(new SettingBlock("Sprache / Language", LanguageRow(inGame), note));
-        foreach (var group in (SettingGroup[])[.. SettingsPage.Groups(g.Settings, ui.ApplySettings), SettingsPage.Together(g.Settings, () => g.Settings.Store(g.Storage))])
+        var pane = new Pane(L("Einstellungen", "Settings")) { Again = () => SettingsPane(inGame) }.Add(new SettingBlock("Sprache / Language", LanguageRow(inGame), note));
+        foreach (var group in (SettingGroup[])[.. SettingsPage.Groups(g.Settings, ui.ApplySettings, ui.Metrics.Touch), SettingsPage.Together(g.Settings, () => g.Settings.Store(g.Storage))])
         {
             pane.Heading(group.Title);
             foreach (var row in group.Rows) pane.Add(SettingBlock.For(row));
         }
+        // A phone has no other way to show it.
+        if (ui.Metrics.Touch) return pane;
         return pane.Buttons(new UiButton(UiButton.Look.Plain, SettingsPage.FullScreen, () => ui.FullScreen = !ui.FullScreen));
     }
 
-    private Pane ControlsPane() => new Pane(L("Steuerung", "Controls"), wide: true).Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
+    private Pane ControlsPane()
+    {
+        var pane = new Pane(L("Steuerung", "Controls"), wide: true) { Again = ControlsPane };
+        if (!ui.Metrics.Touch) return pane.Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
+        return pane.Text(TouchPage.Footer).Add(new KeysBlock(TouchPage.Groups(g.Settings.LeftHanded, g.Crew is not null, g.Input.Pad.Connected)));
+    }
 
     private static Pane SourcesPane()
     {

@@ -190,11 +190,19 @@ public sealed partial class SystemMap
             }
             c.Ring(_points.AsSpan(0, RingPoints + 1));
         }
-        for (var i = 0; i < Rings.Length; i++)
+        var above = double.NegativeInfinity;
+        for (var n = 0; n < Rings.Length; n++)
         {
+            // In a small picture the outer ones come too close to each other; then the outermost is the one that counts.
+            var i = _room is null ? n : Rings.Length - 1 - n;
             var t = 2.25 + Yaw;
             var p = Project(level, new DVec3(Math.Cos(t) * Rings[i] * AU, 0, Math.Sin(t) * Rings[i] * AU), k);
             string name = RingNames[i];
+            if (_room is not null)
+            {
+                if (Math.Abs(p.Y - above) < _rem * 1.3) continue;
+                above = p.Y;
+            }
             c.Label(name, p.X, p.Y, _rem * 0.82, 0.5, c.Width(name, _rem * 0.82, false), MapInk.Distance);
         }
         for (var i = 0; i < _belt.Length; i += 3)
@@ -323,6 +331,13 @@ public sealed partial class SystemMap
             };
             var left = x - width * align;
             var box = new Box(left - 2, y - half, left + width + 2, y + half);
+            if (_room is { } room && (box.Left < room.X || box.Right > room.Right))
+            {
+                if (!chosen || way < 3) continue;
+                x += Math.Max(0, room.X - box.Left) - Math.Max(0, box.Right - room.Right);
+                box = box with { Left = x - width / 2 - 2, Right = x + width / 2 + 2 };
+                left = x - width / 2;
+            }
             // The last way is good enough for the chosen one, whatever is there.
             if (!Free(box) && !(chosen && way == 3)) continue;
             _boxes[_boxCount++] = box;
