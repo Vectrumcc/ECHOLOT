@@ -18,7 +18,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
 
 use crate::db::Db;
 use crate::limits::Limits;
@@ -33,17 +32,14 @@ pub struct Service {
     db: Db,
     limits: Limits,
     passwords: Passwords,
-    mails: mpsc::Sender<Mail>,
+    post: Post,
 }
 
 pub type App = Arc<Service>;
 
 impl Service {
-    /// Never waits, so that the time of an answer says nothing about a mail.
     fn send(&self, mail: Mail) {
-        if self.mails.try_send(mail).is_err() {
-            log("Too many mails are waiting, one was dropped.");
-        }
+        self.post.send(mail);
     }
 }
 
@@ -81,13 +77,11 @@ async fn run() -> Result<(), String> {
         log("TRUSTED_PROXY is not set: all players behind a proxy count as one computer and share its limits. See README.md.");
     }
     let tidy = tokio::spawn(db::housekeeping::run(settings.owner.clone(), post.clone()));
-    let (mails, sending) = post.start();
     let keys = Keys::new(&settings.pass_secret);
-    let service = Service { settings, keys, db, limits: Limits::default(), passwords: Passwords::new(), mails };
+    let service = Service { settings, keys, db, limits: Limits::default(), passwords: Passwords::new(), post: post.clone() };
     server::serve(listener, Arc::new(service)).await;
     tidy.abort();
-    // The last mails still go out, but the end does not wait for them forever.
-    tokio::time::timeout(Duration::from_secs(5), sending).await.ok();
+    post.finish().await;
     Ok(())
 }
 

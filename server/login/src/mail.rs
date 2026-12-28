@@ -1,5 +1,7 @@
-//! Mails: plain text, sent by a task of their own, so that nobody can tell from the time of an answer whether one was sent.
+//! Mails: plain text, each sent by a task of its own, so that nobody can tell from the time of an answer whether one was sent.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use lettre::message::Mailbox;
@@ -7,8 +9,7 @@ use lettre::message::header::ContentType;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::sync::Semaphore;
 
 use crate::log;
 use crate::pages::texts::{Lang, masked};
@@ -104,52 +105,88 @@ impl Mail {
     }
 }
 
+/// So many mails go out at the same time: one slow mail server must not hold up everybody's digits.
+const SENDERS: usize = 5;
+/// So many may wait for that, or for their next try.
+const MOST_WAITING: u32 = 2000;
+/// Many mail servers let a stranger wait for some minutes before they take the first mail. After half an hour the digits are worthless.
+const PAUSES: [u64; 5] = [5, 60, 180, 420, 600];
+
 /// Sends mails, or writes the digits into the log if there is no mail server.
 #[derive(Clone)]
 pub struct Post {
     server: Option<(AsyncSmtpTransport<Tokio1Executor>, Mailbox)>,
+    senders: Arc<Semaphore>,
+    waiting: Arc<Semaphore>,
+    /// The mail server has taken a mail since the start.
+    works: Arc<AtomicBool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sent {
+    Yes,
+    /// Refused for good.
+    Never,
+    /// This one not now, but others may work.
+    Later,
+    /// The mail server does not answer at all.
+    NoAnswer,
 }
 
 impl Post {
     pub fn new(settings: Option<&MailSettings>) -> Result<Self, String> {
-        let Some(s) = settings else { return Ok(Self { server: None }) };
-        // Only to a mail server on this computer the way may be open. Everywhere else it is encrypted, or nothing is sent.
-        let tls = if matches!(s.host.as_str(), "127.0.0.1" | "localhost" | "::1") {
-            Tls::None
-        } else {
-            let tls = TlsParameters::new(s.host.clone()).map_err(|_| "SMTP_HOST must be the name of the mail server.")?;
-            if s.port == 465 { Tls::Wrapper(tls) } else { Tls::Required(tls) }
+        let server = settings.map(connect).transpose()?;
+        let waiting = Arc::new(Semaphore::new(MOST_WAITING as usize));
+        Ok(Self { server, senders: Arc::new(Semaphore::new(SENDERS)), waiting, works: Arc::default() })
+    }
+
+    /// Never waits, so that the time of an answer says nothing about a mail.
+    pub fn send(&self, mail: Mail) {
+        let Ok(place) = self.waiting.clone().try_acquire_owned() else {
+            return log("Too many mails are waiting, one was dropped.");
         };
-        let mut server = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&s.host)
-            .port(s.port)
-            .tls(tls)
-            .timeout(Some(Duration::from_secs(20)));
-        if let Some((user, password)) = &s.login {
-            server = server.credentials(Credentials::new(user.clone(), password.clone()));
-        }
-        Ok(Self { server: Some((server.build(), s.from.clone())) })
-    }
-
-    /// Starts the task that sends. It ends when nobody can order anything any more and everything is out.
-    pub fn start(&self) -> (mpsc::Sender<Mail>, JoinHandle<()>) {
-        let (orders, mut open) = mpsc::channel::<Mail>(500);
         let post = self.clone();
-        let task = tokio::spawn(async move {
-            while let Some(mail) = open.recv().await {
-                post.deliver(&mail).await;
-            }
+        tokio::spawn(async move {
+            post.keep_trying(&mail).await;
+            drop(place);
         });
-        (orders, task)
     }
 
-    /// False = not sent, but later it might work.
-    pub async fn deliver(&self, mail: &Mail) -> bool {
+    async fn keep_trying(&self, mail: &Mail) {
+        for pause in PAUSES.map(Some).into_iter().chain([None]) {
+            // Whoever waits for a next try holds no place, and stands at the end of the line again after it.
+            let turn = self.senders.acquire().await;
+            let sent = self.deliver(mail).await;
+            drop(turn);
+            match (sent, pause) {
+                (Sent::Yes | Sent::Never, _) => return,
+                (_, Some(seconds)) => tokio::time::sleep(Duration::from_secs(seconds)).await,
+                (_, None) => log("A mail was given up."),
+            }
+        }
+    }
+
+    /// At the end: what is on its way still goes out, but nobody waits for long.
+    pub async fn finish(&self) {
+        let all = self.waiting.acquire_many(MOST_WAITING);
+        if tokio::time::timeout(Duration::from_secs(5), all).await.is_err() {
+            log(&format!("{} mails were not sent.", MOST_WAITING as usize - self.waiting.available_permits()));
+        }
+    }
+
+    /// If not, a refusal may be meant for us and not for the receiver.
+    pub fn works(&self) -> bool {
+        self.works.load(Ordering::Relaxed)
+    }
+
+    /// One try.
+    pub async fn deliver(&self, mail: &Mail) -> Sent {
         let Some((server, from)) = &self.server else {
             let what = mail.digits.as_deref().map_or(mail.subject.to_owned(), |d| format!("the digits are {d}"));
             log(&format!("No mail server is set. For {}: {what}", masked(&mail.to)));
-            return true;
+            return Sent::Yes;
         };
-        let Ok(to) = mail.to.parse::<Address>() else { return true };
+        let Ok(to) = mail.to.parse::<Address>() else { return Sent::Never };
         let message = Message::builder()
             .from(from.clone())
             .to(Mailbox::new(None, to))
@@ -159,22 +196,41 @@ impl Post {
             .body(mail.text.clone() + "\n");
         let Ok(message) = message else {
             log("A mail could not be written.");
-            return true;
+            return Sent::Never;
         };
-        for pause in [2, 10, 0] {
-            match server.send(message.clone()).await {
-                Ok(_) => return true,
-                Err(e) => {
-                    // Only the number: the text of the mail server often repeats the address.
-                    let code = e.status().map_or("no answer".to_owned(), |c| format!("error {c}"));
-                    log(&format!("A mail could not be sent ({code})."));
-                    if e.is_permanent() {
-                        return true;
-                    }
+        match server.send(message).await {
+            Ok(_) => {
+                self.works.store(true, Ordering::Relaxed);
+                Sent::Yes
+            }
+            Err(e) => {
+                // Only the number: the text of the mail server often repeats the address.
+                let code = e.status().map_or("no answer".to_owned(), |c| format!("error {c}"));
+                log(&format!("A mail could not be sent ({code})."));
+                match e.status() {
+                    _ if e.is_permanent() => Sent::Never,
+                    Some(_) => Sent::Later,
+                    None => Sent::NoAnswer,
                 }
             }
-            tokio::time::sleep(Duration::from_secs(pause)).await;
         }
-        false
     }
+}
+
+fn connect(s: &MailSettings) -> Result<(AsyncSmtpTransport<Tokio1Executor>, Mailbox), String> {
+    // Only to a mail server on this computer the way may be open. Everywhere else it is encrypted, or nothing is sent.
+    let tls = if matches!(s.host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        Tls::None
+    } else {
+        let tls = TlsParameters::new(s.host.clone()).map_err(|_| "SMTP_HOST must be the name of the mail server.")?;
+        if s.port == 465 { Tls::Wrapper(tls) } else { Tls::Required(tls) }
+    };
+    let mut server = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&s.host)
+        .port(s.port)
+        .tls(tls)
+        .timeout(Some(Duration::from_secs(20)));
+    if let Some((user, password)) = &s.login {
+        server = server.credentials(Credentials::new(user.clone(), password.clone()));
+    }
+    Ok((server.build(), s.from.clone()))
 }

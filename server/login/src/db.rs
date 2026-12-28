@@ -290,7 +290,7 @@ async fn check(pool: &PgPool) -> Result<(), String> {
 /// Once an hour: whatever has expired goes. The rules of the database let this user see nothing else.
 pub mod housekeeping {
     use super::*;
-    use crate::mail::{Mail, Post};
+    use crate::mail::{Mail, Post, Sent};
     use crate::pages::texts::Lang;
 
     pub async fn run(options: PgConnectOptions, post: Post) {
@@ -317,22 +317,49 @@ pub mod housekeeping {
         ] {
             sqlx::query(sql).execute(&mut c).await?;
         }
-        // One after the other, so that an account only counts as reminded once its mail is out.
-        loop {
-            let mut tx = c.begin().await?;
+        remind(&mut c, post).await?;
+        c.close().await
+    }
+    /// Mails to accounts nobody has used for almost two years. No transaction is open while one is on its way.
+    async fn remind(c: &mut PgConnection, post: &Post) -> sqlx::Result<()> {
+        // Belongs to the connection. If another instance has it, that one sends the mails.
+        let mine = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtext('echolot reminders'))");
+        if !mine.fetch_one(&mut *c).await? {
+            return Ok(());
+        }
+        let (mut last, mut silent, mut refused) = (Uuid::nil(), 0, Vec::new());
+        // If the mail server is gone, it is for everybody.
+        while silent < 3 {
             let next: Option<(Uuid, String, String)> = sqlx::query_as(
-                "SELECT id, email, lang FROM accounts WHERE seen_at < now() - interval '700 days' AND reminded_at IS NULL
-                 LIMIT 1 FOR UPDATE SKIP LOCKED",
+                "SELECT id, email, lang FROM accounts WHERE seen_at < now() - interval '700 days' AND reminded_at IS NULL AND id > $1
+                 ORDER BY id LIMIT 1",
             )
-            .fetch_optional(&mut *tx)
+            .bind(last)
+            .fetch_optional(&mut *c)
             .await?;
             let Some((id, email, lang)) = next else { break };
-            if !post.deliver(&Mail::unused(&email, Lang::from(lang.as_str()))).await {
-                break;
+            last = id;
+            let sent = post.deliver(&Mail::unused(&email, Lang::from(lang.as_str()))).await;
+            silent = if sent == Sent::NoAnswer { silent + 1 } else { 0 };
+            // Everybody else is asked again in an hour.
+            match sent {
+                Sent::Yes => reminded(c, id).await?,
+                Sent::Never => refused.push(id),
+                Sent::Later | Sent::NoAnswer => {}
             }
-            sqlx::query("UPDATE accounts SET reminded_at = now() WHERE id = $1").bind(id).execute(&mut *tx).await?;
-            tx.commit().await?;
         }
-        c.close().await
+        // Whoever has no mailbox any more counts as reminded. If the mail server takes nothing at all, for example because our password
+        // for it is wrong, nobody has been warned.
+        if post.works() {
+            for id in refused {
+                reminded(c, id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn reminded(c: &mut PgConnection, account: Uuid) -> sqlx::Result<()> {
+        sqlx::query("UPDATE accounts SET reminded_at = now() WHERE id = $1").bind(account).execute(&mut *c).await?;
+        Ok(())
     }
 }

@@ -460,24 +460,45 @@ pub struct Player {
 
 // ---------- Mails ----------
 
+/// What the mail server says to a receiver, and how long it thinks about it.
+type Mood = (Duration, &'static str);
+
 /// Takes every mail and keeps it.
 #[derive(Clone)]
 pub struct Mails {
     pub port: u16,
+    /// By the first letters of the address.
+    moods: Arc<Mutex<HashMap<String, Mood>>>,
+    /// Every receiver it was asked for.
+    asked: Arc<Mutex<Vec<String>>>,
     all: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl Mails {
     async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mails = Self { port: listener.local_addr().unwrap().port(), all: Arc::default() };
-        let all = mails.all.clone();
+        let mails = Self {
+            port: listener.local_addr().unwrap().port(),
+            all: Arc::default(),
+            moods: Arc::default(),
+            asked: Arc::default(),
+        };
+        let me = mails.clone();
         tokio::spawn(async move {
             while let Ok((line, _)) = listener.accept().await {
-                tokio::spawn(receive(line, all.clone()));
+                tokio::spawn(receive(line, me.clone()));
             }
         });
         mails
+    }
+
+    /// From now on it behaves like this towards addresses that begin so.
+    pub fn mood(&self, start: &str, seconds: u64, answer: &'static str) {
+        self.moods.lock().unwrap().insert(start.into(), (Duration::from_secs(seconds), answer));
+    }
+
+    pub fn asked(&self, email: &str) -> usize {
+        self.asked.lock().unwrap().iter().filter(|a| *a == email).count()
     }
 
     pub fn to(&self, email: &str) -> Vec<String> {
@@ -509,7 +530,7 @@ pub fn digits_in(mail: &str) -> Option<String> {
     mail.lines().map(str::trim).find(|l| l.len() == 6 && l.bytes().all(|b| b.is_ascii_digit())).map(str::to_owned)
 }
 
-async fn receive(line: TcpStream, all: Arc<Mutex<Vec<(String, String)>>>) -> Option<()> {
+async fn receive(line: TcpStream, mails: Mails) -> Option<()> {
     let (from, mut to) = line.into_split();
     let mut lines = tokio::io::BufReader::new(from).lines();
     to.write_all(b"220 test\r\n").await.ok()?;
@@ -518,7 +539,11 @@ async fn receive(line: TcpStream, all: Arc<Mutex<Vec<(String, String)>>>) -> Opt
         let answer = match line.to_ascii_uppercase().split([' ', ':']).next()? {
             "RCPT" => {
                 receiver = line.split(['<', '>']).nth(1)?.to_owned();
-                "250 ok\r\n"
+                mails.asked.lock().unwrap().push(receiver.clone());
+                let mood = mails.moods.lock().unwrap().iter().find(|m| receiver.starts_with(m.0.as_str())).map(|m| *m.1);
+                let (time, answer) = mood.unwrap_or((Duration::ZERO, "250 ok\r\n"));
+                tokio::time::sleep(time).await;
+                answer
             }
             "DATA" => {
                 to.write_all(b"354 go\r\n").await.ok()?;
@@ -530,7 +555,7 @@ async fn receive(line: TcpStream, all: Arc<Mutex<Vec<(String, String)>>>) -> Opt
                     }
                     text += &(line + "\n");
                 }
-                all.lock().unwrap().push((receiver.clone(), text));
+                mails.all.lock().unwrap().push((receiver.clone(), text));
                 "250 ok\r\n"
             }
             "QUIT" => return None,
