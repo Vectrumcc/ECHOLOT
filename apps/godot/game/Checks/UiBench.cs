@@ -109,7 +109,7 @@ internal sealed class UiBench
         {
             if (t.Kind != TouchKind.Text) Add(t.Name, t.Zone);
         }
-        if (controls.StickOn) Add("stick", controls.Plan.StickRest);
+        if (controls.StickOn && !controls.Plan.StickRest.Meets(controls.Panel)) Add("stick", controls.Plan.StickRest);
         return all;
 
         void Add(string name, in Zone zone)
