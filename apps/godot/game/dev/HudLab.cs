@@ -122,6 +122,8 @@ public partial class HudLab : Node
         var crew = CrewStates.Contains(state);
         _nav = new TravelTarget("moon", "daedalus");
         _log.Clear();
+        _fingers.Clear();
+        _mouseFinger = -1;
         g = new GameCore(new MemoryStorage(), 1) { Warn = (what, e) => GD.PushError($"{what}: {e}") };
         g.Add(new Cruise(g));
         g.Add(new Flight(g));

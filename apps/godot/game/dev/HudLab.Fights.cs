@@ -14,7 +14,13 @@ public partial class HudLab
 {
     private void Diving()
     {
-        Capsule(2834, 2911);
+        var dive = Capsule(2834, 2911);
+        // Without its phase there is nothing to steer, and no controls for it.
+        if (Screen is not null)
+        {
+            Give(dive, nameof(Dive.Active), true);
+            Give(dive, nameof(Dive.Phase), DivePhase.Water);
+        }
         g.SetMode("dive");
         Ui.Objective(Loc.L("Folge dem Puls", "Follow the pulse"));
         Ui.Subtitle("lot", Loc.L("Kurs liegt an. Zeitraffer läuft.", "Course is set. Time-lapse running."), 9);
@@ -30,8 +36,8 @@ public partial class HudLab
         return dive;
     }
 
-    /// <summary>Only the dive itself sets its properties.</summary>
-    private static void Give(Dive dive, string property, object value) => typeof(Dive).GetProperty(property)!.SetValue(dive, value);
+    /// <summary>Only the system itself sets its properties.</summary>
+    private static void Give<T>(T system, string property, object value) => typeof(T).GetProperty(property)!.SetValue(system, value);
 
     /// <summary>Two prospectors: one in the beam, one that has been hit twice; the key for the jump glows.</summary>
     private void Fighting()
@@ -75,6 +81,8 @@ public partial class HudLab
         g.Get<Flight>("flight")!.Cam = outside ? "chase" : "cockpit";
         DVec3 At(double x, double y, double z) => g.View.Pos + new DVec3(x, y, -z).Rotate(g.View.Quat);
         g.Add(new Sampler(At(0, 0, 160), At(-9, 7, 150)));
+        // The beam has a button of its own there.
+        if (Screen is not null) g.Add(new Scan(g)).Fight = true;
         Ui.Objective(Loc.L("Sammle eine Probe im Eis", "Collect a sample in the ice"), Loc.L("R  auf das Eis halten   ·   T  Automatik zielt", "R  hold on the ice   ·   T  autopilot aims"));
         Ui.Subtitle("lot", Loc.L("Es werden weniger. Gleich sind wir durch.", "There are fewer of them now. We're nearly through."), 9);
     }
