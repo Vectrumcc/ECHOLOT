@@ -116,6 +116,9 @@ public sealed partial class ScrollArea : Control
 
     // ---------- Fingers ----------
 
+    /// <summary>A finger has tapped where nothing is.</summary>
+    public Action? Tapped { get; set; }
+
     /// <summary>The area something lies in, or null.</summary>
     public static ScrollArea? Around(Control on)
     {
@@ -167,7 +170,12 @@ public sealed partial class ScrollArea : Control
                 case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
                     AcceptEvent();
                     if (button.Pressed) FingerDown();
-                    else FingerUp();
+                    else
+                    {
+                        var tap = !Dragging && !Caught;
+                        FingerUp();
+                        if (tap) Tapped?.Invoke();
+                    }
                     break;
                 case InputEventMouseMotion motion:
                     AcceptEvent();

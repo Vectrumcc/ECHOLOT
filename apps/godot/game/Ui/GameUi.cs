@@ -101,6 +101,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         State = new UiState(g);
         Shape = size => TouchScreen.Read(g.Input, size);
         Touch = new TouchControls(g, State) { Feel = Feel };
+        if (OS.HasFeature("mobile") && SystemKeyboard.Exists) Keyboard = new SystemKeyboard();
         _touchQuiet = new TouchPart(Touch, false);
         _touchClear = new TouchPart(Touch, true);
         _touchStick = new TouchStickPart(Touch);
@@ -562,12 +563,32 @@ public sealed partial class GameUi : CanvasLayer, IUi
             _endAt = double.PositiveInfinity;
             _menus.End();
         }
+        Write();
         if (MenuOpen) PadInMenu();
         else if (State.Playing) Keys();
         _menus.Tick((float)real);
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
+    }
+
+    private Writing? _writing;
+
+    /// <summary>The keyboard on the glass; tests set their own.</summary>
+    internal IGlassKeyboard? Keyboard { set => _writing = value is null ? null : new Writing(value); }
+
+    /// <summary>A line that a finger has chosen brings the keyboard on the glass, and stays visible above it.</summary>
+    private void Write()
+    {
+        if (_writing is not { } writing) return;
+        if (_screens.Count == 0)
+        {
+            writing.Follow(null);
+            return;
+        }
+        var top = _screens[^1];
+        if (writing.Follow(top.Field)) top.EndWriting();
+        top.Cover(Mathf.Round(writing.Share * _m.Height));
     }
 
     /// <summary>Whether something is marked depends on the device.</summary>

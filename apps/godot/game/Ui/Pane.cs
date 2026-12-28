@@ -32,6 +32,10 @@ public sealed partial class Pane : Control
         _wide = wide;
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_area);
+        _area.Tapped = () =>
+        {
+            if (Field is not null) Leave();
+        };
     }
 
     public Pane(string title, bool wide = false) : this(wide) => Add(new TitleBlock(title));
@@ -43,6 +47,13 @@ public sealed partial class Pane : Control
 
     /// <summary>The line the keys are on, if it is one to write in.</summary>
     public TextField? Field => _active ? _stop as TextField : null;
+
+    /// <summary>The page something lies in, or null.</summary>
+    internal static Pane? Around(Control on)
+    {
+        for (var node = on.GetParent(); node is not null; node = node.GetParent()) if (node is Pane pane) return pane;
+        return null;
+    }
 
     public Pane Add(Block block)
     {
@@ -69,7 +80,7 @@ public sealed partial class Pane : Control
         // .pane: 0.5 rem of padding on the left (for the frame around what the keys are on) and 1 rem on the right.
         (_m, _left, _title, _bottom) = (m, left, title, bottom);
         // Also the fields that only stand there now.
-        foreach (var block in _blocks) foreach (var stop in block.Stops) if (stop is TextField field) field.Wanted ??= () => Go(field);
+        foreach (var block in _blocks) foreach (var stop in block.Stops) if (stop is TextField field) Mind(field);
         float r = m.Rem, x = left - 0.5f * r, right = (m.Narrow ? 1.4f : 3) * r;
         if (m.Touch) right = m.Width - m.Safe.End.X + m.Edge;
         var width = Mathf.Min((_wide ? 60 : 50) * r, m.Width - right - x);
@@ -77,6 +88,24 @@ public sealed partial class Pane : Control
         var top = m.Touch ? title - 1.42f * r : (m.Low ? 0.08f : 0.12f) * m.Height;
         var y = Block.Stack(_blocks, m, 0.5f * r, width - (m.Touch ? 0.5f : 1.5f) * r);
         _area.Fit(m, new Rect2(x, top, width, (m.Touch ? bottom : 0.93f * m.Height) - top), y);
+    }
+
+    private void Mind(TextField field)
+    {
+        field.Wanted ??= () => Put(field);
+        field.Finished ??= () =>
+        {
+            if (Field == field) Leave();
+        };
+    }
+
+    /// <summary>With fingers: the page ends higher up, above the keyboard, and the line that is written in can be seen.</summary>
+    public void EndAt(float bottom)
+    {
+        Fit(_m, _left, _title, bottom);
+        if (_stop is null || Stops is not { Count: > 0 } stops) return;
+        var i = stops.FindIndex(p => p.Stop == _stop);
+        if (i >= 0) _area.Reveal(stops[i].Top, stops[i].Bottom);
     }
 
     /// <summary>A block has another size or other stops: everything finds its place anew, and the keys stay where they are.</summary>
@@ -124,11 +153,17 @@ public sealed partial class Pane : Control
     {
         var any = Stops.Count > 0;
         _active = any || _area.Range > 0;
-        if (any) Mark(0);
+        // Fingers do not walk through a page, and nothing is written before a line is tapped.
+        if (any && !Tap.ByFinger) Mark(0);
     }
 
-    /// <summary>Puts the keys on one of the page's stops.</summary>
+    /// <summary>Puts the keys on one of the page's stops. With fingers a line to write in waits for a tap, unless one is being written in already.</summary>
     public void Go(IStop stop)
+    {
+        if (!Tap.ByFinger || stop is not TextField || Field is not null) Put(stop);
+    }
+
+    private void Put(IStop stop)
     {
         var i = Stops.FindIndex(p => p.Stop == stop);
         if (i < 0) return;

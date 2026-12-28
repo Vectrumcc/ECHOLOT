@@ -47,6 +47,7 @@ public sealed partial class PeopleBlock : Block
         _text = new Letters(Style.Text, M.Font(1));
         _small = new Letters(Style.Text, M.Font(0.92f));
         _height = Mathf.Round((_rows.Any(row => row.Below.Length > 0) ? 3.86f : 3.2f) * r) + M.Line;
+        if (M.Touch) _height = Mathf.Max(_height, M.Target + M.Gap);
         var next = 0;
         for (var i = 0; i < _rows.Count; i++)
         {

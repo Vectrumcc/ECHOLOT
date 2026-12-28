@@ -11,9 +11,9 @@ public partial class UiButton : Control, IPress
     /// Segment: one of several values. Plain, Go: button, Go stands out. Choice: answer to a question of the story.
     /// Place: destination on the map. Crumb: way back on the map. Play: plays a recording. Small: a little button beside a text.
     /// Link: underlined text. Back: the way back for a finger, only an arrow. Aside: entry of a menu that stands apart from the line.
-    /// Row: entry of the logbook for a finger, on the right of the line.
+    /// Row: entry of the logbook for a finger, on the right of the line. Cross: takes somebody away.
     /// </summary>
-    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link, Back, Aside, Row }
+    public enum Look { Rail, List, Tab, Segment, Plain, Go, Choice, Place, Crumb, Play, Small, Link, Back, Aside, Row, Cross }
 
     private Look _look;
     private Letters _text = null!, _small = null!;
@@ -151,7 +151,7 @@ public partial class UiButton : Control, IPress
             Look.Row => new Vector2(width, (Detail is null ? 2.2f : 3) * r),
             Look.Rail => new Vector2(_text.Width(Label) + 2.6f * r, 2.608f * r),
             Look.Aside => new Vector2(_text.Width(Label), 2 * r),
-            Look.Back => Vector2.Zero,
+            Look.Back or Look.Cross => Vector2.Zero,
             Look.Tab => new Vector2(_text.Width(Label), 1.7f * r),
             Look.Segment => new Vector2(width > 0 ? width : _text.Width(Label) + 1.4f * r, 2.13f * r),
             Look.Place => FitPlace(width),
@@ -221,6 +221,11 @@ public partial class UiButton : Control, IPress
                 // Also to be seen over a bright picture.
                 DrawPolyline([c0 + new Vector2(0, -arm.Y), c0 - new Vector2(arm.X, 0), c0 + new Vector2(0, arm.Y)], new Color(0, 0, 0, 0.35f), 0.26f * r, true);
                 DrawPolyline([c0 + new Vector2(0, -arm.Y), c0 - new Vector2(arm.X, 0), c0 + new Vector2(0, arm.Y)], way, 0.11f * r, true);
+                break;
+            case Look.Cross:
+                Vector2 center = Size / 2, cut = new(0.36f * r, 0.36f * r), other = new(cut.X, -cut.Y);
+                DrawLine(center - cut, center + cut, bright ? Style.Sig : Style.DimHud, 0.09f * r, true);
+                DrawLine(center - other, center + other, bright ? Style.Sig : Style.DimHud, 0.09f * r, true);
                 break;
             case Look.List:
                 var below = Pen.Lines(this, _text, _label, Size.X - 1.6f * r, Drop + 0.42f * r, 1.4f * r, line, bright ? Style.Ink : Style.Dim, Halo.None, 1);
