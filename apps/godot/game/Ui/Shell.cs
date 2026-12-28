@@ -145,7 +145,7 @@ public partial class Shell : MenuScreen
         {
             // How far one has read.
             var top = _way.Position.Y + _way.Size.Y + 1.3f * M.Rem;
-            _bobGoal = Mathf.Lerp(top, M.Safe.End.Y - 1.6f * M.Rem, _pane!.Read);
+            _bobGoal = Mathf.Lerp(top, PageEnd - 1.6f * M.Rem, _pane!.Read);
             return;
         }
         if (_buttons.Count == 0) return;
@@ -201,7 +201,7 @@ public partial class Shell : MenuScreen
     private void ArrangePage()
     {
         var left = HangBelowWay();
-        var bottom = M.Safe.End.Y;
+        var bottom = PageEnd;
         if (Together)
         {
             bottom -= M.Target + M.Gap + 0.5f * M.Edge;
@@ -235,7 +235,7 @@ public partial class Shell : MenuScreen
         _head = new Letters(Style.Big, M.Font(2.7f));
         var left = HangBelowWay();
         var row = _way.GetRect();
-        float right = M.Safe.End.X - M.Edge, top = row.End.Y + 0.4f * M.Rem, y = 0;
+        float right = M.Safe.End.X - M.Edge, top = row.End.Y + M.Gap, y = 0;
         PlaceHead(new Rect2(left + _head.Width(Heading) + 1.6f * M.Rem, row.Position.Y, right - left - _head.Width(Heading) - 1.6f * M.Rem, row.Size.Y));
         // The entries begin at the line and are as wide as the page: that is where a finger looks for them.
         var width = Mathf.Min(right - _lotX, 60 * M.Rem);
@@ -407,6 +407,23 @@ public partial class Shell : MenuScreen
         }
         return _title;
     }
+
+    public override TextField? Field => _pane?.Field;
+    public override void EndWriting() => _pane?.Leave();
+
+    /// <summary>So much of the lower edge lies under the keyboard on the glass, px.</summary>
+    private float _covered;
+
+    public override void Cover(float height)
+    {
+        if (height == _covered) return;
+        _covered = height;
+        if (!Alone) return;
+        _pane!.EndAt(PageEnd);
+        Point();
+    }
+
+    private float PageEnd => Mathf.Min(M.Safe.End.Y, M.Height - _covered);
 
     public override bool Write(InputEventKey key) => _pane is { Active: true } && _pane.Field?.Write(key) == true;
 

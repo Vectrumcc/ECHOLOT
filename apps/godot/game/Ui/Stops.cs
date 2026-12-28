@@ -246,7 +246,7 @@ public sealed partial class Slider : Control, IStop
         (_thumb[0], _thumb[1], _thumb[2], _thumb[3], _thumb[4]) = (new Vector2(x, top), new Vector2(x + ThumbWidth, top), new Vector2(x + ThumbWidth, top + 0.63f * high), new Vector2(x + ThumbWidth / 2, top + 1.15f * high), new Vector2(x, top + 0.63f * high));
         Pen.Shape(this, _thumb, _held || (!Tap.ByFinger && (_marked || _hover)) ? Style.Sig : Style.Ink);
         var text = _row.Show(_row.Get());
-        if (ValueAbove) Pen.Number(this, _mono, _track - Pen.NumberWidth(_mono, text), _mono.Baseline(-1.05f * r, 1.45f * r), text, Style.Ink, Halo.None);
+        if (ValueAbove) Pen.Number(this, _mono, _track - Pen.NumberWidth(_mono, text), _mono.Baseline(-1.45f * r, 1.45f * r), text, Style.Ink, Halo.None);
         else Pen.Number(this, _mono, ValueBeside ? _track + 0.8f * r : Size.X - Pen.NumberWidth(_mono, text), _mono.Baseline(0, Size.Y), text, Style.Ink, Halo.None);
     }
 }

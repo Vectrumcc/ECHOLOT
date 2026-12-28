@@ -382,18 +382,18 @@ public sealed partial class PhotoBar : Control
         _close.Visible = false;
         _labels.Clear();
         var each = Mathf.Floor((m.Safe.Size.X - 2 * m.Edge - _save.Size.X) / _items.Count - gap);
-        float top = 0.6f * r, x = left;
+        float top = 0.5f * r, x = left;
         foreach (var item in _items)
         {
             var slider = (Slider)item.Control;
             slider.Fit(m, each, each, 0.88f);
-            slider.Position = new Vector2(x, top + line - 0.4f * r).Round();
+            slider.Position = new Vector2(x, top + line).Round();
             _labels.Add((item.Label, x, top, line));
             x += each + gap;
         }
         var row = _items[0].Control.GetRect();
         _save.Position = new Vector2(m.Safe.End.X - m.Edge - _save.Size.X, row.GetCenter().Y - 0.5f * _save.Size.Y).Round();
-        Size = new Vector2(m.Width, Mathf.Round(row.End.Y + 0.2f * r + m.Height - m.Safe.End.Y));
+        Size = new Vector2(m.Width, Mathf.Round(row.End.Y + m.Height - m.Safe.End.Y));
         Position = new Vector2(0, m.Height - Size.Y);
         QueueRedraw();
     }

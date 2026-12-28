@@ -586,7 +586,7 @@ public sealed class Ui_TouchOnly : Check
         Press(Labelled(Loc.L("Bereit", "Ready")), "ready");
         _bench.Frames(20);
         Good(G.Crew!.My is { Picked: true, Ready: true }, "a friend cannot take a card and be ready");
-        Press(Labelled(CrewTexts.Leave), "leave the ship");
+        Leave("the lobby");
         _bench.Frames(5);
         if (Ui.TopScreen is Shell { Open: { } question }) Press(Hand.All<UiButton>(question)[0], "leave the ship: yes");
         _bench.Frames(20);

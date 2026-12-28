@@ -31,6 +31,12 @@ public abstract partial class MenuScreen : Control, IScreen
     public virtual bool Key(string code) => false;
     /// <summary>The same key for whoever writes: comes before <see cref="Key"/>. True = it was a letter for a line to write in.</summary>
     public virtual bool Write(InputEventKey key) => false;
+    /// <summary>The line that is written in now, or null.</summary>
+    public virtual TextField? Field => null;
+    /// <summary>Whoever writes with the keyboard on the glass has finished.</summary>
+    public virtual void EndWriting() { }
+    /// <summary>The keyboard on the glass covers so much of the lower edge, px.</summary>
+    public virtual void Cover(float height) { }
     /// <summary>A key has been let go.</summary>
     public virtual void KeyUp(string code) { }
     /// <summary>Esc, or B on the gamepad. Returns true if the screen stays open.</summary>

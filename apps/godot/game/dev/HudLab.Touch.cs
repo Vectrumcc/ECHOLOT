@@ -11,7 +11,7 @@ public partial class HudLab
 {
     private static readonly string[] TouchOnly = [
         "glyphs", "touchfly", "touchheld", "touchland", "touchlanded", "touchdrawer", "touchrun", "touchfloat", "touchsuit", "touchcapsule", "touchask", "touchfilm",
-        "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage",
+        "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage", "touchwrite", "touchcode",
     ];
 
     private void TouchState(string state)
@@ -28,6 +28,18 @@ public partial class HudLab
                 Push(0, 0.1f, -1.7f);
                 Finger(1, Aside());
                 Finger(1, Aside() + new Vector2(70, -20) * _ui.Metrics.Dp);
+                break;
+            case "touchwrite" or "touchcode":
+                // A finger on a line to write in: the keyboard of the phone takes the lower half.
+                Set("togetherhub");
+                Choose("crew");
+                Frame(0);
+                var lines = Checks.Hand.All<TextField>(((Shell)_ui.TopScreen!).Open!);
+                Tap(lines[0]);
+                lines[0].Input.Put("Johanna");
+                if (state == "touchcode") Tap(lines[1]);
+                for (var i = 0; i < 5; i++) Frame(0.1);
+                AddOver(new LabKeyboardPicture(Keyboard) { ZIndex = 50 });
                 break;
             case "logpage" or "funkpage":
                 // With fingers the logbook begins with its list.
@@ -132,6 +144,19 @@ public partial class HudLab
         Frame(0.01);
         PressOn(0, name);
         Lift(0);
+    }
+
+    /// <summary>What the bench has instead of the keyboard of a phone.</summary>
+    internal LabKeyboard Keyboard { get; } = new();
+
+    private void Tap(Control on)
+    {
+        var area = ScrollArea.Around(on);
+        area?.Reveal(area.Range, area.Range);
+        Finger(0, Checks.Hand.Middle(on));
+        Frame(0);
+        Lift(0);
+        Frame(0);
     }
 
     private void AddOver(Part part)

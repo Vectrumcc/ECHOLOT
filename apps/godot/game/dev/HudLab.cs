@@ -157,7 +157,7 @@ public partial class HudLab : Node
         _ui = g.Add(new GameUi(g, sources, actions));
         _ui.State.NeverAskForMouse = true;
         _ui.Stepped = true;
-        if (Screen is not null) _ui.Shape = Screen;
+        if (Screen is not null) (_ui.Shape, _ui.Keyboard) = (Screen, Keyboard);
         AddChild(_ui);
         _bridge = new InputBridge(g, _ui);
         AddChild(_bridge);

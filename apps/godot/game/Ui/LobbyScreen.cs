@@ -20,7 +20,7 @@ public sealed partial class LobbyScreen : MenuScreen
     private readonly CardButton[] _cards;
     private readonly List<TripButton> _trips = [];
     private readonly CopyButton _copyCode, _copyAddress;
-    private readonly UiButton _more, _yes, _no, _ready, _go, _leave, _again, _home;
+    private readonly UiButton _more, _yes, _no, _ready, _go, _leave, _again, _home, _way;
     private readonly ToggleButton _room, _lock;
     private readonly TextLayer _texts = new(), _rightTexts = new(), _leftTexts = new();
     private IPress? _on;
@@ -74,6 +74,7 @@ public sealed partial class LobbyScreen : MenuScreen
         _again = new UiButton(UiButton.Look.Plain, LobbyModel.TryAgain, _model.Again);
         _home = new UiButton(UiButton.Look.Plain, LobbyModel.ToMenu, _model.Quit);
         foreach (var c in (Control[])[_ready, _go, _leave, _again, _home]) AddChild(c);
+        AddChild(_way = new UiButton(UiButton.Look.Back, "", ui.GoBack) { Visible = false });
         _model.Refresh();
         TakeOver();
         if (!Stopped) On(_cards[0]);
@@ -107,6 +108,8 @@ public sealed partial class LobbyScreen : MenuScreen
         }
         base.Tick(real);
         _back.Tick(real);
+        _scroll.Tick(real);
+        _help.Tick(real);
         if ((_wait -= real) > 0) return;
         _wait = RefreshEvery;
         _model.Refresh();
@@ -132,7 +135,7 @@ public sealed partial class LobbyScreen : MenuScreen
         _yes.Visible = _no.Visible = _model.AsksRoom;
         Show(_ready, _model.Ready);
         Show(_go, _model.Go);
-        _leave.Visible = !Stopped;
+        _leave.Visible = !Stopped && !M.Touch;
         _again.Visible = _home.Visible = _model.Stopped is not null;
         _scroll.Visible = _help.Visible = !Stopped;
         _copyAddress.Visible = _model.Addresses.Count > 0;
@@ -180,6 +183,8 @@ public sealed partial class LobbyScreen : MenuScreen
         _on = next;
         if (next is null) return;
         next.Marked = true;
+        // Fingers look for themselves: nothing moves away under them.
+        if (Tap.ByFinger) return;
         var c = (Control)next;
         if (c.GetParent() == _scroll.Body) _scroll.Reveal(c.Position.Y, c.Position.Y + c.Size.Y);
         else if (c.GetParent() == _help.Body) _help.Reveal(c.Position.Y, c.Position.Y + c.Size.Y);
@@ -187,6 +192,12 @@ public sealed partial class LobbyScreen : MenuScreen
 
     public override bool Back()
     {
+        if (M.Touch)
+        {
+            // There is no button to put the keys on.
+            _ui.GoBack();
+            return true;
+        }
         On(Stopped ? _home : _leave);
         return true;
     }
@@ -236,6 +247,13 @@ public sealed partial class LobbyScreen : MenuScreen
 
     protected override void Arrange()
     {
+        if (M.Touch)
+        {
+            ArrangeTouch();
+            return;
+        }
+        _way.Visible = false;
+        _leave.Visible = !Stopped;
         float r = M.Rem, lot = Shell.Lot(M).X;
         var low = M.Low;
         float top = (low ? 0.06f : 0.09f) * M.Height, bottom = (low ? 0.96f : 0.95f) * M.Height;
@@ -278,10 +296,13 @@ public sealed partial class LobbyScreen : MenuScreen
         }
         y += (low ? 1 : 1.7f) * r;
 
-        // How the others get here.
-        var area = Mathf.Min(30 * r, width);
-        var small = 0.92f;
-        float h = 0, full = area;
+        LayHelp(right, Mathf.Min(30 * r, width), y, bottom);
+    }
+
+    /// <summary>How the others get here.</summary>
+    private void LayHelp(float right, float full, float y, float bottom)
+    {
+        var (r, small, h) = (M.Rem, 0.92f, 0f);
         _leftTexts.Fit(M);
         if (_model.Addresses.Count > 0)
         {
@@ -304,7 +325,7 @@ public sealed partial class LobbyScreen : MenuScreen
     {
         var r = M.Rem;
         // The bar below: message on the left, buttons on the right.
-        var stacked = M.Tiny;
+        var stacked = M.Tiny && !M.Touch;
         var buttons = new List<UiButton> { _ready, _go, _leave };
         buttons.RemoveAll(b => !b.Visible);
         float bar = 0, barHeight = 0;
@@ -335,7 +356,7 @@ public sealed partial class LobbyScreen : MenuScreen
         float pad = 0.4f * r, inner = width - pad;
         _rightTexts.Fit(M);
         y = _rightTexts.Add(Style.Medium, 1.12f, 1.3f, LobbyModel.WhoAreYou, pad, pad, inner, Style.Ink) + 0.7f * r;
-        _columns = stacked ? 1 : 2;
+        _columns = M.Tiny ? 1 : 2;
         var gap = 0.8f * r;
         var card = (inner - (_columns - 1) * gap) / _columns;
         for (var i = 0; i < _cards.Length; i += _columns)
@@ -359,7 +380,7 @@ public sealed partial class LobbyScreen : MenuScreen
                 {
                     trip.Fit(M, inner);
                     trip.Position = new Vector2(pad, y).Round();
-                    y += trip.Size.Y;
+                    y += trip.Size.Y + (M.Touch ? M.Gap : 0);
                 }
             }
             y += 1.3f * r;
@@ -500,8 +521,10 @@ internal sealed partial class LobbyBack : Control
     /// <summary>Who is there, by seat.</summary>
     public bool[] On { get; } = new bool[CrewTables.Max];
 
-    public void Fit(in Metrics m, float lot)
+    /// <param name="top">Where the line begins.</param>
+    public void Fit(in Metrics m, float lot, float top = 0)
     {
+        _veil.Top = top;
         Size = _glow.Size = _veil.Size = new Vector2(m.Width, m.Height);
         (_veil.M, _veil.Lot) = (m, lot);
         QueueRedraw();
@@ -562,6 +585,7 @@ internal sealed partial class LobbyBack : Control
     {
         public Metrics M { get; set; }
         public float Lot { get; set; }
+        public float Top { get; set; }
 
         public Veil() => MouseFilter = MouseFilterEnum.Ignore;
 
@@ -571,7 +595,7 @@ internal sealed partial class LobbyBack : Control
         {
             float r = M.Rem, a = Mathf.Max(0.001f, (Lot - 22 * r) / Size.X), b = Mathf.Max(a + 0.001f, (Lot - 9 * r) / Size.X), c = Lot / Size.X;
             Pen.Gradient(this, new Rect2(Vector2.Zero, Size), false, (0, Night(0.42f)), (a, Night(0.6f)), (b, Night(0.76f)), (c, Night(0.8f)), (1, Night(0.82f)));
-            DrawRect(new Rect2(Lot, 0, M.Line, Size.Y), Style.Dim);
+            DrawRect(new Rect2(Lot, Top, M.Line, Size.Y - Top), Style.Dim);
         }
     }
 }

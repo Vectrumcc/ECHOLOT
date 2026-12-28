@@ -56,7 +56,7 @@ public sealed class Tap(Control on, Action press)
                 _area = null;
                 var meant = Down && Holds(up.Position);
                 if (Down) LetGo();
-                if (meant) press();
+                if (meant) Press();
                 break;
             case InputEventMouseMotion motion:
                 on.AcceptEvent();
@@ -65,6 +65,15 @@ public sealed class Tap(Control on, Action press)
                 break;
         }
         return true;
+    }
+
+    private void Press()
+    {
+        // Whoever presses something else has finished writing.
+        var page = on is TextField ? null : Pane.Around(on);
+        var field = page?.Field;
+        press();
+        if (field is not null && GodotObject.IsInstanceValid(page) && page!.Field == field) page.Leave();
     }
 
     private bool Holds(Vector2 at) => new Rect2(Vector2.Zero, on.Size).HasPoint(at);
