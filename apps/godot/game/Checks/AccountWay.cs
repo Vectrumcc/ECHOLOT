@@ -115,8 +115,11 @@ public sealed class AccountWay : Check
         await Tap(Key.Enter);
         await Until(() => Program.Session.Story.Running && !Ui.MenuOpen, "the journey does not go on");
         line.Hangs = true;
+        var before = Text(here);
+        await NextFrame(90);
         var clock = Stopwatch.StartNew();
         await Program.End();
+        Expect(Text(here) != before, "the last state is not saved here");
         Expect(clock.Elapsed.TotalSeconds is > 1 and < 3.6, $"quitting takes {clock.Elapsed.TotalSeconds:0.0} s");
         Expect(Open(here), "what has not been uploaded is not marked");
         await Assets();
