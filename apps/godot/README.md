@@ -80,7 +80,7 @@ Nobody plays without having signed in once. The login service is `server/login/`
 - Saves: the game writes to an `IStorage` as before. `AccountStorage` passes the three keys of the saves to `LocalSaves`, which keeps them in `accounts/<number of the account>/` together with a note: which version the service had last, and what has not been uploaded yet. Settings, language, relay and the key for the seat stay with the computer.
 - `PlayerAccount.Reconcile` is the table of who wins if both sides have changed. The browser version has the same one in `src/account/sync.ts`: change both or none. `node tests/together.mjs` in `apps/web` takes journeys from every stage through both versions and the real service and compares them field by field.
 - A field of a save that this version does not know is kept (`SaveFile.Rest`). A save with a higher `v` or an unknown mission closes the game with "Please update ECHOLOT" instead of being overwritten.
-- `--check AccountWay` plays the way from the first page to the save on the service and back, against `tests/Account/FakeService.cs`.
+- `--check AccountWay` plays the way from the first page to the save on the service and back, against `tests/Account/FakeService.cs`. `node apps/godot/tools/account.mjs` does the same against the real service, with its pages in Chrome; what it needs stands at its head.
 - What the service stores about players, and for how long: `server/login/README.md`. On this computer lie the token, the masked e-mail and the saves, until the player signs out.
 
 ## Rules for code
