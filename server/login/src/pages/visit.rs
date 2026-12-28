@@ -215,14 +215,25 @@ impl Visit {
         self.show(status, &Message { v: Plain { lang: self.lang }, title, text, link })
     }
 
-    pub fn slow_down(&self, seconds: u64, hint: &str) -> Response {
+    pub fn slow_down(&self, seconds: u64) -> Response {
+        self.patience(seconds, "", None)
+    }
+
+    /// After too many passwords there is another way in, and it is open at once.
+    pub fn slow_password(&self, seconds: u64) -> Response {
+        let hint = self.t("Mit „Passwort vergessen“ kommst du sofort hinein.", "With “Forgotten password” you get in at once.");
+        self.patience(seconds, hint, Some((self.to("/forgot"), self.t("Passwort vergessen", "Forgotten password"))))
+    }
+
+    fn patience(&self, seconds: u64, hint: &str, link: Option<(String, &str)>) -> Response {
         let text = format!(
             "{} {}. {hint}",
             self.t("Das waren zu viele Versuche. Weiter geht es", "Those were too many tries. It goes on"),
             soon(self.lang, seconds)
         );
         let title = self.t("Einen Moment Geduld", "A moment of patience");
-        let mut answer = self.message(StatusCode::TOO_MANY_REQUESTS, title, text.trim(), None);
+        let mut answer =
+            self.message(StatusCode::TOO_MANY_REQUESTS, title, text.trim(), link.as_ref().map(|l| (l.0.as_str(), l.1)));
         answer.headers_mut().insert(RETRY_AFTER, HeaderValue::from(seconds));
         answer
     }

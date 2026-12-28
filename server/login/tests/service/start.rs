@@ -201,6 +201,9 @@ async fn it_ends_when_it_is_told_to() {
         .env("PORT", w.port().to_string())
         .status();
     assert!(health.unwrap().success());
+    // And it notices when nobody is there.
+    let mut nobody = std::process::Command::new(env!("CARGO_BIN_EXE_echolot-login"));
+    assert!(!nobody.arg("--health").env("PORT", free_port().to_string()).status().unwrap().success());
     // A line that says nothing does not hold it up.
     let _idle = tokio::net::TcpStream::connect(("127.0.0.1", w.port())).await.unwrap();
     let id = w.services[0].child.id().to_string();

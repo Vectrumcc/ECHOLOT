@@ -281,7 +281,7 @@ async fn change_email(p: Posted) -> Shown {
     }
     if let Some(wait) = slow {
         tx.commit().await?;
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let number = digits();
     let digits = taken.is_none().then(|| number.clone());

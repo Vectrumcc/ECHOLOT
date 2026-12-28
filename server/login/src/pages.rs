@@ -371,14 +371,13 @@ async fn check_password(
     hash: Option<&str>,
     password: &str,
 ) -> Result<Result<bool, Response>, Broken> {
-    let hint = v.t("Mit „Passwort vergessen“ kommst du sofort hinein.", "With “Forgotten password” you get in at once.");
     if let Err(wait) = v.take(Try::Password, who) {
-        return Ok(Err(v.slow_down(wait, hint)));
+        return Ok(Err(v.slow_password(wait)));
     }
     let slow = v.count_password(&mut tx, who).await?;
     tx.commit().await?;
     if let Some(wait) = slow {
-        return Ok(Err(v.slow_down(wait, hint)));
+        return Ok(Err(v.slow_password(wait)));
     }
     if !v.app.passwords.right(password, hash).await? {
         return Ok(Ok(false));
@@ -438,7 +437,7 @@ async fn sign_up(p: Posted) -> Shown {
         return again(note);
     }
     if let Err(wait) = v.take(Try::SignUp, Who::Stranger(&key)) {
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let password = v.app.passwords.hash(p.get("password")).await?;
 
@@ -447,7 +446,7 @@ async fn sign_up(p: Posted) -> Shown {
         sqlx::query_scalar("SELECT id FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
     if let Some(wait) = v.count_mail(&mut tx, v.who(&key, account)).await? {
         tx.commit().await?;
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let number = digits();
     let digits = account.is_none().then(|| number.clone());
@@ -471,11 +470,11 @@ async fn forgot(p: Posted) -> Shown {
         sqlx::query_scalar("SELECT id FROM accounts WHERE email_key = $1").bind(&key).fetch_optional(&mut *tx).await?;
     let who = v.who(&key, account);
     if let Err(wait) = v.take(Try::Mail, who) {
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     if let Some(wait) = v.count_mail(&mut tx, who).await? {
         tx.commit().await?;
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let number = digits();
     let digits = account.is_some().then(|| number.clone());
@@ -525,7 +524,7 @@ async fn code(p: Posted) -> Shown {
             .await?;
     tx.commit().await?;
     if let Err(wait) = v.take(Try::Digits, v.who("", open.as_ref().and_then(|o| o.1))) {
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let Some((email, _, sent)) = open else { return Ok(v.spent()) };
 
@@ -656,7 +655,7 @@ async fn again(p: Posted) -> Shown {
     let owner = open.as_ref().filter(|o| o.purpose == "email").and_then(|o| o.account_id);
     let who = v.who(&email_key, open.as_ref().filter(|_| owner.is_none()).and_then(|o| o.account_id));
     if let Err(wait) = v.take(Try::Mail, who) {
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     let Some(open) = open else { return Ok(v.spent()) };
     let mut slow = v.count_mail(&mut tx, who).await?;
@@ -666,7 +665,7 @@ async fn again(p: Posted) -> Shown {
     if let Some(wait) = slow {
         // Nothing was sent, so the old digits stay valid.
         tx.rollback().await?;
-        return Ok(v.slow_down(wait, ""));
+        return Ok(v.slow_down(wait));
     }
     tx.commit().await?;
     let known = open.code.is_some();

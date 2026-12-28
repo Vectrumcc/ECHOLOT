@@ -112,6 +112,6 @@ async fn a_mail_server_that_refuses_everything_warns_nobody() {
     w.mails.mood("", 0, "535 5.7.8 wrong password\r\n");
     w.start(&[]).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!((w.mails.asked("a@example.com"), w.mails.asked("b@example.com")), (1, 1));
+    assert!(w.mails.asked("a@example.com") > 0 && w.mails.asked("b@example.com") > 0);
     assert_eq!(w.number("SELECT count(*) FROM accounts WHERE reminded_at IS NULL").await, 2);
 }

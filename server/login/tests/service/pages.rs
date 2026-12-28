@@ -539,3 +539,175 @@ async fn both_languages() {
     assert!(w.mails.next("de@example.com").await.contains("Willkommen an Bord"));
     assert!(b.get("/nothing").await.expect(404).body.contains("Hier ist nichts"));
 }
+
+/// Every form there is, sent from elsewhere or without its token, does nothing.
+#[tokio::test]
+async fn every_form_refuses_others() {
+    let w = World::new().await;
+    let p = w.player("all@example.com").await;
+    let turn = uuid();
+    p.game.claim(&turn).await.expect(200);
+    let first = p.game.save(&turn, "journey", None, json!({ "n": 1 })).await;
+    p.game.save(&turn, "journey", Some(&first), json!({ "n": 2 })).await;
+    let mut new = w.browser();
+    new.get("/sign-up").await;
+    new.submit("/sign-up", &[("email", "new@example.com"), ("password", PASSWORD)]).await.expect(303);
+    let state = async || {
+        let sql = "SELECT string_agg(t, '|' ORDER BY t) FROM (SELECT s::text FROM saves s UNION ALL SELECT h::text FROM save_history h
+             UNION ALL SELECT m::text FROM mail_codes m UNION ALL SELECT a::text FROM accounts a UNION ALL SELECT s::text FROM sessions s
+             UNION ALL SELECT l::text FROM login_codes l UNION ALL SELECT turn::text FROM plays) AS x (t)";
+        sqlx::query_scalar::<_, String>(sql).fetch_one(&w.db).await.unwrap()
+    };
+    let before = state().await;
+    let fields = [("email", "other@example.com"), ("password", PASSWORD), ("new", "ganz neues Passwort"), ("code", "123456")];
+    for (page, form) in [
+        (goal("/sign-in"), "/sign-in"),
+        (goal("/sign-up"), "/sign-up"),
+        (goal("/forgot"), "/forgot"),
+        ("/code".into(), "/code"),
+        ("/code".into(), "/code/again"),
+        (goal("/authorize"), "/continue"),
+        ("/account".into(), "/account/restore"),
+        ("/account".into(), "/account/sign-out"),
+        ("/account".into(), "/account/sign-out-everywhere"),
+        ("/account/email".into(), "/account/email"),
+        ("/account/password".into(), "/account/password"),
+        ("/account/delete".into(), "/account/delete"),
+    ] {
+        let mut b = if page == "/code" { new.clone() } else { p.browser.clone() };
+        b.get(&page).await.expect(200);
+        let (action, hidden) = b.form(form, 0);
+        assert_eq!(hidden[0].0, "token", "{form}");
+        let mut foreign = b.clone();
+        foreign.origin = "https://evil.example".into();
+        foreign.send(&action, &hidden, &fields).await.expect(403);
+        foreign.origin = "null".into();
+        foreign.send(&action, &hidden, &fields).await.expect(403);
+        b.send(&action, &hidden[1..], &fields).await.expect(403);
+        // A form as large as none of ours is refused with a page that says so.
+        let large = b.send(&action, &hidden, &[("email", &"x".repeat(9000))]).await.expect(413);
+        assert!(large.body.contains("That is too much"), "{}", large.body);
+    }
+    assert_eq!(state().await, before);
+}
+
+#[tokio::test]
+async fn digits_end_after_half_an_hour_and_work_once() {
+    let w = World::new().await;
+    let mut b = w.browser();
+    b.get("/sign-up").await;
+    b.submit("/sign-up", &[("email", "late@example.com"), ("password", PASSWORD)]).await.expect(303);
+    b.follow().await.expect(200);
+    let left = w.number("SELECT extract(epoch FROM expires_at - now())::bigint FROM mail_codes").await;
+    assert!((1700..=1800).contains(&left), "{left}");
+    let digits = w.mails.digits("late@example.com").await;
+    let page = b.clone();
+    w.sql("UPDATE mail_codes SET expires_at = now() - interval '1 second'").await;
+    page.clone().submit("/code", &[("code", &digits)]).await.expect(410);
+    page.clone().submit("/code/again", &[]).await.expect(410);
+    w.sql("UPDATE mail_codes SET expires_at = now() + interval '1 minute'").await;
+    let (mut one, mut two) = (page.clone(), page.clone());
+    let fields = [("code", digits.as_str())];
+    let (one, two) = tokio::join!(one.submit("/code", &fields), two.submit("/code", &fields));
+    let mut status = [one.status, two.status];
+    status.sort();
+    assert_eq!(status, [303, 410]);
+    page.clone().submit("/code", &fields).await.expect(410);
+}
+
+#[tokio::test]
+async fn a_new_address_looks_the_same_whether_somebody_has_it() {
+    let w = World::new().await;
+    w.player("known@example.com").await;
+    let mut results = Vec::new();
+    for (i, email) in ["known@example.com", "other@example.com"].into_iter().enumerate() {
+        let mut b = w.player(&format!("asks{i}@example.com")).await.browser;
+        let mut all = Vec::new();
+        b.get("/account/email").await;
+        all.push(b.submit("/account/email", &[("email", email), ("password", PASSWORD)]).await.expect(303));
+        all.push(b.follow().await.expect(200));
+        all.push(b.submit("/code", &[("code", "wrong!")]).await.expect(400));
+        all.push(b.submit("/code/again", &[]).await.expect(303));
+        all.push(b.follow().await);
+        for _ in 0..4 {
+            let page = b.page.clone();
+            all.push(b.submit("/code", &[("code", "wrong!")]).await);
+            b.page = page;
+        }
+        results.push(all.iter().map(|a| seen(a, email)).collect::<Vec<_>>());
+    }
+    assert_eq!(results[0], results[1]);
+}
+
+#[tokio::test]
+async fn cookies_and_headers_behind_https() {
+    let mut w = World::empty().await;
+    let extra = [("PUBLIC_URL", "https://login.example.com"), ("WEB_URL", "https://game.example.com")];
+    let i = w.start(&extra).await;
+    let mut b = Browser::new(w.services[i].port);
+    b.origin = "https://login.example.com".into();
+    let mut cookies = Vec::new();
+    let mut keep = |a: &Answer| cookies.extend(a.headers.iter().filter(|h| h.0 == "set-cookie").map(|h| h.1.clone()));
+    keep(&b.get("/sign-up").await);
+    keep(&b.submit("/sign-up", &[("email", "s@example.com"), ("password", PASSWORD)]).await.expect(303));
+    b.follow().await;
+    let digits = w.mails.digits("s@example.com").await;
+    keep(&b.submit("/code", &[("code", &digits)]).await.expect(303));
+    for name in ["form", "mail", "login", "known"] {
+        let mine: Vec<&String> = cookies.iter().filter(|c| c.starts_with(&format!("__Host-echolot-{name}="))).collect();
+        assert!(!mine.is_empty(), "{name}");
+        for cookie in mine {
+            assert!(cookie.contains("; Path=/; HttpOnly; SameSite=Lax") && cookie.ends_with("; Secure"), "{cookie}");
+        }
+    }
+    assert!(cookies.iter().all(|c| c.starts_with("__Host-")));
+}
+
+/// Also the answers that never reach a page carry the headers that lock it down.
+#[tokio::test]
+async fn errors_are_locked_down_too() {
+    let w = World::new().await;
+    let mut p = w.player("errors@example.com").await;
+    let game = p.game.clone();
+    let b = &mut p.browser;
+    b.get("/account").await;
+    let (action, hidden) = b.form("/account/sign-out", 0);
+    let large = [("x", &*"x".repeat(9000))];
+    let mut answers = vec![
+        b.send(&action, &[], &[]).await.expect(403),
+        b.send("/style.css", &[], &[]).await.expect(405),
+        b.send(&action, &hidden, &large).await.expect(413),
+        game.call("PATCH", "/api/me", None).await.expect(404),
+        game.raw("PUT", "/api/saves/journey", &[b'x'; 70_000]).await.expect(413),
+        game.call("GET", "/api/nothing", None).await.expect(404),
+    ];
+    for _ in 0..41 {
+        b.get("/sign-in").await;
+        answers.truncate(6);
+        answers.push(b.submit("/sign-in", &[("email", "n@example.com"), ("password", "ganz falsch geraten")]).await);
+    }
+    assert_eq!(answers[6].status, 429);
+    // The page that asks for patience shows the way that is open at once.
+    assert!(answers[6].body.contains("href=\"/forgot"), "{}", answers[6].body);
+    w.sql("ALTER TABLE accounts RENAME TO away").await;
+    answers.push(b.get("/account").await.expect(503));
+    answers.push(game.call("GET", "/api/me", None).await.expect(503));
+    for a in answers {
+        let what = format!("{} {}", a.status, a.body);
+        assert!(a.header("content-security-policy").contains("default-src 'none'"), "{what}");
+        assert_eq!((a.header("referrer-policy"), a.header("x-content-type-options")), ("no-referrer", "nosniff"), "{what}");
+        assert_eq!((a.header("x-frame-options"), a.header("cache-control")), ("DENY", "no-store"), "{what}");
+    }
+}
+
+#[tokio::test]
+async fn a_token_of_a_game_opens_no_page() {
+    let w = World::new().await;
+    let p = w.player("token@example.com").await;
+    let mut b = w.browser();
+    b.cookies.insert("echolot-login".into(), p.game.token.clone());
+    for path in ["/account", "/account/email", "/account/password", "/account/delete", "/account/data"] {
+        assert!(b.get(path).await.expect(303).header("location").starts_with("/sign-in"));
+    }
+    assert!(b.get(&authorize("godot", CALLBACK)).await.expect(200).body.contains("action=\"/sign-in"));
+}

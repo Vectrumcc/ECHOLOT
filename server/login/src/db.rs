@@ -320,6 +320,7 @@ pub mod housekeeping {
         remind(&mut c, post).await?;
         c.close().await
     }
+
     /// Mails to accounts nobody has used for almost two years. No transaction is open while one is on its way.
     async fn remind(c: &mut PgConnection, post: &Post) -> sqlx::Result<()> {
         // Belongs to the connection. If another instance has it, that one sends the mails.

@@ -80,6 +80,7 @@ Without mail settings the service only starts if `PUBLIC_URL` is on `127.0.0.1` 
 | Requests of a game, and of a browser that is signed in | 600 a minute |
 | Passwords being checked | 2 at once, 40 waiting |
 | Size | 64 KB for a save, 8 KB for a form |
+| Mails on their way | 5 at once. If the mail server says "later" or does not answer, there are five more tries within 22 minutes; what it refuses for good is not tried again |
 | Time | 30 seconds for a request; a line on which nobody reads the answer for 30 seconds is closed |
 | Lines | 1000 at once, 100 of them from one computer that is not the proxy |
 
@@ -139,6 +140,7 @@ A new table goes into a new file in `migrations/` and into the list in `src/db.r
 | Memory with 38 sign-ins at the same moment | at most 132 MB |
 
 Checking a password takes 64 MB, and only two are checked at once. 256 MB are plenty for the service.
+
 ## Interface
 
 All addresses below `PUBLIC_URL`. JSON in UTF-8. Times are milliseconds since 1970. Games send `Authorization: Bearer <token>`. Errors are `{"error":"<word>"}`: 400 `bad_request`, 401 `signed_out`, 404 `not_found`, 409 `conflict`, 410 `gone`, 413 `too_large`, 429 `slow_down` with `Retry-After`, 503 `unavailable`.
