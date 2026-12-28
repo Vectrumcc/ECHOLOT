@@ -13,6 +13,8 @@ public enum TouchKind
     Stay,
     /// <summary>Counts when the finger is lifted on it; sliding off changes one's mind.</summary>
     Lift,
+    /// <summary>What is being said: lifted at once it counts as a tap, held for a while the action is held, and sliding away was not meant for it.</summary>
+    Talk,
 }
 
 /// <summary>Where a target belongs, which also says what it looks like.</summary>
@@ -43,6 +45,8 @@ public sealed class TouchTarget
 
     /// <summary>Name for checks, unique.</summary>
     public required string Name { get; init; }
+    /// <summary>What it stands for at the moment, if that changes: the id of a prompt.</summary>
+    internal string Id = "";
     /// <summary>Action of <see cref="Game.GameInput.Bindings"/> it stands for, or a word of its own ("more", "look").</summary>
     public string Action { get; internal set; } = "";
     public TouchKind Kind { get; internal set; }

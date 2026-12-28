@@ -54,6 +54,21 @@ public class TouchPlanTests
         }
     }
 
+    /// <summary>On a tablet the middle is out of reach: what can be done here lies beside the buttons of the thumb.</summary>
+    [Fact]
+    public void Zones_ActionsAreWithinReach()
+    {
+        foreach (var (p, where) in All())
+        {
+            var edge = p.LeftHanded ? p.Actions.X : p.Width - p.Actions.Right;
+            // In dp from the edge of the glass: where the closest button with words begins or, on a phone, where the middle one ends.
+            var far = (p.ActionsAside ? edge + 96 * p.Dp : p.Width / 2 + 48 * p.Dp) / p.Dp;
+            Assert.True(far <= 510, $"{where}: {far} dp");
+            Assert.Equal(p.Width / p.Dp > 1000, p.ActionsAside);
+            if (p.ActionsAside) Assert.True(p.LeftHanded ? p.Actions.X > p.Buttons.Right : p.Actions.Right < p.Buttons.X, where);
+        }
+    }
+
     /// <summary>The thumb that steers lands anywhere on its half; everything else moves the view.</summary>
     [Fact]
     public void Zones_BelongToTheHands()

@@ -86,9 +86,25 @@ public class TouchControlsTests
             Frame();
         }
 
+        public TouchTarget Word(string word) => T.Shown.Single(t => t.Word == word);
+
+        /// <summary>From now on <see cref="Step"/> runs all systems, the controls last as in the game.</summary>
+        public void Live() => G.Add(new Hands(T));
+
+        public void Step(int n)
+        {
+            for (var i = 0; i < n; i++) G.Step(Dt);
+        }
+
         /// <summary>A free place where the thumb steers, and one where the other thumb looks.</summary>
         public (double X, double Y) Rest => (T.Plan.StickRest.MiddleX, T.Plan.StickRest.MiddleY);
         public (double X, double Y) Free => ((T.Plan.LeftHanded ? 0.42 : 0.58) * T.Plan.Width, 0.42 * T.Plan.Height);
+    }
+
+    private sealed class Hands(TouchControls controls) : IGameSystem
+    {
+        public string Name => "hands";
+        public void Late(double dt) => controls.Update(Dt);
     }
 
     private sealed class Flat : ITerrain
@@ -481,17 +497,154 @@ public class TouchControlsTests
     {
         var b = new Bench();
         b.DownOn(0, "up");
-        b.Input.KeyDown("KeyW");
-        b.Input.KeyUp("KeyW");
+        b.Down(1, b.Rest.X, b.Rest.Y);
+        b.T.Move(1, b.Rest.X, b.Rest.Y - 55 * Dp);
+        b.Down(2, b.Free.X, b.Free.Y);
+        b.T.Move(2, b.Free.X + 60 * Dp, b.Free.Y);
+        b.Frame();
+        b.Input.KeyDown("KeyM");
+        b.Input.KeyUp("KeyM");
         b.Frame();
         Assert.Empty(b.T.Shown);
-        Assert.Equal(0, b.Input.Held("up"));
+        Assert.Equal((0, 0), (b.Input.Held("up"), b.Input.Held("forward")));
+        Assert.Equal((0, 0), b.Input.Look());
         b.Up(0);
+        b.Up(1);
+        b.Up(2);
         // The first touch brings them back, but presses nothing nobody could see.
         b.Down(0, b.Free.X, b.Free.Y);
         b.Up(0);
         b.Frame();
         Assert.True(b.Shows("up"));
+    }
+
+    /// <summary>Buttons with words move up when another one goes. The finger keeps what it pressed, and lets go of exactly that.</summary>
+    [Fact]
+    public void Fingers_KeepTheirPromptWhenOthersGo()
+    {
+        var b = new Bench();
+        b.Walk();
+        b.Ui.Prompt("klappe", "Öffnen", new PromptOpts("F", 0.1));
+        b.Ui.Prompt("mission", "LEER  Abheben");
+        b.Frame();
+        b.Down(0, b.Word("Öffnen").Zone.MiddleX, b.Word("Öffnen").Zone.MiddleY);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("interact"));
+        b.Ui.Prompt("klappe", null);
+        b.Frame();
+        Assert.Equal((0, 0), (b.Input.Held("interact"), b.Input.Held("up")));
+        Assert.False(b.Word("Abheben").Down);
+        b.Up(0);
+
+        b.Ui.Prompt("wind", "Böenfront in 3 s");
+        b.Ui.Prompt("halten", "Halten", new PromptOpts("F", 0.1));
+        b.Frame();
+        b.Down(0, b.Word("Halten").Zone.MiddleX, b.Word("Halten").Zone.MiddleY);
+        b.Ui.Prompt("wind", null);
+        b.Ui.Prompt("mission", null);
+        b.Frame();
+        b.T.Move(0, b.Word("Halten").Zone.MiddleX + 2, b.Word("Halten").Zone.MiddleY);
+        b.Frame(3);
+        Assert.Equal(1, b.Input.Held("interact"));
+        Assert.True(b.Word("Halten").Down);
+        b.Up(0);
+        Assert.Equal(0, b.Input.Held("interact"));
+    }
+
+    [Fact]
+    public void Fingers_LetGoWhenTheStoryAsksForSomethingElse()
+    {
+        var b = new Bench();
+        b.Story.Goal = new Goal { Kind = "key", Id = "interact" };
+        b.Frame();
+        b.Down(0, b.T.Find("interact")!.Value.Zone.MiddleX, b.T.Find("interact")!.Value.Zone.MiddleY);
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("interact"));
+        b.Story.Goal = new Goal { Kind = "key", Id = "horizon" };
+        b.Frame();
+        Assert.Equal((0, 0), (b.Input.Held("interact"), b.Input.Held("horizon")));
+        b.Up(0);
+        Assert.Equal(0, b.Input.Held("interact"));
+    }
+
+    /// <summary>Two fingers of one hand that come down together zoom, also across the middle where the stick begins.</summary>
+    [Fact]
+    public void Fingers_PinchAcrossTheMiddleDoesNotSteer()
+    {
+        foreach (var stickFirst in new[] { true, false })
+        {
+            var b = new Bench();
+            b.Flight.Cam = "chase";
+            b.Frame();
+            double y = 0.45 * b.T.Plan.Height, middle = b.T.Plan.Width / 2;
+            var (l, r) = stickFirst ? (0, 1) : (1, 0);
+            if (stickFirst) b.Down(0, middle - 60 * Dp, y);
+            else b.Down(0, middle + 60 * Dp, y);
+            b.Frame(3);
+            if (stickFirst) b.Down(1, middle + 60 * Dp, y);
+            else b.Down(1, middle - 60 * Dp, y);
+            b.T.Move(l, middle - 110 * Dp, y);
+            b.T.Move(r, middle + 110 * Dp, y);
+            Assert.True(b.Input.Wheel < -2, $"stick first {stickFirst}: {b.Input.Wheel}");
+            b.Frame();
+            Assert.False(b.T.Stick.Down);
+            Assert.Equal(0, b.Input.Held("left") + b.Input.Held("right"));
+        }
+        // Two thumbs far apart steer and look.
+        var two = new Bench();
+        two.Flight.Cam = "chase";
+        two.Frame();
+        two.Down(0, two.Rest.X, two.Rest.Y);
+        two.Down(1, two.Free.X + 60 * Dp, two.Free.Y);
+        Assert.True(two.T.Stick.Down);
+    }
+
+    // ---------- Autopilots ----------
+
+    /// <summary>The other thumb still pushes while an autopilot is switched on: it steers only after it has been back in the middle.</summary>
+    [Fact]
+    public void Autopilot_IsNotStoppedByTheThumbThatWasPushing()
+    {
+        var b = new Bench();
+        b.Live();
+        b.Flight.HeldThrust = 1;
+        (b.G.Terrain, b.G.SurfaceId) = (new Flat(), "moon");
+        b.G.Ship.Pos = new DVec3(0, 0, 1737400 + 900);
+        b.Step(2);
+        b.Down(0, b.Rest.X, b.Rest.Y);
+        b.T.Move(0, b.Rest.X, b.Rest.Y - 50 * Dp);
+        b.Step(3);
+        Assert.True(b.Input.Held("forward") > 0.8);
+        Assert.True(b.Shows("autoland"), string.Join(" ", b.T.Shown.Select(t => t.Name)));
+        b.DownOn(1, "autoland");
+        b.Up(1);
+        b.Step(20);
+        Assert.NotNull(b.Flight.Auto);
+        Assert.Equal((0, 0), (b.Input.Held("forward"), b.Flight.HeldThrust));
+        // Back in the middle, and then a clear push: whoever flies takes over.
+        b.T.Move(0, b.Rest.X, b.Rest.Y);
+        b.Step(2);
+        Assert.NotNull(b.Flight.Auto);
+        b.T.Move(0, b.Rest.X, b.Rest.Y - 50 * Dp);
+        b.Step(3);
+        Assert.Null(b.Flight.Auto);
+        Assert.True(b.Input.Held("forward") > 0.8);
+    }
+
+    /// <summary>The button does nothing for the ship, so the thumb goes on steering.</summary>
+    [Fact]
+    public void Autopilot_ThatDoesNotStartLeavesTheStickAlone()
+    {
+        var b = new Bench();
+        b.Down(0, b.Rest.X, b.Rest.Y);
+        b.T.Move(0, b.Rest.X, b.Rest.Y - 50 * Dp);
+        b.Frame();
+        b.Ui.Prompt("reise", "Reiseflug", new PromptOpts("T"));
+        b.Frame();
+        b.DownOn(1, "prompt0");
+        b.Up(1);
+        b.Frame(60);
+        Assert.True(b.Input.Held("forward") > 0.8);
     }
 
     // ---------- Situations ----------
@@ -568,6 +721,23 @@ public class TouchControlsTests
         Assert.True(open.Zone.W >= 48 * Dp && open.Zone.H >= 48 * Dp);
     }
 
+    /// <summary>"Jump!" in the middle and the button under the thumb are the same thing.</summary>
+    [Fact]
+    public void Prompts_HotOnesLightUpTheirButtonToo()
+    {
+        var b = new Bench();
+        b.Walk();
+        Assert.False(b.Target("up").Hot);
+        b.Ui.Prompt("machine", "Springen!", new PromptOpts("LEER") { Hot = true });
+        b.Ui.Prompt("mission", "LEER  Abheben");
+        b.Frame();
+        Assert.True(b.Target("up").Hot);
+        Assert.False(b.Word("Abheben").Hot);
+        b.Ui.Prompt("machine", null);
+        b.Frame();
+        Assert.False(b.Target("up").Hot);
+    }
+
     /// <summary>The hint for the beam and its button are one and the same thing.</summary>
     [Fact]
     public void Prompts_TheBeamHasOneButton()
@@ -580,20 +750,68 @@ public class TouchControlsTests
         Assert.DoesNotContain(b.T.Shown, t => t.Word == "Messen: Mond" && t != scan);
     }
 
-    [Fact]
-    public void Subtitle_TapIsNextAndHoldingGoesOn()
+    private static Bench Talking()
     {
         var b = new Bench();
         b.Ui.Subtitle("lot", "Kurs liegt an.", 9);
         b.Ui.Late();
         b.Frame();
+        return b;
+    }
+
+    /// <summary>A tap counts when the finger is lifted; the conversation is skipped only by holding for a while, which can be seen.</summary>
+    [Fact]
+    public void Subtitle_TapIsNextAndHoldingGoesOn()
+    {
+        var b = Talking();
         b.DownOn(0, "skip");
-        Assert.True(b.Input.Pressed("skip"));
-        b.Frame(5);
-        Assert.Equal(1, b.Input.Held("skip"));
-        Assert.False(b.Input.Pressed("skip"));
+        b.Frame(6);
+        Assert.False(b.Input.Pressed("skip") || b.Input.Held("skip") > 0, "it skips as soon as a finger comes down");
         b.Up(0);
+        Assert.True(b.Input.Pressed("skip"));
         Assert.Equal(0, b.Input.Held("skip"));
+        b.Frame(2);
+        b.DownOn(0, "skip");
+        b.Frame(10);
+        Assert.InRange(b.Target("skip").Progress!.Value, 0.1, 0.4);
+        b.Frame(20);
+        Assert.Equal(1, b.Input.Held("skip"));
+        b.Up(0);
+        b.Input.EndFrame();
+        Assert.Equal(0, b.Input.Held("skip"));
+        Assert.False(b.Input.Pressed("skip"), "lifting after holding is one more press");
+    }
+
+    /// <summary>A thumb that lands a little too far inwards still steers, and the other one still looks.</summary>
+    [Fact]
+    public void Subtitle_SlidingIsStickOrView()
+    {
+        var b = Talking();
+        var zone = b.T.Plan.Subtitle;
+        b.Down(0, zone.X + 6 * Dp, zone.MiddleY);
+        b.T.Move(0, zone.X + 6 * Dp, zone.MiddleY - 50 * Dp);
+        b.Frame(40);
+        Assert.True(b.Input.Held("forward") > 0.8);
+        Assert.Equal(0, b.Input.Held("skip"));
+        b.Down(1, zone.Right - 6 * Dp, zone.MiddleY);
+        for (var way = 4; way <= 52; way += 4) b.T.Move(1, zone.Right + (way - 6) * Dp, zone.MiddleY);
+        b.Frame();
+        Assert.True(b.Input.Look().X > 0);
+        b.Up(0);
+        b.Up(1);
+        Assert.False(b.Input.Pressed("skip"));
+    }
+
+    /// <summary>Only the text itself can be touched, not the whole band of the plan.</summary>
+    [Fact]
+    public void Subtitle_IsAsWideAsItsText()
+    {
+        var b = Talking();
+        var plan = b.T.Plan.Subtitle;
+        b.T.Spoken = new Zone(plan.MiddleX - 60 * Dp, plan.Bottom - 40 * Dp, 120 * Dp, 40 * Dp);
+        b.Frame();
+        var zone = b.Target("skip").Zone;
+        Assert.True(zone.W < 130 * Dp && zone.H >= 48 * Dp && plan.Holds(zone), $"{zone}");
     }
 
     [Fact]
@@ -636,6 +854,12 @@ public class TouchControlsTests
         b.Up(0);
         b.Frame(3);
         Assert.True(b.Input.RightMouse);
+        // While it is on, a button says so and ends it.
+        Assert.True(b.Target("look").Lit);
+        b.DownOn(0, "look");
+        b.Up(0);
+        b.Frame();
+        Assert.False(b.Input.RightMouse || b.Shows("look"));
     }
 
     // ---------- Places ----------

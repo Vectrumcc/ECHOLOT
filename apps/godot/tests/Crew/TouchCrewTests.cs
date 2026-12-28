@@ -208,6 +208,27 @@ public class TouchCrewTests
         Assert.True(b.Input.Wheel < 0);
     }
 
+    /// <summary>Who flies holds the button to roll, at a head it is one tap: changing seats in between must not leave it held.</summary>
+    [Fact]
+    public void Seats_ChangingThemLetsGoOfRolling()
+    {
+        var b = new Bench();
+        b.B.G.SetMode("cruise");
+        b.Frame();
+        b.Down(0, "rollLeft");
+        b.Frame();
+        Assert.Equal(1, b.Input.Held("rollLeft"));
+        b.B.Crew.GiveSeat(1);
+        b.B.G.SetMode("flight");
+        b.B.Heads.Go(Head.Belly);
+        for (var i = 0; i < 60; i++) b.B.Step();
+        b.Frame();
+        Assert.True(b.B.Heads.On && b.Of("rollLeft") is { Kind: TouchKind.Tap });
+        Assert.Equal(0, b.Input.Held("rollLeft"));
+        b.Up(0);
+        Assert.Equal(0, b.Input.Held("rollLeft"));
+    }
+
     [Fact]
     public void Down_OnlyWaitingAndGivingUp()
     {

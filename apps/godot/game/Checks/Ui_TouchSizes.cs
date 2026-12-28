@@ -8,14 +8,17 @@ namespace Echolot.Game.Checks;
 
 /// <summary>
 /// Everything the interface can show on phones and tablets, in German and English, with the camera hole left and right: whatever a finger can press is at
-/// least 48 dp wide and high and covers nothing else to press, letters are large enough, everything lies inside of the safe area, and no text lies on
+/// least 48 dp wide and high and 8 dp away from its neighbours, letters are large enough, everything lies inside of the safe area, and no text lies on
 /// another one or on something to press.
 /// </summary>
 /// <remarks>ECHOLOT_SCREEN=1280x720 looks at one of the screens only: check.sh runs them side by side.</remarks>
 public sealed class Ui_TouchSizes : UiPages
 {
     /// <summary>In dp. What is said and what can be done right now is larger than the rest.</summary>
-    private const float SmallestSide = 48, SmallestText = 12, SmallestSpeech = 15;
+    private const float SmallestSide = 48, SmallestText = 12, SmallestSpeech = 15, Apart = 8;
+
+    /// <summary>The sheet with all symbols is for whoever draws them.</summary>
+    private static readonly string[] NotInTheGame = ["glyphs"];
 
     private readonly HashSet<string> _known = [];
     private int _texts, _pages, _targets;
@@ -36,7 +39,7 @@ public sealed class Ui_TouchSizes : UiPages
                     {
                         Loc.Lang = language;
                         var bench = UiBench.Phone(Root, width, height, dpi, hole);
-                        await Visit(bench, HudLab.States.Concat(HudLab.OnlyTouch), $"{width} × {height}, hole {hole}, {Loc.Code},");
+                        await Visit(bench, HudLab.States.Concat(HudLab.OnlyTouch).Except(NotInTheGame), $"{width} × {height}, hole {hole}, {Loc.Code},");
                         bench.Close();
                         await NextFrame();
                     }
@@ -97,6 +100,7 @@ public sealed class Ui_TouchSizes : UiPages
             {
                 var both = t.Seen.Intersection(targets[k].Seen);
                 if (both.Size.X > 1 && both.Size.Y > 1) Report(where, $"{t.Name} lies over {targets[k].Name}");
+                else if (t.Seen.Grow(0.5f * (Apart * dp - 1)).Intersects(targets[k].Seen.Grow(0.5f * (Apart * dp - 1)))) Report(where, $"{t.Name} is closer than {Apart} dp to {targets[k].Name}");
             }
         }
     }
