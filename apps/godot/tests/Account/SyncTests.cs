@@ -487,6 +487,58 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public void A_session_that_ended_while_the_computer_slept_does_not_make_an_old_state_new()
+    {
+        var one = b.Playing();
+        one.Journey = Save("m1");
+        b.Run(6000);
+        var asleep = one.Account;
+        one.Crash();
+        b.Skip(3_600_000);
+        var two = b.Playing();
+        two.Journey = Save("m5");
+        b.Run(100);
+        Stop(two);
+        // The password was changed meanwhile.
+        b.Service.EndSessions(b.Jo);
+        b.Skip(3_600_000);
+        Assert.True(asleep.Step() > 0);
+        Assert.Equal(Stand.Yielding, asleep.Stand);
+        asleep.Storage.Set(SaveGame.Key, Save("m1", 101));
+        // It may save more than once before it stops.
+        asleep.Storage.Set(SaveGame.Key, Save("m1", 102));
+        asleep.Do(Wish.Yield);
+        asleep.Step();
+        Assert.Equal((Stand.SignedOut, Hint.Ended), (asleep.Stand, asleep.Hint));
+        // Signed in again.
+        b.SignedIn(one, b.Jo);
+        one.Start();
+        b.Run(1000);
+        Same(Save("m5"), one.Journey);
+        Same(Save("m5"), There()!.Data);
+        Assert.Contains(b.Jo.Earlier, e => SaveSlots.Same(e.Data, Save("m1", 102)));
+    }
+
+    [Fact]
+    public void Nobody_else_on_the_computer_can_read_the_saves()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var c = b.Playing();
+        c.Journey = Save("m1");
+        c.Journey = null;
+        c.Journey = Save("m2");
+        c.Storage.Set("echolot.settings.v1", "{}");
+        b.Run(100);
+        const UnixFileMode file = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        Assert.Equal(file | UnixFileMode.UserExecute, File.GetUnixFileMode(c.SaveFolder(b.Jo)));
+        var files = Directory.GetFiles(c.SaveFolder(b.Jo));
+        Assert.Contains(c.SaveFile(b.Jo, SaveSlots.Journey), files);
+        foreach (var f in files) Assert.Equal(file, File.GetUnixFileMode(f));
+        // Everything else of the game stays as it was.
+        Assert.NotEqual(file, File.GetUnixFileMode(c.File("echolot.settings.v1.json")));
+    }
+
+    [Fact]
     public void A_computer_that_slept_does_not_win_with_an_old_state()
     {
         var one = b.Playing();
