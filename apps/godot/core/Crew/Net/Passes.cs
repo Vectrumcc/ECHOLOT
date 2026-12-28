@@ -9,42 +9,48 @@ namespace Echolot.Core.Crew.Net;
 public sealed class Passes(Func<CancellationToken, Task<(string Text, long Ends)>> fetch, Func<long>? now = null)
 {
     private const long Early = 3600_000;
+    /// <summary>For one request, in ms, if the service takes it and then says nothing.</summary>
+    private const int Longest = 15_000;
 
     private sealed record Kept(string Text, long Ends);
 
     private readonly Func<long> _now = now ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-    /// <summary>One request at a time: whoever comes meanwhile gets its answer too.</summary>
-    private readonly SemaphoreSlim _asking = new(1, 1);
+    private readonly Lock _gate = new();
+    /// <summary>One request at a time: whoever comes meanwhile waits for it too.</summary>
+    private Task? _asking;
     private Kept? _kept;
 
     /// <summary>Null = there is none now, for example because the login service does not answer. Throws nothing.</summary>
+    /// <param name="stop">Nobody waits any longer. The request goes on, so that the next one who comes finds the pass.</param>
     public async Task<string?> Get(CancellationToken stop)
     {
+        if (stop.IsCancellationRequested) return null;
+        if (Valid(Early) is { } good) return good;
+        Task asking;
+        lock (_gate)
+        {
+            if (_asking is not { IsCompleted: false }) _asking = Task.Run(Ask, CancellationToken.None);
+            asking = _asking;
+        }
+        await asking.WaitAsync(stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        // In its last hour the old one is still better than none.
+        return Valid(0);
+    }
+
+    private string? Valid(long early) => Volatile.Read(ref _kept) is { } kept && _now() < kept.Ends - early ? kept.Text : null;
+
+    private async Task Ask()
+    {
+        using var limit = new CancellationTokenSource(Longest);
         try
         {
-            await _asking.WaitAsync(stop);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        try
-        {
-            if (Volatile.Read(ref _kept) is { } kept && _now() < kept.Ends - Early) return kept.Text;
-            var (text, ends) = await fetch(stop);
+            var (text, ends) = await fetch(limit.Token).WaitAsync(limit.Token);
             // It becomes a header: nothing may stand in it that would end one.
-            if (text is null || text.Any(c => c is <= ' ' or > '~')) return null;
-            Volatile.Write(ref _kept, new Kept(text, ends));
-            return text;
+            if (!string.IsNullOrEmpty(text) && !text.Any(c => c is <= ' ' or > '~')) Volatile.Write(ref _kept, new Kept(text, ends));
         }
         catch (Exception)
         {
             // Whatever it was: the relay decides whether it goes without.
-            return null;
-        }
-        finally
-        {
-            _asking.Release();
         }
     }
 

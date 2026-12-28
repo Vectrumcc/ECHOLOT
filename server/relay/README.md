@@ -95,7 +95,7 @@ Run only one instance: crews live in its memory. A new version interrupts the li
 
 With `PASS_SECRET` the game has to show a pass in the header `X-Echolot-Pass` when it connects; everybody else gets 401. The login service gives passes to players who are signed in, sealed with the secret and valid for 24 hours (its form is in `server/login/README.md`). The relay checks seal and end by itself: it never asks the login service, and a pass does not tell it who somebody is. Whoever is connected stays so when the pass ends. The clock of the server has to be right.
 
-To change the secret, change it in both services. Games that still have an old pass fetch a new one by themselves.
+To change the secret, change it in the login service first and in the relay straight after. Games that still have an old pass fetch a new one by themselves, once. The other way round they fetch it while the login service still seals with the old secret, and crews that lose their connection then cannot come back.
 
 At home, where the game itself is the relay, nobody needs a pass.
 

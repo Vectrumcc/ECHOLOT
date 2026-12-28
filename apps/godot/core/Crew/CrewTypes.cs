@@ -216,7 +216,11 @@ public sealed class CrewSave
 /// <param name="At">Last played, ms since 1970.</param>
 /// <param name="Key">Secret key by which the slot is found again.</param>
 /// <param name="Save">Its field Crew is never null.</param>
-public sealed record CoopFile(string Id, double At, string Key, SaveFile Save);
+public sealed record CoopFile(string Id, double At, string Key, SaveFile Save)
+{
+    /// <summary>Fields this version does not know, see <see cref="SaveFile.Rest"/>.</summary>
+    public System.Text.Json.Nodes.JsonObject? Rest { get; init; }
+}
 
 /// <summary>Saved journey of a crew as the lobby offers it.</summary>
 /// <param name="Date">Date in the story.</param>
