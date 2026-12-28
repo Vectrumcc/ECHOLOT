@@ -120,7 +120,7 @@ public sealed partial class Bot
         if (n % 90 == 0) Tap("mark");
         if (n % 130 == 0)
         {
-            Using?.Invoke("phrase");
+            Using?.Invoke("phrase", false);
             crew.Pings.Phrase(n / 130 % 8);
         }
     }

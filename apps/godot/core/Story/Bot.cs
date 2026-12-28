@@ -52,8 +52,9 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
     private DVec3 _prev;
 
     public string Name => "bot";
-    /// <summary>Hears of every action in the moment the bot uses it: checks look whether a finger could do the same. "aim" turns the view.</summary>
-    public Action<string>? Using { get; set; }
+    /// <summary>Hears of every action in the moment the bot uses it: checks look whether a finger could do the same. "aim" turns the view.
+    /// True: it holds it, and once is not enough.</summary>
+    public Action<string, bool>? Using { get; set; }
     public bool Stopped { get; private set; }
 
     private bool Calm => _options.Style == "ruhig";
@@ -124,14 +125,14 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
     {
         Play(dt);
         if (Stopped || dt <= 0 || Using is not { } hears) return;
-        foreach (var (action, value) in Keys) if (value > 0) hears(action);
+        foreach (var (action, value) in Keys) if (value > 0) hears(action, true);
     }
 
     /// <summary>Presses once.</summary>
     private void Tap(string action)
     {
         g.Input.Press(action);
-        Using?.Invoke(action);
+        Using?.Invoke(action, false);
     }
 
     private void Play(double dt)
@@ -346,7 +347,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
             y /= 0.42;
         }
         // What is a finger's breadth away needs no turning.
-        if (angle > 0.05) Using?.Invoke("aim");
+        if (angle > 0.05) Using?.Invoke("aim", true);
         g.Input.MouseDX += x;
         g.Input.MouseDY -= y;
         return angle;
@@ -413,7 +414,7 @@ public sealed partial class Bot(GameCore g, StorySystem story) : IGameSystem
         if (!beat || story.Nav is null || _t - _lastKey <= 1.5) return;
         if (goal.Body == "saturn")
         {
-            Using?.Invoke("map");
+            Using?.Invoke("map", false);
             g.Events.Emit("travel", new TravelTarget("saturn"));
         }
         else Tap("cruise");

@@ -76,18 +76,33 @@ internal sealed class UiBench
     }
 
     /// <summary>Visible, and not in the middle of fading out.</summary>
-    public static bool Shown(CanvasItem item)
+    public static bool Shown(CanvasItem item) => Opacity(item) > 0.05f;
+
+    /// <summary>With everything it lies in; 0 = not there.</summary>
+    private static float Opacity(CanvasItem item)
     {
-        var alpha = 1f;
+        var alpha = item.SelfModulate.A;
         for (Node? node = item; node is not null; node = node.GetParent())
         {
-            if (node.IsQueuedForDeletion()) return false;
-            if (node is CanvasLayer { Visible: false }) return false;
+            if (node.IsQueuedForDeletion()) return 0;
+            if (node is CanvasLayer { Visible: false }) return 0;
             if (node is not CanvasItem c) continue;
-            if (!c.Visible) return false;
+            if (!c.Visible) return 0;
             alpha *= c.Modulate.A;
         }
-        return alpha > 0.05f;
+        return alpha;
+    }
+
+    /// <summary>As faint as the controls get while they rest, with the setting for it at its lowest; less than that is a mistake.</summary>
+    private const float Faintest = 0.8f * 0.2f - 0.01f;
+
+    /// <summary>Why nobody can see this control of the touchscreen; null = one can. The view is the picture itself.</summary>
+    public static string? Hidden(GameUi ui, string name)
+    {
+        if (name == "view") return null;
+        if (ui.DrawnBy(name) is not { On: true } part) return "is not drawn";
+        var opacity = Opacity(part);
+        return opacity < Faintest ? FormattableString.Invariant($"can hardly be seen, its opacity is {opacity:0.00}") : null;
     }
 
     /// <summary>Something a finger can press.</summary>
@@ -134,12 +149,13 @@ internal sealed class UiBench
         if (node is Control { MouseFilter: Control.MouseFilterEnum.Stop } control and not (MenuScreen or MapPanel or PhotoBar or BootScreen) && Shown(control))
         {
             var seen = Hand.Seen(control);
-            var name = control switch { UiButton { Label.Length: > 0 } b => $"button \"{b.Label}\"", _ => control.GetType().Name };
             // Of something that is scrolled away nothing can be pressed.
-            if (seen.Size.X > 1 && seen.Size.Y > 1) into.Add(new Target(control, control.GetGlobalRect(), seen, name));
+            if (seen.Size.X > 1 && seen.Size.Y > 1) into.Add(new Target(control, control.GetGlobalRect(), seen, NameOf(control)));
         }
         foreach (var child in node.GetChildren()) Collect(child, into);
     }
+
+    public static string NameOf(Control control) => control is UiButton { Label.Length: > 0 } b ? $"button \"{b.Label}\"" : control.GetType().Name;
 
     /// <summary>The scrolled part something lies in, or null.</summary>
     public static ScrollArea? AreaOf(CanvasItem item)
@@ -173,9 +189,11 @@ internal sealed class UiBench
                 if (Ui.Metrics.Touch) part = part.Intersection(window);
                 room = new Rect2(part.Position.X, part.Position.Y - area.At, part.Size.X, part.Size.Y + area.Range);
             }
-            if (!room.Grow(1).Encloses(t.Box) && t.Owner is not (MapCanvas or MarkerNode)) bad.Add($"\"{t.Text}\" at {t.Box} is outside {room} ({t.Owner.GetType().Name})");
+            // Names in the picture may run over the edge, as in the browser version. On a touchscreen they are there completely or not at all.
+            var loose = t.Owner is MapCanvas or MarkerNode && (!Ui.Metrics.Touch || !t.Box.Intersects(new Rect2(Vector2.Zero, Size)));
+            if (!room.Grow(1).Encloses(t.Box) && !loose) bad.Add($"\"{t.Text}\" at {t.Box} is outside {room} ({t.Owner.GetType().Name})");
             if (t.Owner is UiButton button && !button.GetGlobalRect().Grow(1).Encloses(t.Box)) bad.Add($"\"{t.Text}\" does not fit into its button");
-            // Names on the map and at the markers have their own rules; they may lie anywhere.
+            // Names on the map and at the markers have their own rules; they may lie over anything.
             if (t.Owner is MapCanvas or MarkerNode) continue;
             var box = area is null ? t.Box : t.Box.Intersection(area.GetGlobalRect());
             if (box.Size.Y < 0.5f * t.Box.Size.Y) continue;

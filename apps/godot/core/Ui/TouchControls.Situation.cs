@@ -508,25 +508,25 @@ public sealed partial class TouchControls
     {
         foreach (var t in _shown)
         {
-            if (t.Action == action && t.Kind != TouchKind.Text) return new TouchPlace(t.Name, t.Zone, t.Enabled, false);
+            if (t.Action == action && t.Kind != TouchKind.Text) return new TouchPlace(t.Name, t.Zone, t.Enabled, false, t.Kind);
         }
-        if (action == "aim") return _look == Look.None ? null : new TouchPlace("view", ViewZone, true, false);
-        if (StickOn && (action is "forward" or "back" or "left" or "right" || (action == "boost" && g.Mode == "eva"))) return new TouchPlace("stick", Plan.StickRest, true, false);
+        if (action == "aim") return _look == Look.None ? null : new TouchPlace("view", ViewZone, true, false, TouchKind.Hold);
+        if (StickOn && (action is "forward" or "back" or "left" or "right" || (action == "boost" && g.Mode == "eva"))) return new TouchPlace("stick", Plan.StickRest, true, false, TouchKind.Hold);
         if (!_more.Shown || _drawer || !Playing) return null;
         // What would lie in the drawer if it were open.
         _items.Clear();
         _drawer = true;
         Drawer(g.Crew, g.Crew is null || g.Crew.Pilot, g.Get<IStoryGoal>("story"));
         _drawer = false;
-        var there = false;
+        TouchKind? there = null;
         foreach (var t in _items)
         {
-            there |= t.Action == action;
+            if (t.Action == action) there = t.Kind;
             t.Wanted = false;
         }
         _items.Clear();
         Panel = default;
-        return there ? new TouchPlace(_more.Name, _more.Zone, true, true) : null;
+        return there is { } kind ? new TouchPlace(_more.Name, _more.Zone, true, true, kind) : null;
     }
 
     /// <summary>A free part of the picture where a finger turns the view: beside the middle, on the side of the hand that aims.</summary>

@@ -36,7 +36,7 @@ public sealed class Ui_StoryByTouch : StoryPlays
 
     private protected override void After(GameSession session)
     {
-        if (_reach is null && session.G.Get<Bot>("bot") is { } bot) _reach = new TouchReach(session.G, session.Ui.Touch, session.Story, bot);
+        if (_reach is null && session.G.Get<Bot>("bot") is { } bot) _reach = new TouchReach(session.G, session.Ui.Touch, session.Story, bot) { Hidden = name => UiBench.Hidden(session.Ui, name) };
         _reach?.Frame();
     }
 }

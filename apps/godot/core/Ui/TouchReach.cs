@@ -9,8 +9,9 @@ namespace Echolot.Core.Ui;
 /// safe area and with nothing over it.
 /// </summary>
 /// <remarks>
-/// The bot presses blindly now and then. A person would wait for the control. So an action is only missing if there is no control for it
-/// <see cref="Patience"/> seconds of use long, or never while the same goal lasts. Presses do not count where the key would do nothing either:
+/// The bot presses blindly now and then. A person would wait for the control. So what is held is only missing if there is no control for it
+/// <see cref="Patience"/> seconds of use long, a press after more than <see cref="Tries"/> in a row, and both if there is none as long as the same goal
+/// lasts. They do not count where the key would do nothing either:
 /// shortly after the same action has been within reach (the thing is done, only the bot still holds the key), and in the cases of <see cref="Idle"/>.
 /// </remarks>
 public sealed class TouchReach
@@ -19,19 +20,21 @@ public sealed class TouchReach
     private const double Patience = 1.5;
     /// <summary>So long, s, a key may be held on after its control has gone.</summary>
     private const double After = 0.5;
+    /// <summary>So often in a row a press may find nothing.</summary>
+    private const int Tries = 2;
 
     private sealed class Use
     {
         public double Seconds, Without, Longest;
-        public int Times, Reached;
+        public int Times, Reached, Misses, MostMisses;
         public string Why = "";
     }
 
     private readonly GameCore g;
     private readonly TouchControls _controls;
     private readonly StorySystem _story;
-    private readonly Dictionary<(string Where, string Goal, string Mode, string Action), Use> _uses = [];
-    private readonly Dictionary<(string Where, string Goal, string Mode, string Action), string?> _now = [];
+    private readonly Dictionary<(string Where, string Goal, string Mode, string Action, bool Held), Use> _uses = [];
+    private readonly Dictionary<(string Where, string Goal, string Mode, string Action, bool Held), string?> _now = [];
     private readonly Dictionary<string, double> _reached = [];
     private double _last;
 
@@ -46,18 +49,21 @@ public sealed class TouchReach
     /// <summary>Set by a bench that has no controls at some time, because a system of the game is missing in it.</summary>
     public Func<bool>? Blind { get; init; }
 
+    /// <summary>Why this control cannot be seen, null = it can. For whoever has a picture.</summary>
+    public Func<string, string?>? Hidden { get; init; }
+
     /// <summary>Actions that were used, each once for every goal.</summary>
     public int Count => _uses.Count;
     /// <summary>Different actions that were used.</summary>
     public IEnumerable<string> Actions => _uses.Keys.Select(k => k.Action).Distinct().Order();
 
     /// <summary>The bot uses it: on the glass is still what the frame before has left there.</summary>
-    private void Hear(string action)
+    private void Hear(string action, bool held)
     {
         var goal = _story.ActiveGoal;
         if (Idle(action, goal) || Blind?.Invoke() == true) return;
-        var key = ($"{_story.Step}/{_story.Stage?.Id}", $"{goal.Kind} {goal.Id}".Trim(), g.Mode, action);
-        if (!_now.TryGetValue(key, out var why) || why is not null) _now[key] = Missing(action);
+        var key = ($"{_story.Step}/{_story.Stage?.Id}", $"{goal.Kind} {goal.Id}".Trim(), g.Mode, action, held);
+        if (!_now.TryGetValue(key, out var why) || why is not null) _now[key] = Missing(action, held);
     }
 
     /// <summary>
@@ -99,7 +105,7 @@ public sealed class TouchReach
         foreach (var (key, before) in _now)
         {
             var action = key.Action;
-            var why = before is null ? null : Missing(action);
+            var why = before is null ? null : Missing(action, key.Held);
             if (why is null) _reached[action] = g.Time;
             else if (_reached.TryGetValue(action, out var last) && g.Time - last < After) continue;
             if (!_uses.TryGetValue(key, out var use)) _uses[key] = use = new Use();
@@ -108,21 +114,24 @@ public sealed class TouchReach
             if (why is null)
             {
                 use.Reached++;
-                use.Without = 0;
+                use.Without = use.Misses = 0;
                 continue;
             }
             use.Why = why;
             use.Without += passed;
             use.Longest = Math.Max(use.Longest, use.Without);
+            use.MostMisses = Math.Max(use.MostMisses, ++use.Misses);
         }
         _now.Clear();
     }
 
     /// <summary>Why no finger can do it now; null = one can.</summary>
-    private string? Missing(string action)
+    private string? Missing(string action, bool held)
     {
         if (_controls.Find(action) is not { } place) return (_controls.Playing ? "there is no control for it" : "there are no controls at all") + Situation();
         if (!place.Enabled) return $"{place.Name} does nothing{Situation()}";
+        if (held && place.Kind is (TouchKind.Tap or TouchKind.Lift)) return $"{place.Name} cannot be held";
+        if (Hidden?.Invoke(place.Name) is { } hidden) return $"{place.Name} {hidden}";
         var (zone, safe) = (place.Zone, _controls.Plan.Safe);
         if (zone.W <= 0 || zone.H <= 0 || zone.X < safe.X - 1 || zone.Y < safe.Y - 1 || zone.Right > safe.Right + 1 || zone.Bottom > safe.Bottom + 1) return $"{place.Name} lies outside of the safe area";
         foreach (var other in _controls.Shown)
@@ -137,7 +146,7 @@ public sealed class TouchReach
     {
         var all = "";
         void Add(bool on, string word) => all += on ? (all.Length == 0 ? " (" : ", ") + word : "";
-        Add(g.Ship.Landed, "landed");
+        Add(g.Ship.Landed && g.Mode != "dive", "landed");
         Add(g.Get<Flight>("flight") is { Locked: true }, "flight locked");
         Add(g.Get<IEva>("eva") is { Active: true, Locked: true }, "locked on foot");
         Add(g.Get<IEva>("eva") is { Active: true, Busy: true }, "busy on foot");
@@ -156,10 +165,10 @@ public sealed class TouchReach
     /// <summary>What no finger could have done: stage, goal, mode and action.</summary>
     public IEnumerable<string> Gaps()
     {
-        foreach (var ((where, goal, mode, action), use) in _uses)
+        foreach (var ((where, goal, mode, action, held), use) in _uses)
         {
-            if (use.Reached > 0 && use.Longest <= Patience) continue;
-            yield return FormattableString.Invariant($"{where}, goal {goal}, mode {mode}: {action} used {use.Times} times ({use.Seconds:0.0} s), {use.Reached} times within reach, longest without {use.Longest:0.0} s: {use.Why}");
+            if (use.Reached > 0 && (held ? use.Longest <= Patience : use.MostMisses <= Tries)) continue;
+            yield return FormattableString.Invariant($"{where}, goal {goal}, mode {mode}: {action} {(held ? "held" : "pressed")} {use.Times} times ({use.Seconds:0.0} s), {use.Reached} times within reach, without a control for {use.Longest:0.0} s or {use.MostMisses} times in a row: {use.Why}");
         }
     }
 }
