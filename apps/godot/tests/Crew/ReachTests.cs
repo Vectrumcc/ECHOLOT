@@ -9,10 +9,10 @@ namespace Echolot.Tests.Crew;
 
 /// <summary>
 /// Two bots play the whole story as a crew, both on the smallest phone: for everything they do there has to be a control in reach at that moment
-/// (<see cref="TouchReach"/>). The check Ui_StoryByTouch is the same for somebody alone, in the real session. Takes half a minute; check.sh runs it, not crew-tests.sh.
+/// (<see cref="TouchReach"/>). The check Ui_StoryByTouch is the same for somebody alone, in the real session. Takes half a minute; with the slow ones in check.sh.
 /// </summary>
 [Trait("Suite", "reach")]
-[Trait("Category", "Long")]
+[Trait("Category", "Slow")]
 public sealed class ReachTests(ITestOutputHelper output)
 {
     /// <summary>What a phone shows of the interface; stands behind all other systems.</summary>

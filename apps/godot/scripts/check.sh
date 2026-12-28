@@ -36,10 +36,9 @@ finish
 for name in ShadersCompile PostShadersCompile BodyViewsLoad GlobeMeetsTerrain ModelsConvert MeshesOutliveCollections ShipGeometry ShipFrames AllGroundsLoad WeatherLoads GearLoads CrewLoads CrewDives CrewCamp RockSitesLoad IceSitesLoad DiveLoads CockpitLoads CloudsLoad Ui_AllTextsFit Ui_KeyboardOnly Ui_KeyboardCrew Ui_Edges Ui_Touch Ui_Finger Ui_Displays AppLife; do check $name; done
 finish
 check ModelsReload
-# The bot plays the whole story in the real session, 2 to 4 minutes: once as on a computer, once as on a phone. A crew of two does it without a picture.
+# The bot plays the whole story in the real session, 2 to 4 minutes: once as on a computer, once as on a phone. (A crew of two does it without a picture, among the slow tests.)
 check StoryPlays 850
 check Ui_StoryByTouch 850
-tests reach "Suite=reach"
 finish
 check SoundPlays # runs in real time, so alone
 finish
