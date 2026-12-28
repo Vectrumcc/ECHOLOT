@@ -357,15 +357,22 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
         // Whoever changes the language reads the other one: the note stands there in both.
         string[] note = inGame ? [L(de, en), L(en, de)] : [];
         var pane = new Pane(L("Einstellungen", "Settings")).Add(new SettingBlock("Sprache / Language", LanguageRow(inGame), note));
-        foreach (var group in (SettingGroup[])[.. SettingsPage.Groups(g.Settings, ui.ApplySettings), SettingsPage.Together(g.Settings, () => g.Settings.Store(g.Storage))])
+        foreach (var group in (SettingGroup[])[.. SettingsPage.Groups(g.Settings, ui.ApplySettings, ui.Metrics.Touch), SettingsPage.Together(g.Settings, () => g.Settings.Store(g.Storage))])
         {
             pane.Heading(group.Title);
             foreach (var row in group.Rows) pane.Add(SettingBlock.For(row));
         }
+        // A phone has no other way to show it.
+        if (ui.Metrics.Touch) return pane;
         return pane.Buttons(new UiButton(UiButton.Look.Plain, SettingsPage.FullScreen, () => ui.FullScreen = !ui.FullScreen));
     }
 
-    private Pane ControlsPane() => new Pane(L("Steuerung", "Controls"), wide: true).Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
+    private Pane ControlsPane()
+    {
+        var pane = new Pane(L("Steuerung", "Controls"), wide: true);
+        if (!ui.Metrics.Touch) return pane.Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
+        return pane.Text(TouchPage.Footer).Add(new KeysBlock(TouchPage.Groups(g.Settings.LeftHanded, g.Crew is not null, g.Input.Pad.Connected)));
+    }
 
     private static Pane SourcesPane()
     {

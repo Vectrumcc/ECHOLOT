@@ -152,6 +152,7 @@ public partial class HudLab : Node
             OpenNet = OpenNet,
         };
         g.Input.TouchDevice = Screen is not null;
+        g.Settings.FirstSteps = false;
         _back = new Backdrop { Pipeline = g.Pipeline, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_back);
         _ui = g.Add(new GameUi(g, sources, actions));
