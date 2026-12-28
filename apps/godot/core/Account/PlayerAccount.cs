@@ -120,8 +120,6 @@ public sealed class PlayerAccount : IAccount, IDisposable
         }
     }
 
-    public Uri Address => _api.Address;
-
     public void Do(Wish wish)
     {
         lock (_gate) _wishes.Enqueue(wish);
@@ -585,7 +583,8 @@ public sealed class PlayerAccount : IAccount, IDisposable
         {
             _stand = Stand.Yielding;
             _hint = Hint.None;
-            if (lost == Failure.Gone) _playedUntil = _confirmed;
+            // Also if the session has ended: whatever happened elsewhere meanwhile is newer than what this game still saves.
+            if (lost is not null) _playedUntil = _confirmed;
         }
         Interlocked.Increment(ref _version);
         return SaveWithin;

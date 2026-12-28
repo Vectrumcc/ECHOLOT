@@ -36,6 +36,7 @@ finish
 for name in ShadersCompile PostShadersCompile BodyViewsLoad GlobeMeetsTerrain ModelsConvert MeshesOutliveCollections ShipGeometry ShipFrames AllGroundsLoad WeatherLoads GearLoads CrewLoads CrewDives CrewCamp RockSitesLoad IceSitesLoad DiveLoads CockpitLoads CloudsLoad Ui_AllTextsFit Ui_KeyboardOnly Ui_KeyboardCrew Ui_Edges; do check $name; done
 finish
 check ModelsReload
+check AccountWay 300 # signing in, playing, quitting, in real time
 check StoryPlays 850 # the bot plays the whole story in the real session, 2 to 4 minutes
 finish
 check SoundPlays # runs in real time, so alone

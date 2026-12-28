@@ -38,8 +38,8 @@ public partial class Shell : MenuScreen
     /// <summary>Large heading left of the line and lines below it (pause menu).</summary>
     public string Heading { get; init; } = "";
     public IReadOnlyList<string> HeadingLines { get; init; } = [];
-    /// <summary>Small text at the lower right.</summary>
-    public string Foot { get; init; } = "";
+    /// <summary>Small lines at the lower right.</summary>
+    public IReadOnlyList<string> Foot { get; init; } = [];
     /// <summary>F1 closes the menu: it has been opened with this key.</summary>
     public bool HelpCloses { get; init; }
 
@@ -298,7 +298,7 @@ public partial class Shell : MenuScreen
         if (_title) top = DrawMark();
         DrawRect(new Rect2(_lotX, top, line, M.Height - top), Style.Dim);
         if (Heading.Length > 0) DrawHeading();
-        if (Foot.Length > 0 && _pane is null) Pen.Text(this, _small, Mathf.Round(M.Width - M.Edge - _small.Width(Foot)), _small.Baseline(M.Height - 0.8f * M.Edge - 0.9f * 1.45f * r, 0.9f * 1.45f * r), Foot, Style.Dim);
+        if (_pane is null) DrawFoot();
         if (_pane is not null || _onExtra || _items.Count == 0 || _items[_current].Hint is not { } hint) return;
         var lines = RichText.Layout(hint, 21 * r, _hint, rich: false);
         Pen.Lines(this, _hint, lines, _lotX + 1.8f * r, _bobGoal - 0.72f * r, 1.45f * r, line, Style.Ink, Halo.Marker);
@@ -323,6 +323,16 @@ public partial class Shell : MenuScreen
         float half = 0.031f * size, height = 3.4f * M.Rem, middle = _lotX + 0.5f * M.Line;
         Pen.Shape(this, [new Vector2(middle - half, y), new Vector2(middle + half, y), new Vector2(middle + half * 0.08f, y + height), new Vector2(middle - half * 0.08f, y + height)], Style.Ink);
         return y + height - 1;
+    }
+
+    private void DrawFoot()
+    {
+        var height = 0.9f * 1.45f * M.Rem;
+        for (var i = 0; i < Foot.Count; i++)
+        {
+            var top = M.Height - 0.8f * M.Edge - (Foot.Count - i) * height;
+            Pen.Text(this, _small, Mathf.Round(M.Width - M.Edge - _small.Width(Foot[i])), _small.Baseline(top, height), Foot[i], Style.Dim);
+        }
     }
 
     private void DrawHeading()
