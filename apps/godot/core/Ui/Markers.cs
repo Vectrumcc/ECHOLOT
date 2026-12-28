@@ -248,7 +248,7 @@ public sealed partial class Markers
             if (!v.Tagged) continue;
             v.SmoothUp = double.IsNaN(v.SmoothUp) ? v.Tag.Up : v.SmoothUp + (v.Tag.Up - v.SmoothUp) * 0.3;
             v.Up = MathX.Round(v.SmoothUp);
-            if (Taken is not null && v.Edge == MarkerEdge.None && Covered(Raised(v))) v.Quiet = true;
+            if (Taken is not null && v.Edge == MarkerEdge.None && !Readable(Raised(v))) v.Quiet = true;
         }
         if (crew && Taken is null) SpreadEdges();
         SkyBodies(slow);

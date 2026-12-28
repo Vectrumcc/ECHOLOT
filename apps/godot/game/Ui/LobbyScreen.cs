@@ -357,7 +357,7 @@ public sealed partial class LobbyScreen : MenuScreen
         _rightTexts.Fit(M);
         y = _rightTexts.Add(Style.Medium, 1.12f, 1.3f, LobbyModel.WhoAreYou, pad, pad, inner, Style.Ink) + 0.7f * r;
         _columns = M.Tiny ? 1 : 2;
-        var gap = 0.8f * r;
+        var gap = Mathf.Max(0.8f * r, M.Gap);
         var card = (inner - (_columns - 1) * gap) / _columns;
         for (var i = 0; i < _cards.Length; i += _columns)
         {
@@ -390,7 +390,7 @@ public sealed partial class LobbyScreen : MenuScreen
             var next = _room.Size.X + 2.2f * r;
             if (next + _lock.Size.X > inner)
             {
-                y += _room.Size.Y + 0.5f * r;
+                y += _room.Size.Y + Mathf.Max(0.5f * r, M.Gap);
                 next = 0;
             }
             _lock.Position = new Vector2(pad + next, y).Round();

@@ -41,7 +41,7 @@ public sealed partial class Markers
         v.Edge = side;
         v.X = x + _width / 2;
         v.Y = y + _height / 2;
-        v.Quiet = mute || (side == MarkerEdge.None && Covered(TouchLabel(v, side, x, y)));
+        v.Quiet = mute || (side == MarkerEdge.None && !Readable(TouchLabel(v, side, x, y)));
         v.Opacity = MathX.Round(opacity * 20) / 20;
     }
 
@@ -137,7 +137,11 @@ public sealed partial class Markers
     }
 
     private bool Fits(in Area mine) =>
-        mine.Left >= Frame.Left && mine.Right <= Frame.Right && mine.Top >= Frame.Top && mine.Bottom <= Frame.Bottom && !Covered(mine) && Free(mine) && !Labelled(mine);
+        Readable(mine) && Free(mine) && !Labelled(mine);
+
+    /// <summary>Completely in the picture, and nothing else is there: half a name says nothing.</summary>
+    private bool Readable(in Area mine) =>
+        mine.Left >= Frame.Left && mine.Right <= Frame.Right && mine.Top >= Frame.Top && mine.Bottom <= Frame.Bottom && !Covered(mine);
 
     /// <summary>Way round the rectangle, clockwise from its upper left corner, to where a ray from its middle in this direction leaves it.</summary>
     private static double Along(in Area a, double dx, double dy)
