@@ -34,6 +34,7 @@ public sealed class Ui_Writing : Check
                 Knowing();
                 Going();
                 Settings();
+                Answered();
                 _bench.Close();
                 await NextFrame();
             }
@@ -157,6 +158,26 @@ public sealed class Ui_Writing : Check
         Pick(0);
         Send(new InputEventKey { Keycode = Key.Down, PhysicalKeycode = Key.Down });
         Good(!Keys.Open, "with a real keyboard the one on the glass stays");
+    }
+
+    /// <summary>Whoever presses "Go aboard" sees what comes of it, although it stands below the buttons.</summary>
+    private void Answered()
+    {
+        Page();
+        Pick(0);
+        Type("Jo");
+        Pick(1);
+        Type("AB3");
+        var block = Hand.All<BoardingBlock>(Menu.Open!)[0];
+        var open = Hand.All<UiButton>(block)[0];
+        _hand.Reach(open);
+        // A code that is too short is a mistake that needs no net.
+        _bench.Ui.Boarding.Join();
+        _bench.Frames(3);
+        var (top, bottom) = block.Told;
+        var from = block.GetGlobalRect().Position.Y;
+        var seen = Hand.All<ScrollArea>(Menu.Open!)[0].GetGlobalRect();
+        Good(bottom > top && from + top >= seen.Position.Y && from + bottom <= seen.End.Y, $"the message at {from + top}…{from + bottom} is not in {seen.Position.Y}…{seen.End.Y}");
     }
 
     /// <summary>In the settings there may be a line at the very end of a long page.</summary>

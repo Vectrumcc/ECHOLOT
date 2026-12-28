@@ -13,7 +13,7 @@ public static class TouchNames
         "back" => Loc.L("Zurück", "Back"),
         "left" => Loc.L("Links", "Left"),
         "right" => Loc.L("Rechts", "Right"),
-        "up" => mode switch { "eva" => Loc.L("Springen", "Jump"), "dive" => Loc.L("Auftauchen", "Rise"), "head" => Loc.L("Strom geben", "Give power"), _ => Loc.L("Steigen", "Climb") },
+        "up" => mode switch { "eva" => Loc.L("Springen", "Jump"), "dive" => Loc.L("Auftauchen", "Rise"), "head" => Loc.L("Kraft geben", "Give power"), _ => Loc.L("Steigen", "Climb") },
         "down" => mode == "dive" ? Loc.L("Abtauchen", "Dive") : Loc.L("Sinken", "Descend"),
         "rollLeft" => Loc.L("Rollen links", "Roll left"),
         "rollRight" => mode == "dive" ? Loc.L("Ping", "Ping") : Loc.L("Rollen rechts", "Roll right"),
@@ -51,12 +51,12 @@ public static class TouchNames
     {
         ("boost", not "eva") => Loc.L("Schub", "Thrust"),
         ("rollLeft", _) or ("rollRight", not "dive") => Loc.L("Rollen", "Roll"),
-        ("up", "head") => Loc.L("Strom", "Power"),
+        ("up", "head") => Loc.L("Kraft", "Power"),
         ("up", "dive") => Loc.L("Steigen", "Rise"),
         ("down", "dive") => Loc.L("Sinken", "Dive"),
         ("up", "landed") => Loc.L("Abheben", "Lift off"),
         ("forward", "head") => Loc.L("Näher", "Closer"),
-        ("back", "head") => Loc.L("Weiter", "Wider"),
+        ("back", "head") => Loc.L("Ferner", "Wider"),
         ("phrase", _) => Loc.L("Rufen", "Call"),
         _ => Of(action, mode),
     };

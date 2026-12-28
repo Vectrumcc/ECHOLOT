@@ -164,9 +164,22 @@ public sealed partial class SettingBlock : Block
             RangeRow range => new Slider(range),
             ChoiceRow choice => new SegmentRow(choice.Options, choice.Get(), choice.Set),
             TextRow text => new TextField(text.Input) { Placeholder = text.Placeholder },
+            ActionRow action => new ButtonRow([ButtonOf(action)]),
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
         };
         return row.Note is null ? new SettingBlock(row.Label, control) : new SettingBlock(row.Label, control, row.Note);
+    }
+
+    /// <summary>Pale once there is nothing left to do: that is how one sees that it has worked.</summary>
+    private static UiButton ButtonOf(ActionRow row)
+    {
+        UiButton button = null!;
+        button = new UiButton(UiButton.Look.Plain, row.Button, () =>
+        {
+            row.Go();
+            button.Disabled = !row.May();
+        }) { Disabled = !row.May() };
+        return button;
     }
 
     internal string Label => _label;
@@ -182,6 +195,7 @@ public sealed partial class SettingBlock : Block
         if (!M.Narrow) middle = Mathf.Min(20 * r, middle);
         if (_control is Slider slider) slider.Fit(M, middle, middle + gap + value);
         else if (_control is TextField field) field.Fit(M, middle + gap + value);
+        else if (_control is ButtonRow button) button.Fit(M, middle + gap + value);
         else ((SegmentRow)_control).Fit(M, middle);
         _big = new Letters(Style.Text, M.Font(1.02f));
         _small = new Letters(Style.Text, M.Font(0.88f));
@@ -216,6 +230,9 @@ public sealed partial class KeysBlock(IReadOnlyList<ControlGroup> groups) : Bloc
     private readonly List<(string Text, float X, float Y)> _titles = [];
     private Letters _head = null!, _key = null!, _text = null!;
     private float _keyWidth;
+
+    /// <summary>It shows the buttons of a touchscreen instead of keys.</summary>
+    internal bool OfFingers => groups[0].Rows[0].Labels()[0][0] == TouchText.Open;
 
     public override float Below => 1.9f;
 

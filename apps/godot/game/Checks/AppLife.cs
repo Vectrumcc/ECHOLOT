@@ -146,6 +146,12 @@ public sealed class AppLife : CrewCheck
         Expect(_quits == 0 && Menu is { Open: null }, "the back gesture does not close a page of the main menu");
         GoBack();
         await Frames(2);
+        // Nothing is marked where fingers choose, so a key does not answer by accident: the first arrow marks, then Enter counts.
+        Press(Key.Enter);
+        await Frames(2);
+        Expect(_quits == 0, "Enter ends the game although no answer is marked");
+        Press(Key.Down);
+        await Frames(2);
         Press(Key.Enter);
         await Frames(2);
         Expect(_quits == 1, "whoever says yes does not get out");
@@ -290,7 +296,8 @@ public sealed class AppLife : CrewCheck
         Set("together");
         var page = (Shell)bench.Ui.TopScreen!;
         var field = Hand.All<TextField>(page)[0];
-        page.Open!.Go(field);
+        hand.Tap(field);
+        Expect(page.Open!.Field == field, "a tap on a line does not choose it for writing");
         bench.Ui.GoBack();
         Expect(page.Open is { Field: null }, "the back gesture does not end the writing, or closes the page with it");
         bench.Ui.GoBack();

@@ -168,6 +168,22 @@ public partial class Shell : MenuScreen
         QueueRedraw();
     }
 
+    /// <summary>The page is made for a finger, or for mouse and keys.</summary>
+    private bool _ofFingers;
+
+    /// <summary>The device has changed while a page is open.</summary>
+    private void Renew()
+    {
+        if (_ofFingers == M.Touch) return;
+        _ofFingers = M.Touch;
+        if (_pane is not { Again: { } again } old) return;
+        RemoveChild(old);
+        old.QueueFree();
+        _pane = again();
+        AddChild(_pane);
+        if (old.Active) _pane.Enter();
+    }
+
     private void FitPane()
     {
         if (_pane is null) return;
@@ -307,6 +323,7 @@ public partial class Shell : MenuScreen
     protected override void Arrange()
     {
         var r = M.Rem;
+        Renew();
         _hint = new Letters(Style.Text, M.Font(1));
         _head = new Letters(Style.Big, M.Font(3.6f));
         _small = new Letters(Style.Text, M.Font(0.9f));

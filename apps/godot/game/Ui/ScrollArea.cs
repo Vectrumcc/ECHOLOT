@@ -10,6 +10,8 @@ namespace Echolot.Game.Ui;
 public sealed partial class ScrollArea : Control
 {
     private const float FadeHeight = 3.2f;
+    /// <summary>With fingers the upper end is soft as well, as soon as something has gone out there.</summary>
+    private const float TopFade = 1.8f;
     /// <summary>A step of the wheel in px of the browser, at 16 px per rem.</summary>
     private const float WheelStep = 100 / 16f;
 
@@ -83,6 +85,7 @@ public sealed partial class ScrollArea : Control
 
     private void Place()
     {
+        _window.TopHeight = _m.Touch && _fade ? Mathf.Min(_at, Mathf.Round(TopFade * _m.Rem)) : 0;
         Body.Position = new Vector2(0, -_at);
         _bar?.Fit(_m);
     }
@@ -93,7 +96,8 @@ public sealed partial class ScrollArea : Control
         if (Range <= 0) return;
         var margin = 0.6f * _m.Rem;
         var end = Size.Y - _window.FadeHeight;
-        if (top - margin < _at) At = top - margin;
+        var above = _m.Touch && _fade ? Mathf.Max(margin, TopFade * _m.Rem) : margin;
+        if (top - above < _at) At = top - above;
         else if (bottom + margin > _at + end) At = bottom + margin - end;
     }
 
@@ -192,7 +196,7 @@ public sealed partial class ScrollArea : Control
     /// <summary>Cuts off what is outside; drawn only as the mask of its children.</summary>
     private sealed partial class Window : Control
     {
-        private float _fadeHeight;
+        private float _fadeHeight, _topHeight;
 
         public Window()
         {
@@ -211,11 +215,23 @@ public sealed partial class ScrollArea : Control
             }
         }
 
+        /// <summary>Soft part of the upper end; only together with the lower one.</summary>
+        public float TopHeight
+        {
+            set
+            {
+                if (value == _topHeight) return;
+                _topHeight = value;
+                QueueRedraw();
+            }
+        }
+
         public override void _Draw()
         {
             if (_fadeHeight <= 0) return;
             var solid = Size.Y - _fadeHeight;
-            DrawRect(new Rect2(0, 0, Size.X, solid), Colors.White);
+            DrawRect(new Rect2(0, _topHeight, Size.X, solid - _topHeight), Colors.White);
+            if (_topHeight > 0) Pen.Gradient(this, new Rect2(0, 0, Size.X, _topHeight), true, (0, new Color(1, 1, 1, 0)), (0.5f, new Color(1, 1, 1, 0.1f)), (1, Colors.White));
             Pen.Gradient(this, new Rect2(0, solid, Size.X, _fadeHeight), true, (0, Colors.White), (1, new Color(1, 1, 1, 0)));
         }
     }

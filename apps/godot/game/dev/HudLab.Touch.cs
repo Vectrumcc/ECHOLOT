@@ -10,7 +10,7 @@ namespace Echolot.Game.Dev;
 public partial class HudLab
 {
     private static readonly string[] TouchOnly = [
-        "glyphs", "touchfly", "touchheld", "touchland", "touchlanded", "touchdrawer", "touchrun", "touchfloat", "touchsuit", "touchcapsule", "touchask", "touchfilm",
+        "glyphs", "touchfly", "touchheld", "touchauto", "touchland", "touchlanded", "touchdrawer", "touchrun", "touchfloat", "touchsuit", "touchcapsule", "touchask", "touchfilm",
         "touchleft", "touchcalls", "touchlefthead", "logpage", "funkpage", "touchwrite", "touchcode", "stepaim", "stepwalk", "stephold", "steptalk",
     ];
 
@@ -48,6 +48,14 @@ public partial class HudLab
                 // With fingers the logbook begins with its list.
                 Set(state == "logpage" ? "log" : "funk");
                 Choose(((LogScreen)_ui.TopScreen!).CurrentId);
+                break;
+            case "touchauto":
+                // The autopilot steers: the hint says how to take over.
+                Set("hud");
+                var guide = new Guide(g);
+                Give(guide, nameof(Guide.Auto), true);
+                g.Add(guide);
+                Ui.Objective(Loc.L("Fliege zum Mond", "Fly to the Moon"), guide.Hint(null)!);
                 break;
             case "touchheld":
                 Set("hud");

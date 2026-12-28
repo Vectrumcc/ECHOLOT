@@ -9,6 +9,7 @@ namespace Echolot.Game.Ui;
 public sealed partial class CrewStripPart : Part
 {
     private const float RowHeight = 1.7f;
+    private static readonly string[] Places = ["seat1", "seat2", "seat3", "seat4"];
     private static readonly Color LowAir = new("ffa877");
     private readonly CrewRow[] _rows = new CrewRow[CrewTables.Max];
     private readonly Color[] _colors = new Color[CrewTables.Max];
@@ -122,7 +123,12 @@ public sealed partial class CrewStripPart : Part
         else DrawRect(bar, color);
         x -= (0.6f + 1.35f / 2) * r;
         var middle = new Vector2(x, y + height / 2);
-        if (row.Key.Length > 0)
+        if (row.Key.Length > 0 && M.Touch)
+        {
+            // The symbol of the button that leads there.
+            TouchGlyphs.Draw(this, Places[row.Key[0] - '1'], middle, 1.25f * r, new Color(Style.Ink, pale), M.Line);
+        }
+        else if (row.Key.Length > 0)
         {
             var box = new Rect2((middle - new Vector2(0.625f, 0.625f) * r).Round(), new Vector2(1.25f, 1.25f) * r);
             Pen.Frame(this, box, new Color(Style.Faint, Style.Faint.A * pale), M.Line);

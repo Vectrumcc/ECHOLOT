@@ -203,6 +203,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>The controls while playing by touch; the InputBridge tells them of the fingers.</summary>
     internal TouchControls Touch { get; }
     internal FirstSteps FirstSteps { get; }
+    internal SubtitlePart Subtitles => _subtitle;
+    /// <summary>Lower edge of what stands there about the goal, px.</summary>
+    internal float GoalBottom => _goal.Bottom;
 
     /// <summary>A short vibration of the phone.</summary>
     private void Feel(TouchFeel what)
