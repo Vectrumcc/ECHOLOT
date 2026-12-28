@@ -53,7 +53,7 @@ public sealed class Ui_TouchSizes : UiPages
 
     private protected override async Task Look(UiBench bench, string where)
     {
-        var texts = await bench.Look();
+        var texts = bench.Uncovered(await bench.Look());
         var targets = bench.Targets();
         _pages++;
         _texts += texts.Count;
@@ -109,10 +109,18 @@ public sealed class Ui_TouchSizes : UiPages
             if (box.Size.Y < 0.5f * text.Box.Size.Y) continue;
             foreach (var target in targets)
             {
-                if (target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner))) continue;
+                if (Belongs(text, box, target)) continue;
                 var both = box.Intersection(target.Seen);
                 if (both.Size.X > 1.5f && both.Size.Y > 0.12f * box.Size.Y) Report(where, $"\"{text.Text}\" ({text.Owner.GetType().Name}) lies on {target.Name}");
             }
         }
     }
+
+    /// <summary>A text on its own button, and what is said on the place that cuts it short.</summary>
+    private static bool Belongs(in UiBench.Seen text, Rect2 box, in UiBench.Target target) => text.Owner switch
+    {
+        TouchPart => target.Seen.Grow(1).Encloses(box),
+        SubtitlePart when target.Name == "skip" => true,
+        _ => target.On is not null && (target.On == text.Owner || target.On.IsAncestorOf(text.Owner)),
+    };
 }
