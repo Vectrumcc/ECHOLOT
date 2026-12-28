@@ -516,6 +516,8 @@ public sealed partial class TouchControls
         {
             if (t.Action == action && t.Kind != TouchKind.Text) return new TouchPlace(t.Name, t.Zone, t.Enabled, false);
         }
+        // T takes the offer to land as well, but on the glass one button for it is enough.
+        if (action == "cruise" && g.Get<Guide>("guide")?.Offer == "land") return Find("autoland");
         if (action == "aim") return _look == Look.None ? null : new TouchPlace("view", ViewZone, true, false);
         if (StickOn && (action is "forward" or "back" or "left" or "right" || (action == "boost" && g.Mode == "eva"))) return new TouchPlace("stick", Plan.StickRest, true, false);
         if (!_more.Shown || _drawer || !Playing) return null;

@@ -631,6 +631,26 @@ public class TouchControlsTests
         Assert.True(b.Input.Held("forward") > 0.8);
     }
 
+    /// <summary>On the keyboard T takes the offer to land as well. On the glass that is the button of the autoland, a second one would do the same.</summary>
+    [Fact]
+    public void Autopilot_OffersTheLandingWithOneButton()
+    {
+        var b = new Bench();
+        b.Live();
+        Assert.Null(b.T.Find("cruise"));
+        b.G.Ship.Pos = new DVec3(0, 0, 1737400 + 900);
+        b.Story.Goal = new Goal { Kind = "land" };
+        (b.G.Terrain, b.G.SurfaceId) = (new Flat(), "moon");
+        b.Step(2);
+        Assert.Equal("land", b.G.Get<Guide>("guide")!.Offer);
+        Assert.False(b.Shows("cruise"));
+        Assert.Equal("autoland", b.T.Find("cruise")?.Name);
+        b.DownOn(0, "autoland");
+        b.Up(0);
+        b.Step(2);
+        Assert.NotNull(b.Flight.Auto);
+    }
+
     /// <summary>The button does nothing for the ship, so the thumb goes on steering.</summary>
     [Fact]
     public void Autopilot_ThatDoesNotStartLeavesTheStickAlone()
