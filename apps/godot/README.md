@@ -77,6 +77,7 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - **Sizes:** 1 dp = dpi / 160 px (`ScreenShape`). In `Metrics`: `Target` 48 dp for whatever can be pressed, `Font` at least 12 dp, `Speech` at least 15 dp for what is said and for prompts, `Safe` without camera hole and gesture bar. Hardest case: 1280 × 720 at 320 dpi.
 - **While playing** `TouchPlan` divides the screen between controls and displays; whoever needs room takes it from there. `TouchControls` decides which controls exist in a situation and which finger holds what, `TouchPart` draws them. A new action needs a word in `TouchNames`, a symbol in `TouchGlyphs` and a place in `TouchControls.Situation.cs`.
 - **Menus** live on the mouse that the engine makes of the first finger. They act when it is lifted (`Tap`), and dragging scrolls.
+- **Explaining it:** `TouchPage` is the page about the controls, `FirstSteps` the hints of the first flight, `TouchText` puts symbols into hints that name keys on a computer. No text on a touchscreen may name a key (`Ui_NoKeys`).
 - **Checks:** `Ui_StoryByTouch` and the suite `reach` (a crew of two) compare everything the bot does with the controls that are there; if the bot learns an action, it reports it through `Bot.Using`. `Ui_TouchSizes` looks at every page on six screens (one with `ECHOLOT_SCREEN=1280x720`), `Ui_TouchOnly` gets everywhere with nothing but fingers, `Ui_SeveralFingers` presses, slides, turns the phone and is interrupted by a call, `Ui_Writing` writes with the keyboard on the glass.
 
 ## The Android app
