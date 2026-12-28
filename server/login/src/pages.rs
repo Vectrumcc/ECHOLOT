@@ -10,8 +10,8 @@ mod visit;
 use askama::Template;
 use axum::Router;
 use axum::extract::Path;
-use axum::http::StatusCode;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use uuid::Uuid;
@@ -43,26 +43,34 @@ pub fn routes() -> Router<App> {
 
 type Shown = Result<Response, Broken>;
 
-/// The database or the computer cannot do it right now. The page for it comes from `error`.
-pub struct Broken;
+/// Not this time. The page for it comes from `error`.
+pub enum Broken {
+    /// The database or the computer cannot do it right now.
+    Down,
+    /// Too many requests; the seconds until it goes on.
+    TooMany(u64),
+}
 
 impl From<sqlx::Error> for Broken {
     fn from(e: sqlx::Error) -> Self {
         log(&format!("A page failed: {}", reason(&e)));
-        Self
+        Self::Down
     }
 }
 
 impl From<Busy> for Broken {
     fn from(_: Busy) -> Self {
         log("Too many passwords at once.");
-        Self
+        Self::Down
     }
 }
 
 impl IntoResponse for Broken {
     fn into_response(self) -> Response {
-        StatusCode::SERVICE_UNAVAILABLE.into_response()
+        match self {
+            Self::Down => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            Self::TooMany(wait) => (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, HeaderValue::from(wait))]).into_response(),
+        }
     }
 }
 
@@ -149,16 +157,26 @@ impl Message<'_> {
 
 /// The page for an error that so far is only a number.
 pub fn error(status: StatusCode, l: Lang) -> Response {
-    let (title, text) = if status.is_server_error() {
-        (
+    let (title, text) = match status {
+        s if s.is_server_error() => (
             l.t("Gerade geht es nicht", "Not right now"),
             l.t(
                 "Der Server antwortet nicht. Versuch es in einer Minute noch einmal.",
                 "The server does not answer. Try again in a minute.",
             ),
-        )
-    } else {
-        (l.t("Hier ist nichts", "Nothing here"), l.t("Diese Seite gibt es nicht.", "This page does not exist."))
+        ),
+        StatusCode::TOO_MANY_REQUESTS => (
+            l.t("Einen Moment Geduld", "A moment of patience"),
+            l.t("Das ging zu schnell. In einer Minute geht es weiter.", "That was too fast. It goes on in a minute."),
+        ),
+        StatusCode::PAYLOAD_TOO_LARGE => (
+            l.t("Das ist zu viel", "That is too much"),
+            l.t(
+                "Eine Eingabe war zu lang. Geh zurück und kürze sie.",
+                "Something you typed in was too long. Go back and shorten it.",
+            ),
+        ),
+        _ => (l.t("Hier ist nichts", "Nothing here"), l.t("Diese Seite gibt es nicht.", "This page does not exist.")),
     };
     Message { v: Plain { lang: l }, title, text, link: None }.answer(status)
 }
