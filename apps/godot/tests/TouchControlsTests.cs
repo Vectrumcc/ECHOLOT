@@ -721,9 +721,9 @@ public class TouchControlsTests
         Assert.True(open.Zone.W >= 48 * Dp && open.Zone.H >= 48 * Dp);
     }
 
-    /// <summary>"Jump!" in the middle and the button under the thumb are the same thing.</summary>
+    /// <summary>"Jump!" is the button under the thumb and stands only there: in the middle it would cover what one jumps over.</summary>
     [Fact]
-    public void Prompts_HotOnesLightUpTheirButtonToo()
+    public void Prompts_HotOnesAreTheButtonUnderTheThumb()
     {
         var b = new Bench();
         b.Walk();
@@ -733,6 +733,7 @@ public class TouchControlsTests
         b.Frame();
         Assert.True(b.Target("up").Hot);
         Assert.False(b.Word("Abheben").Hot);
+        Assert.DoesNotContain(b.T.Shown, t => t.Word == "Springen!");
         b.Ui.Prompt("machine", null);
         b.Frame();
         Assert.False(b.Target("up").Hot);

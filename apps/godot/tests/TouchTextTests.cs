@@ -17,7 +17,7 @@ public partial class TouchTextTests
     private static partial Regex Literal();
 
     /// <summary>What only a computer has. "Taste" and "drücken" as well, because a finger does not press keys.</summary>
-    [GeneratedRegex(@"(^|\s)[A-ZÄÖÜ0-9]{1,6} {2}\S|\b(Tasten?|MAUS|MOUSE|Maus(taste|zeiger|rad)?|[Mm]ouse|Klick\w*|[Cc]lick\w*|Leertaste|WASD|Umschalt|Pfeiltasten?|arrow keys?|any key|the key|jemand \d drückt|presses \d)\b|( und | hold )[A-Z]( halten)?$", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"(^|\s)[A-ZÄÖÜ0-9]{1,6} {2}\S|\b(\w+tasten?|Tasten?|MAUS|MOUSE|Maus(zeiger|rad)?|[Mm]ouse|Klick\w*|[Cc]lick\w*|WASD|Umschalt|(?<=\w )[Kk]eys?|[Kk]eys?(?= \w)|jemand \d drückt|presses \d)\b|( und | hold )[A-Z]( halten)?$", RegexOptions.ExplicitCapture)]
     private static partial Regex Keyed();
 
     /// <summary>For a gamepad ("A  halten"), the question for the mouse and the keys of a sensor head: nobody gets to see them who plays with a finger.</summary>
@@ -36,7 +36,7 @@ public partial class TouchTextTests
             foreach (var line in File.ReadLines(file))
             {
                 n++;
-                if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || line.Contains("Regex(")) continue;
+                if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || line.Contains("Regex(") || line.Contains("throw new ")) continue;
                 foreach (Match m in Literal().Matches(line)) yield return ($"{name}:{n}", Hole().Replace(m.Groups[1].Value, "9,9"));
             }
         }
@@ -100,10 +100,11 @@ public partial class TouchTextTests
     [InlineData("eva", null, "Wenn es knarrt: hin und F halten", "Wenn es knarrt: hin und halten")]
     [InlineData("eva", null, "Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "Kein Weg zurück? Halten: LOT steuert den Anzug zum Schiff.")]
     [InlineData("eva", null, "R  oder linke Maustaste halten, Trichter in der Bildmitte", "[scan] halten, Trichter in der Bildmitte")]
-    [InlineData("flight", null, "MAUS  Nicken und Gieren   ·   Q  oder E  Rollen", "Daumen rechts: nicken und gieren   ·   [more+rollLeft] oder [more+rollRight] Rollen")]
+    [InlineData("flight", null, "MAUS  Nicken und Gieren   ·   Q  oder E  Rollen", "Rechter Daumen: nicken und gieren   ·   [more+rollLeft] oder [more+rollRight] Rollen")]
     [InlineData("flight", "rollRight", "Noch 7 s   ·   Q  oder E  halten, bis die Marke unten liegt", "Noch 7 s   ·   [rollLeft] oder [rollRight] halten, bis die Marke unten liegt")]
+    [InlineData("eva", null, "Der Anzug geht selbst   ·   Jede Steuertaste übernimmt", "Der Anzug geht selbst   ·   Der Stick übernimmt")]
     [InlineData("flight", null, "W  vorwärts   ·   S  zurück   ·   X  Bremse", "[stick] vor und zurück   ·   [brake] Bremse")]
-    [InlineData("head", null, "MAUS  umsehen   ·   Mausrad  näher", "Daumen rechts: umsehen   ·   [nearer] näher")]
+    [InlineData("head", null, "MAUS  umsehen   ·   Mausrad  näher", "Rechter Daumen: umsehen   ·   [nearer] näher")]
     [InlineData("head", null, "MAUS  genau in die Mitte. Jeder hält einen anderen.", "Genau in die Mitte. Jeder hält einen anderen.")]
     [InlineData("dive", null, "E  Ping: Sie antworten mit Licht", "[ping] Ping: Sie antworten mit Licht")]
     [InlineData("flight", null, "Du gibst das Steuer ab, sobald jemand 1 drückt. 1  behalten", "Du gibst das Steuer ab, sobald jemand übernimmt. [more+seat1] behalten")]
@@ -136,9 +137,10 @@ public partial class TouchTextTests
         Assert.Equal(version, hints.Version);
         hints.Set(HintWay.Touch, "eva", true, null);
         Assert.NotEqual(version, hints.Version);
-        Assert.Equal("Daumen links: umsehen", hints.Of("MAUS  umsehen"));
+        Assert.Equal("Linker Daumen: umsehen", hints.Of("MAUS  umsehen"));
         hints.Set(HintWay.Pad, "eva", true, null);
         Assert.Equal("[=Rechter Stick] umsehen", Show(hints.Of("MAUS  umsehen")));
+        Assert.Equal("Die Automatik steuert   ·   Der linke Stick übernimmt", hints.Of("Die Automatik steuert   ·   Jede Steuertaste übernimmt"));
         Assert.Equal("[=A] Einsteigen an der Leiter", Show(hints.Of("F  Einsteigen an der Leiter")));
         Assert.Equal("X  auf das Eis halten", hints.Of("X  auf das Eis halten"));
         Assert.Equal("[=Linker Stick] Schub   ·   [=Rechter Stick gedrückt] Bremse", Show(hints.Of("W  Schub   ·   X  Bremse")));

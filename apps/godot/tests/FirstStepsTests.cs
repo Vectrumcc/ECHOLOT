@@ -83,7 +83,7 @@ public class FirstStepsTests
         var b = new Bench();
         Assert.Equal("", b.Steps.Text);
         Assert.True(b.Until("aim", 6));
-        Assert.Contains("Daumen rechts ziehen", b.Steps.Text);
+        Assert.Contains("Mit dem rechten Daumen ziehen", b.Steps.Text);
         b.Finger(760, 300, 860, 300);
         b.Run(1.5);
         Assert.Contains("aim", b.G.Settings.TouchLearned);

@@ -15,6 +15,9 @@ public sealed partial class RollScreen : MenuScreen
     private Letters _hint = null!;
     private List<FlowLine> _foot = [];
     private bool _fast, _ended;
+    /// <summary>With fingers the hint goes away before the long lines run through its place, s.</summary>
+    private const float HintTime = 5, HintFade = 1;
+    private float _shown = 1, _time;
     private readonly UiButton _way;
 
     public RollScreen(Action end, ICrew? crew = null)
@@ -39,6 +42,8 @@ public sealed partial class RollScreen : MenuScreen
 
     /// <summary>The world goes on behind it.</summary>
     public override bool Pauses => false;
+    /// <summary>The line about the finger can be seen.</summary>
+    internal bool Hinting => _shown > 0;
     /// <summary>For tests.</summary>
     public CreditsRoll? Roll => _roll;
 
@@ -68,6 +73,16 @@ public sealed partial class RollScreen : MenuScreen
         _roll!.Fast = _fast;
         _roll.Tick(real);
         _text.Position = new Vector2(_text.Position.X, (float)_roll.Y);
+        if (M.Touch && _shown > 0)
+        {
+            _time += real;
+            var shown = Mathf.Clamp((HintTime + HintFade - _time) / HintFade, 0, 1);
+            if (shown != _shown)
+            {
+                _shown = shown;
+                QueueRedraw();
+            }
+        }
         if (_roll.Done) End();
     }
 
@@ -111,7 +126,7 @@ public sealed partial class RollScreen : MenuScreen
         Pen.Gradient(this, new Rect2(0, 0, M.Width, M.Height), false, (0, new Color(0, 0, 0, 0.45f)), (0.35f, new Color(0, 0, 0, 0.8f)), (0.65f, new Color(0, 0, 0, 0.8f)), (1, new Color(0, 0, 0, 0.45f)));
         if (M.Touch)
         {
-            Pen.Lines(this, _hint, _foot, M.Safe.End.X - M.Edge, M.Safe.End.Y - 0.5f * M.Edge - 1.45f * M.Rem, 1.45f * M.Rem, M.Line, Style.Dim, Halo.None, 1);
+            Pen.Lines(this, _hint, _foot, M.Safe.End.X - M.Edge, M.Safe.End.Y - 0.5f * M.Edge - 1.45f * M.Rem, 1.45f * M.Rem, M.Line, new Color(Style.Dim, Style.Dim.A * _shown), Halo.None, 1);
             return;
         }
         var line = 1.28f * 1.5f * M.Rem;

@@ -32,6 +32,7 @@ public sealed class Ui_Finger : Check
                 Scrolling();
                 Sliders();
                 Pause();
+                Device();
                 await Map();
                 _bench.Close();
                 await NextFrame();
@@ -51,6 +52,32 @@ public sealed class Ui_Finger : Check
     {
         _bench.Lab.Set(state);
         _bench.Frames(20);
+    }
+
+    /// <summary>A laptop with a touchscreen: the open page follows from the finger to the mouse and back.</summary>
+    private void Device()
+    {
+        var glass = _bench.Ui.Shape;
+        foreach (var (id, finger, mouse) in ((string, string, string)[])[("settings", "Vibration", "Mausempfindlichkeit"), ("controls", "", "")])
+        {
+            Set("menu");
+            _hand.Tap(Menu.EntryOf(id));
+            foreach (var touch in (bool[])[true, false, true])
+            {
+                _bench.Ui.Shape = touch ? glass : _ => ScreenShape.None;
+                _bench.Frames(30);
+                Good(_bench.Ui.Metrics.Touch == touch, "the bench does not follow the device");
+                if (Menu.Open is not { } page)
+                {
+                    Good(false, $"{id} closes with a change of the device");
+                    break;
+                }
+                var labels = Hand.All<SettingBlock>(page).Select(b => b.Label).ToList();
+                if (id == "settings") Good(labels.Contains(finger) == touch && labels.Contains(mouse) != touch, $"touch {touch}: the settings are those of the other device");
+                else Good(Hand.All<KeysBlock>(page)[0].OfFingers == touch, $"touch {touch}: the page about the controls is that of the other device");
+            }
+            _bench.Ui.Shape = glass;
+        }
     }
 
     /// <summary>Every entry of the main menu can be tapped and leads somewhere; every page has a way back.</summary>

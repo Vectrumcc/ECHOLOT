@@ -18,6 +18,9 @@ public sealed partial class BoardingBlock : Block
     private readonly List<(Letters Font, List<FlowLine> Lines, float X, float Y, float Height, Color Color)> _texts = [];
     private float _bar, _barHeight, _hair;
 
+    /// <summary>Where the message stands, from and to.</summary>
+    public (float Top, float Bottom) Told { get; private set; }
+
     public BoardingBlock(Boarding boarding, Func<bool> onPad)
     {
         _b = boarding;
@@ -132,6 +135,7 @@ public sealed partial class BoardingBlock : Block
             _homeStop.Position = new Vector2(at, y + 0.9f * r).Round();
             y += 0.9f * r + _homeStop.Size.Y;
         }
+        Told = (top, y);
         y = Mathf.Max(y, top + 5.6f * r) + r;
         _hair = y;
         y = Write(small, _b.WayText, 0, y + r, width, 0.95f * 1.45f * r, Style.Dim);

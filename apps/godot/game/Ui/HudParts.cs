@@ -178,7 +178,8 @@ public sealed partial class NotesPart : Part
     public bool Low { get; set; }
 
     public bool Any => _boxes.Count > 0;
-    public float Left => Position.X - (_boxes.Count > 0 ? _boxes.Max(b => b.Wide) : 0);
+    private float _wide;
+    public float Left => Position.X - _wide;
     public float Bottom => Position.Y + (_boxes.Count > 0 ? _boxes.Sum(b => b.Height + 0.5f * M.Rem) - 0.5f * M.Rem : 0);
 
     protected override void Arrange()
@@ -191,7 +192,12 @@ public sealed partial class NotesPart : Part
     private void Measure()
     {
         _heights.Clear();
-        foreach (var box in _boxes) _heights.Add(box.Height);
+        _wide = 0;
+        foreach (var box in _boxes)
+        {
+            _heights.Add(box.Height);
+            _wide = Mathf.Max(_wide, box.Wide);
+        }
     }
 
     public void Refresh(UiState state)
@@ -383,6 +389,9 @@ public sealed partial class SubtitlePart : Part
         Break();
         QueueRedraw();
     }
+
+    /// <summary>Lines that this would take, for checks.</summary>
+    internal int LinesOf(string page) => RichText.Layout(page, SayWidth, _say, rich: false, balanced: true).Count;
 
     /// <summary>What is written on a touchscreen, name and text, px of the screen: the place to tap.</summary>
     public Zone Place

@@ -69,6 +69,13 @@ public sealed partial class Pane : Control
     /// <summary>How far one has read, 0…1; 0 as well if everything fits.</summary>
     public float Read => _area.Range > 0 ? _area.At / _area.Range : 0;
 
+    /// <summary>Something has been written in a block that whoever scrolls with a finger would not see otherwise.</summary>
+    /// <param name="top">From the upper edge of the block.</param>
+    public void Reveal(Block block, float top, float bottom) => _area.Reveal(block.Position.Y + top, block.Position.Y + bottom);
+
+    /// <summary>Builds the page anew, if it reads differently for a finger and for mouse and keys. A laptop with a touchscreen changes from one to the other.</summary>
+    public Func<Pane>? Again { get; init; }
+
     /// <summary>Once per frame.</summary>
     public void Tick(float real) => _area.Tick(real);
 

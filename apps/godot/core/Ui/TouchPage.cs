@@ -17,10 +17,10 @@ public static class TouchPage
     private static ControlRow Row(string one, string other, string de, string en) => new([ControlKey.Sign(one), ControlKey.Sign(other)], new LText(de, en));
 
     private static ControlRow Stick(bool leftHanded, string de, string en) =>
-        leftHanded ? Row("stick", "Daumen rechts: " + de, "Right thumb: " + en) : Row("stick", "Daumen links: " + de, "Left thumb: " + en);
+        leftHanded ? Row("stick", "Mit dem rechten Daumen schieben: " + de, "Push with your right thumb: " + en) : Row("stick", "Mit dem linken Daumen schieben: " + de, "Push with your left thumb: " + en);
 
     private static ControlRow View(bool leftHanded, string de, string en) =>
-        leftHanded ? Row("look", "Daumen links ziehen: " + de, "Drag the left thumb: " + en) : Row("look", "Daumen rechts ziehen: " + de, "Drag the right thumb: " + en);
+        leftHanded ? Row("look", "Mit dem linken Daumen ziehen: " + de, "Drag with your left thumb: " + en) : Row("look", "Mit dem rechten Daumen ziehen: " + de, "Drag with your right thumb: " + en);
 
     private static ControlGroup Everywhere() => new(new LText("Überall", "Everywhere"),
     [

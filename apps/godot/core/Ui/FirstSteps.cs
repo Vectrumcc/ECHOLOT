@@ -194,18 +194,18 @@ public sealed partial class FirstSteps
 
     private static string Sign(string name) => TouchText.Sign(name) + " ";
     /// <summary>The thumb that steers, and the one that looks.</summary>
-    private string Steering => g.Settings.LeftHanded ? Loc.L("Daumen rechts", "right thumb") : Loc.L("Daumen links", "left thumb");
-    private string Looking => g.Settings.LeftHanded ? Loc.L("Daumen links", "left thumb") : Loc.L("Daumen rechts", "right thumb");
+    private string Steering => g.Settings.LeftHanded ? Loc.L("rechten Daumen", "right thumb") : Loc.L("linken Daumen", "left thumb");
+    private string Looking => g.Settings.LeftHanded ? Loc.L("linken Daumen", "left thumb") : Loc.L("rechten Daumen", "right thumb");
 
     private string TalkText() => g.Crew is null ? Loc.L("Den Text antippen: weiter · halten: ganzes Gespräch überspringen", "Tap the text: next · hold: skip the whole conversation")
         : Loc.L("Den Text antippen: weiter", "Tap the text: next");
-    private string AimText() => Sign("look") + Loc.L($"{Looking} ziehen und liegen lassen: Die Nase dreht weiter", $"Drag the {Looking} and let it rest: the nose keeps turning");
-    private string LookText() => Sign("look") + Loc.L($"{Looking} ziehen: umsehen", $"Drag the {Looking}: look around");
-    private string ThrustText() => Sign("stick") + Loc.L($"{Steering} schieben: Schub", $"Slide the {Steering}: thrust");
-    private string WalkText() => Sign("stick") + Loc.L($"{Steering} schieben: gehen", $"Slide the {Steering}: walk");
-    private static string HoldText() => Sign("lock") + Loc.L("Noch weiter schieben und loslassen: Der Schub bleibt", "Slide even farther and let go: the thrust stays");
-    private string FreeText() => Sign("stick") + Loc.L($"{Steering} kurz antippen: Der Schub endet", $"Tap briefly with the {Steering}: the thrust ends");
-    private static string RunText() => Sign("run") + Loc.L("Noch weiter schieben: laufen", "Slide even farther: run");
+    private string AimText() => Sign("look") + Loc.L($"Mit dem {Looking} ziehen und halten: Die Nase dreht weiter", $"Drag with your {Looking} and hold: the nose keeps turning");
+    private string LookText() => Sign("look") + Loc.L($"Mit dem {Looking} ziehen: umsehen", $"Drag with your {Looking}: look around");
+    private string ThrustText() => Sign("stick") + Loc.L($"Mit dem {Steering} schieben: Schub", $"Push with your {Steering}: thrust");
+    private string WalkText() => Sign("stick") + Loc.L($"Mit dem {Steering} schieben: gehen", $"Push with your {Steering}: walk");
+    private static string HoldText() => Sign("lock") + Loc.L("Noch weiter schieben und loslassen: Der Schub bleibt", "Push even farther and let go: the thrust stays");
+    private string FreeText() => Sign("stick") + Loc.L($"Mit dem {Steering} kurz antippen: Der Schub endet", $"Tap briefly with your {Steering}: the thrust ends");
+    private static string RunText() => Sign("run") + Loc.L("Noch weiter schieben: laufen", "Push even farther: run");
     private static string ScanText() => Sign("scan") + Loc.L("Halten, bis es erfasst ist", "Hold until it is scanned");
     private static string ZoomText() => Sign("nearer") + Loc.L("Zwei Finger: näher und weiter weg", "Two fingers: closer and farther away");
     private static string CallText() => Sign("phrase") + Loc.L("Den anderen etwas zurufen", "Call something to the others");
