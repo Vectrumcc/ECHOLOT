@@ -11,7 +11,7 @@ namespace Echolot.Game.Checks;
 /// a button that disappears below it, a call that interrupts the game, the phone turned round, a gamepad plugged in. Whatever happens, nothing may stay
 /// pressed. The rules themselves are tested without the engine in TouchControlsTests.
 /// </summary>
-public sealed class Ui_Fingers : Check
+public sealed class Ui_SeveralFingers : Check
 {
     private UiBench _bench = null!;
     private Cutout _hole;

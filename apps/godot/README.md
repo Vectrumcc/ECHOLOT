@@ -71,6 +71,14 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 - `apps/godot/scripts/crew-tests.sh` runs the long tests of the co-op part (whole games with two to four players), suite by suite; `crew-tests.sh kampf eis` runs only these.
 - Measured patterns and traps: `docs/GODOT_MEASUREMENTS.md`.
 
+## Touch
+- **Three devices:** keys and mouse, `Pad`, and `g.Input.Touch` (`TouchState`). The one used last decides what is shown (`GameInput.OnTouch`); on a phone (`TouchDevice`) touch is the default. Without touch no size, text or picture may change.
+- **Try it on a computer:** `--touch` after `--` makes a phone of the game, and `--touch --dpi 420 --cutout left` one of the test bench `res://dev/hud.tscn` (`HudLab`), whose states for touch only are in `HudLab.Touch.cs`.
+- **Sizes:** 1 dp = dpi / 160 px (`ScreenShape`). In `Metrics`: `Target` 48 dp for whatever can be pressed, `Font` at least 12 dp, `Speech` at least 15 dp for what is said and for prompts, `Safe` without camera hole and gesture bar. Hardest case: 1280 × 720 at 320 dpi.
+- **While playing** `TouchPlan` divides the screen between controls and displays; whoever needs room takes it from there. `TouchControls` decides which controls exist in a situation and which finger holds what, `TouchPart` draws them. A new action needs a word in `TouchNames`, a symbol in `TouchGlyphs` and a place in `TouchControls.Situation.cs`.
+- **Menus** live on the mouse that the engine makes of the first finger. They act when it is lifted (`Tap`), and dragging scrolls.
+- **Checks:** `Ui_StoryByTouch` and the suite `reach` (a crew of two) compare everything the bot does with the controls that are there; if the bot learns an action, it reports it through `Bot.Using`. `Ui_TouchSizes` looks at every page on six screens (one with `ECHOLOT_SCREEN=1280x720`), `Ui_TouchOnly` gets everywhere with nothing but fingers, `Ui_SeveralFingers` presses, slides, turns the phone and is interrupted by a call.
+
 ## The Android app
 - `apps/godot/scripts/android.sh debug` builds `apps/godot/build/echolot.apk` from a fresh clone, tests signature, processor and permissions, and says what is missing on the computer (Java, Android SDK, export templates). Then `adb install -r apps/godot/build/echolot.apk`. For speed and for giving away use `release`: the engine in a debug app is slower.
 - `release` needs a key of your own, which never goes into the repository. Make it once with `keytool -genkeypair -v -keystore my.keystore -alias echolot -keyalg RSA -keysize 4096 -validity 10000` and set `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER` (the alias) and `…_PASSWORD`. Android replaces an app only by one with the same key, and an older one only by one whose `version/code` (`game/export_presets.cfg`) is not smaller.

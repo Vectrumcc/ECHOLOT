@@ -32,7 +32,7 @@ This is how it is divided:
 | Folder | Content |
 |---|---|
 | `apps/web/` | the game in the browser (TypeScript, three.js), which this page is about |
-| `apps/godot/` | the same game as a program for the computer (Godot 4.8, C#), see its [README](apps/godot/README.md) |
+| `apps/godot/` | the same game as a program for the computer and for Android (Godot 4.8, C#), see its [README](apps/godot/README.md) |
 | `server/relay/` | the relay through which crews of the Godot version meet on the internet, see its [README](server/relay/README.md) |
 | `docs/` | contracts and pictures; paths such as `src/` in them start at `apps/web/` |
 
@@ -160,7 +160,7 @@ In the diving capsule the ship's keys apply; **E** sends a sonar ping.
 - **Landing on Venus and Earth.** No crewed ship survives the ground of Venus, and the *Kormoran* has no heat shield for Earth.
 - **Landing on small moons, Ceres and Pluto.** There would have been no worked-out places there.
 - **Weapons, trade, base building.** The game is about flying, walking and listening. Even the prospectors are beaten by listening well.
-- **Touchscreen controls.** It is built for keyboard and mouse or gamepad.
+- **Touchscreen controls in the browser.** The browser version is built for keyboard and mouse or gamepad. With your fingers you play the Godot version on Android devices.
 
 ## Where it departs from real space
 
