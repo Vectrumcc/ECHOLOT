@@ -688,7 +688,7 @@ async fn errors_are_locked_down_too() {
     }
     assert_eq!(answers[6].status, 429);
     // The page that asks for patience shows the way that is open at once.
-    assert!(answers[6].body.contains("href=\"/forgot"), "{}", answers[6].body);
+    assert!(answers[6].body.contains("href=\"/forgot?lang=en\""), "{}", answers[6].body);
     w.sql("ALTER TABLE accounts RENAME TO away").await;
     answers.push(b.get("/account").await.expect(503));
     answers.push(game.call("GET", "/api/me", None).await.expect(503));
