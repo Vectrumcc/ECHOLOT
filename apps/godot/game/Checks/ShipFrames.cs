@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
+using Echolot.Core.Ui;
 using Echolot.Game.Entities;
 using Godot;
 
@@ -45,6 +46,26 @@ public sealed class ShipFrames : Check
         if (RenderingServer.GetRenderingDevice() is not null) Expect(drawings is > 150 and <= 240, $"cockpit: {drawings} displays laid out in 4 s");
         Expect(most <= 1, $"cockpit: {most} displays in one frame");
         GD.Print($"cockpit, flying: {drawings / 4.0:0} displays per second, {drawing / 1024.0:0.0} KB each");
+
+        // The same with the integrated displays: an objective, a message and a warning
+        var sources = new HudSources { Power = () => ship.Cockpit.Power };
+        var (state, readouts, places) = (new UiState(g), new Readouts(g, sources), new HudPlaces(g, sources));
+        ship.Cockpit.News = new CabinNews(g, state, readouts, new IceReadout(g), places);
+        state.Objective("Fliege zum Mond", "M  Systemkarte");
+        state.Notify("Station Daedalus", "log");
+        g.Ship.Warnings.Add("TREIBSTOFF");
+        for (var i = 0; i < 60; i++)
+        {
+            places.Update(1280, 720, 1, false, false);
+            readouts.Update();
+            ship.Cockpit.News.Update(Dt, true, false);
+        }
+        await Frames(60);
+        (idle, drawing, most, drawings) = await Measure(240, () => screens.Layouts, () => ship.Cockpit.News.Update(Dt, true, false));
+        Expect(places.Cabin && idle == 0, $"integrated displays: {idle} bytes in a frame without drawing");
+        if (RenderingServer.GetRenderingDevice() is not null) Expect(drawings is > 150 and <= 240, $"integrated displays: {drawings} laid out in 4 s");
+        Expect(most <= 1, $"integrated displays: {most} in one frame");
+        GD.Print($"integrated, flying: {drawings / 4.0:0} displays per second, {drawing / 1024.0:0.0} KB each");
 
         // Outside, engines burning
         flight.Cam = "chase";
