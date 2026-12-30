@@ -352,6 +352,19 @@ public class HudPlacesTests : IDisposable
     }
 
     [Fact]
+    public void FilmScenes_OnFootAreAsEver()
+    {
+        var seat = new Seat();
+        seat.G.Add(new Eva(seat.G)).View = "first";
+        seat.G.SetMode("eva");
+        Assert.Equal(HudPlace.Helmet, seat.Of(HudItem.Suit));
+        seat.Film = true;
+        seat.AllFlat("a scene with black bars, on foot");
+        seat.Film = false;
+        Assert.Equal(HudPlace.Helmet, seat.Of(HudItem.SuitRight));
+    }
+
+    [Fact]
     public void FilmScenes_AreAsEver()
     {
         var seat = new Seat { Film = true };

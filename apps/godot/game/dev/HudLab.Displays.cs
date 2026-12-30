@@ -13,8 +13,8 @@ namespace Echolot.Game.Dev;
 
 /// <summary>
 /// The displays of the cockpit and the helmet, on a computer without a graphics card: "board…" shows all six pages side by side,
-/// "cabin…" lays them over the displays in a recorded picture of the cockpit with the interface above it, "helmet…" has a recorded
-/// picture from the surface as the background.
+/// "cabin…" lays them over the displays in a recorded picture of the cockpit with the interface above it, "helmet…" is in
+/// HudLab.Helmet.cs.
 /// </summary>
 /// <remarks>
 /// … --displays integrated cabinflight boardflight      without --displays everything is as in the classic version
@@ -29,7 +29,7 @@ public partial class HudLab
 {
     private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh"];
 
-    private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), "helmetbright", "helmetdark"];
+    private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), .. HelmetStates];
 
     /// <summary>"classic" or "integrated"; the states of old belong to the classic displays.</summary>
     internal string Displays { get; set; } = "classic";
@@ -267,9 +267,7 @@ public partial class HudLab
     {
         if (state.StartsWith("helmet", StringComparison.Ordinal))
         {
-            Walking();
-            _back.AddChild(new Photo(state == "helmetbright" ? "moon_2m_low_sun" : "triton_ground", 62));
-            Ui.Objective(Loc.L("Geh zum Empfängerschrank", "Walk to the receiver cabinet"));
+            HelmetState(state);
             return;
         }
         var board = state.StartsWith("board", StringComparison.Ordinal);

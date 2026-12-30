@@ -35,6 +35,8 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
 
     /// <summary>There is a helmet to draw on.</summary>
     public bool HasHelmet { get; set; }
+    /// <summary>Displays can stand somewhere else than flat over the picture, even if none does at the moment.</summary>
+    public bool Integrated { get; private set; }
     /// <summary>The displays of the cockpit are in use: somebody sits in front of them, and they have power.</summary>
     public bool Cabin => _cabin;
     /// <summary>How the cabin is seen with the head at rest; only valid with <see cref="Cabin"/>.</summary>
@@ -64,7 +66,8 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
     public void Update(double width, double height, double sharp, bool touch, bool film)
     {
         var integrated = !touch && !g.Settings.ClassicDisplays;
-        _helmet = integrated && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
+        Integrated = integrated;
+        _helmet = integrated && !film && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
         _cabin = false;
         _menu = g.Ui?.MenuOpen == true;
         Film = film;
