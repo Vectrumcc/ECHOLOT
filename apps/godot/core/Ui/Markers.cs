@@ -194,6 +194,11 @@ public sealed partial class Markers
         return t > 0 && t < l && c.AddScaled(d, t).LengthSq < r * r;
     }
 
+    /// <summary>So much higher than the flat ones do the instruments in the lower corners reach, px: those of the helmet move with it.</summary>
+    public double LiftedBy { get; set; }
+    /// <summary>Markers at the edge stay above this line, px from the middle of the picture.</summary>
+    private double Lowest => _height / 2 - _rem * 13.5 - LiftedBy;
+
     private void Put(MarkerView v, double x, double y, double opacity, bool edge, bool inFront, bool mute = false)
     {
         if (Taken is not null)
@@ -215,7 +220,7 @@ public sealed partial class Markers
             x *= k;
             y *= k;
             // Room for the instruments below, also above the subtitle, and for objective and notes above.
-            if (y > h / 2 - r * 13.5 && (Math.Abs(x) > w * 0.2 || _talking)) y = h / 2 - r * 13.5;
+            if (y > Lowest && (Math.Abs(x) > w * 0.2 || _talking)) y = Lowest;
             if (y < r * 8 - h / 2 && x < r * 25 - w / 2) y = r * 8 - h / 2;
             if (y < r * 8 - h / 2 && x > w / 2 - r * 22) y = r * 8 - h / 2;
             if (g.Crew is not null) Dodge(ref x, ref y);

@@ -60,6 +60,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private readonly LandingPart _landing;
     private readonly SuitPart _suit;
     private readonly SuitRightPart _suitRight;
+    private readonly HelmetParts _helmet;
     private readonly TripPart _trip;
     private readonly StripPart _line;
     private readonly ListenerPart _listener;
@@ -130,6 +131,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _landing = new LandingPart(_readouts);
         _suit = new SuitPart(_readouts);
         _suitRight = new SuitRightPart(_readouts);
+        _helmet = new HelmetParts(g, _readouts, _markers);
+        _places.HasHelmet = true;
         _trip = new TripPart(_readouts);
         _line = new StripPart(_readouts);
         _listener = new ListenerPart(_readouts);
@@ -159,7 +162,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         AddChild(_film);
         AddChild(_fingers);
         AddChild(_top);
-        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel, _step]) AddPart(_hud, p);
+        foreach (var p in (Part[])[_lid, _down, _tags, _visor, _markersPart, _sight, _lock, _sample, _warnings, _landing, _speed, _horizon, _altitude, _suit, _suitRight, _helmet.Left, _helmet.Right, _dive, _diveRight, _trip, _line, _listener, _goal, _prompts, _strip, _side, _phrase, _wheel, _step]) AddPart(_hud, p);
         foreach (var p in (Part[])[_bars, _title, _filmPrompts, _subtitle, _count]) AddPart(_film, p);
         foreach (var p in (Part[])[_touchStick, _touchQuiet, _touchClear]) AddPart(_fingers, p);
         AddPart(this, _notes); // above the pages: with a crew the news go on there
@@ -644,6 +647,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var alpha = visible ? _hudAlpha * (float)State.HudOpacity : _hudAlpha;
         if (_hud.Visible != alpha > 0) _hud.Visible = alpha > 0;
         if (_hud.Modulate.A != alpha) _hud.Modulate = new Color(1, 1, 1, alpha);
+        _helmet.Prepare(_places.Integrated);
         if (visible) ShowHud(real);
         else ShowNothing(real);
         var crew = g.Crew?.Ui as CrewHud;
@@ -807,6 +811,19 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_m.Touch) ShowLine();
         else ShowInstruments();
         _listener.Refresh(Shows(HudItem.Listener) ? _sources.Listener : null, _m.Touch ? (float)(Plan.Side.Y + _column.EarTop) : ListenerTop, real);
+        _helmet.Refresh(_places, _m, AboveHelmet, real);
+    }
+
+    /// <summary>Lower edge of everything that stands above the instruments in the helmet, on both sides.</summary>
+    private float AboveHelmet
+    {
+        get
+        {
+            var bottom = Mathf.Max(_goal.Bottom, NotesStand ? _notes.Bottom : 0);
+            if (_side.On) bottom = Mathf.Max(bottom, _side.Extent.End.Y);
+            if (_strip.On) bottom = Mathf.Max(bottom, _strip.Bottom);
+            return _listener.On ? Mathf.Max(bottom, _listener.Extent.Bottom) : bottom;
+        }
     }
 
     /// <summary>In a scene the displays of the ship go on, although nothing lies over the picture.</summary>
