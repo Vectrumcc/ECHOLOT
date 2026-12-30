@@ -216,7 +216,8 @@ public sealed class CabinNews
     /// <summary>How long each note could be read, wherever it stands. One without any room on its display goes to the glass.</summary>
     private void CountReading(double real, bool leaning)
     {
-        var display = leaning || _places.Of(HudItem.Notes) == HudPlace.Display;
+        var rest = _places.Of(HudItem.Notes) == HudPlace.Display;
+        var display = leaning || rest;
         var changed = false;
         for (var i = 0; i < _messages.Count; i++)
         {
@@ -231,9 +232,10 @@ public sealed class CabinNews
                 continue;
             }
             // It has no room, or it had to wait and now nobody looks at the display.
-            var unseen = m.Hidden || (display && (m.NoRoom || (m.Whole && m.Waited > LongWait && Away(Mission))));
-            m.Hidden = leaning || (m.Hidden && !flat);
-            if (!leaning && unseen && !flat && _state.HasRoom(m.Note!))
+            var unseen = display && (m.NoRoom || (m.Whole && m.Waited > LongWait && Away(Mission)));
+            // After leaning in only what the display does not have, or what cannot be read there at rest, begins its time again.
+            m.Hidden = leaning || (m.Hidden && (!rest || m.NoRoom));
+            if (!leaning && (m.Hidden || (unseen && !flat)) && _state.HasRoom(m.Note!))
             {
                 m.Note = _state.OnGlass(m.Note!);
                 (m.Seen, m.Hidden, flat) = (0, false, true);

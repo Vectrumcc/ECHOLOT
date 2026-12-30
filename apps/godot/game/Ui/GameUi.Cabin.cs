@@ -116,7 +116,8 @@ public sealed partial class GameUi
         if (_phrase.On) low = Mathf.Min(low, _phrase.Extent.Position.Y);
         low -= gap;
         if (_goal.On && _goal.Extent.End.X > middle - half) top = Mathf.Max(top, _goal.Bottom + gap);
-        if (!_warnings.There) _notes.Room = int.MaxValue;
+        // Those that no display has come back as soon as there is room again.
+        if (!_warnings.There || _places.Of(HudItem.Notes) == HudPlace.Flat) _notes.Room = int.MaxValue;
         if (_notes.Any && _notes.Visible && _notes.Left < middle + half)
         {
             while (_warnings.There && _notes.Standing > 0 && _notes.Bottom + gap + tall > low) _notes.Room = _notes.Standing - 1;

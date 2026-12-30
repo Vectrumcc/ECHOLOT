@@ -310,6 +310,46 @@ public class CabinNewsTests : IDisposable
         Assert.DoesNotContain(s.State.Notes, n => n.Text == "Funkspruch");
     }
 
+    /// <summary>Somebody leans in for a moment to read what is new. A display that can be read at rest too keeps it for itself.</summary>
+    [Theory]
+    [InlineData(62, false)]
+    [InlineData(90, true)]
+    public void ShortLean_BringsNoNoteOverThePicture_ThatItsDisplayHas(double fov, bool flat)
+    {
+        var s = new Seat();
+        s.G.Settings.Fov = fov;
+        s.Run(1);
+        s.State.Notify("Antenne steht");
+        s.Frame();
+        s.News.Messages[0].Whole = true;
+        s.Leaning = true;
+        s.Run(1);
+        s.Leaning = false;
+        s.Run(0.5);
+        Assert.Equal(flat, s.News.OnGlass(HudItem.Notes));
+    }
+
+    /// <summary>What had no room on the display gets its whole time, even if a little of it is left.</summary>
+    [Theory]
+    [InlineData(62)]
+    [InlineData(90)]
+    public void NoteWithoutRoom_HasItsWholeTimeAfterLeaningIn(double fov)
+    {
+        var s = new Seat();
+        s.G.Settings.Fov = fov;
+        s.Run(1);
+        s.State.Notify("Antenne steht");
+        s.Frame();
+        var note = s.News.Messages[0];
+        note.NoRoom = true;
+        s.Leaning = true;
+        s.Run(note.Needed - 0.5);
+        s.Leaning = false;
+        s.Run(note.Needed - 1);
+        Assert.True(note.Pending);
+        Assert.Contains(s.State.Notes, n => n.Text == "Antenne steht");
+    }
+
     [Fact]
     public void NoMessageIsLost_WhenManyComeAtOnce_AndTheNewestIsTheFirst()
     {
