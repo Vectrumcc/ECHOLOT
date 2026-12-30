@@ -38,7 +38,7 @@ public static class HudLayout
     public static double GlassWidth(double free, double rem) => Math.Clamp(free, 26 * rem, 44 * rem);
 
     /// <summary>Letters that fit on one page of a subtitle on the windscreen. A little less than elsewhere: in shorter lines a long word leaves more room unused.</summary>
-    public static int GlassPageLength(double line, double rem) => (int)Math.Clamp(Math.Floor(line / (rem * 1.32 * 0.5) * 2 * 0.86), 44, 104);
+    public static int GlassPageLength(double line, double rem) => (int)Math.Clamp(Math.Floor(line / (rem * 1.32 * 0.5) * 2 * 0.83), 44, 104);
 
     /// <summary>The same on a touchscreen, for lines of this width and letters of this size in px. A little less, so that long words do not need a third line.</summary>
     public static int TouchPageLength(double line, double letter) => (int)Math.Clamp(Math.Floor(line / (letter * 0.5) * 2 * 0.82), 40, 104);

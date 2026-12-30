@@ -35,6 +35,13 @@ public sealed partial class Markers
         return _around;
     }
 
+    /// <summary>In the picture a point that lies below a text shines through it, faintly enough that both can be read.</summary>
+    private bool Behind(MarkerView v)
+    {
+        double x = v.X - _width / 2, y = v.Y - _height / 2, r = _rem * 0.4;
+        return Stands(new Area(x - r, x + r, y - v.Up - 3 * _rem, y + r));
+    }
+
     private void PutCabin(MarkerView v, double x, double y, double opacity, bool edge, bool inFront, bool mute)
     {
         double w = _width, h = _height, r = _rem, mx = r * 2.2, my = r * 2.4, toX = x, toY = y;
@@ -62,11 +69,14 @@ public sealed partial class Markers
             v.Turn = Math.Atan2(toY - y, toX - x);
             if (side == MarkerEdge.Top) side = MarkerEdge.Bottom;
         }
-        v.Floor = low - y;
+        (v.ToX, v.ToY) = (toX, toY);
+        v.Veiled = false;
         v.Edge = side;
         v.X = x + w / 2;
         v.Y = y + h / 2;
         v.Quiet = mute;
+        // It stands in front of bright ground or clouds there, and not at the edge of the picture.
+        if (side != MarkerEdge.None && v.Target) opacity = Math.Max(opacity, 0.8);
         v.Opacity = MathX.Round(opacity * 20) / 20;
     }
 
@@ -78,7 +88,9 @@ public sealed partial class Markers
     {
         foreach (var v in _views)
         {
-            if (v.Edge == MarkerEdge.None && v.Opacity > 0 && !v.Quiet && v.Kind != "gauge") v.Quiet = Stands(CabinLabel(v));
+            if (v.Edge != MarkerEdge.None || v.Opacity <= 0 || v.Kind == "gauge") continue;
+            v.Veiled = v.Kind != "body" && !v.Below && Behind(v);
+            if (!v.Quiet) v.Quiet = Stands(CabinLabel(v));
         }
         _put.Clear();
         _put.AddRange(Around());
@@ -101,35 +113,60 @@ public sealed partial class Markers
         return above with { Top = top, Bottom = top + h };
     }
 
-    /// <summary>Looks for the nearest free height for a marker at an edge. If there is none, only its arrow stays.</summary>
+    /// <summary>
+    /// Looks for the nearest free place for a marker at an edge: above the dashboard rather beside the texts than over them, because there it still points
+    /// at what it means. If there is none, only its arrow stays.
+    /// </summary>
     private void Hold(MarkerView v)
     {
-        double r = _rem, half = _height / 2, x = v.X - _width / 2, y0 = v.Y - half, y = y0;
-        if (v.Edge is MarkerEdge.Bottom or MarkerEdge.Top)
+        double r = _rem, half = _height / 2, x = v.X - _width / 2, y = v.Y - half, best = double.MaxValue;
+        var along = v.Edge is MarkerEdge.Bottom or MarkerEdge.Top;
+        if (along) Inside(v, ref x);
+        double x0 = x, y0 = y = Math.Min(y, Low(v, x));
+        for (var k = 0; k < 70 && k * 0.5 < best; k++)
         {
-            // Its label is centred and stays in the picture.
-            var label = TouchLabel(v, v.Edge, x, y0);
-            var room = Math.Max(0, _width / 2 - (label.Right - label.Left) / 2 - 0.4 * r);
-            x = Math.Clamp(x, -room, room);
+            // From the lower edge they go up, from the upper one down, at the sides to where it is nearer.
+            var up = v.Edge switch { MarkerEdge.Bottom => -k, MarkerEdge.Top => k, _ => (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) };
+            var at = y0 + up * 0.5 * r;
+            if (k > 0 && (at < 2.4 * r - half || at > Low(v, x0))) continue;
+            if (!Free(TouchLabel(v, v.Edge, x0, at))) continue;
+            (best, x, y) = (k * 0.5, x0, at);
+            break;
         }
-        double low = Math.Min(Dashboard(x) - r, half - 2.4 * r), high = 2.4 * r - half;
-        if (v.Edge == MarkerEdge.Bottom) (y0, y) = (Math.Min(y0, low), Math.Min(y0, low));
-        // From the lower edge they go up, from the upper one down, at the sides to where it is nearer.
-        var found = false;
-        for (var k = 0; k < 70 && !found; k++)
+        for (var k = 1; along && k < 80 && Sideways * ((k + 1) / 2) < best; k++)
         {
-            y = v.Edge switch
-            {
-                MarkerEdge.Bottom => y0 - k * 0.5 * r,
-                MarkerEdge.Top => y0 + k * 0.5 * r,
-                _ => y0 + (k % 2 == 1 ? -1 : 1) * ((k + 1) / 2) * 0.5 * r,
-            };
-            found = (k == 0 || (y >= high && y <= low)) && Free(TouchLabel(v, v.Edge, x, y));
+            var at = x0 + (k % 2 == 1 == x0 >= 0 ? 1 : -1) * ((k + 1) / 2) * r;
+            var inside = at;
+            Inside(v, ref inside);
+            var height = v.Edge == MarkerEdge.Bottom ? Low(v, at) : y0;
+            var far = Sideways * ((k + 1) / 2) + Math.Abs(height - y0) / r;
+            if (far >= best || inside != at || !Free(TouchLabel(v, v.Edge, at, height))) continue;
+            (best, x, y) = (far, at, height);
         }
-        if (!found) (y, v.Quiet) = (y0, true);
+        if (best == double.MaxValue) v.Quiet = true;
         else _put.Add(TouchLabel(v, v.Edge, x, y));
+        if (v.Edge == MarkerEdge.Bottom) v.Turn = Math.Atan2(v.ToY - y, v.ToX - x);
         (x, y) = (x + _width / 2, y + half);
         if (!double.IsNaN(v.HeldX)) (x, y) = (v.HeldX + (x - v.HeldX) * 0.25, v.HeldY + (y - v.HeldY) * 0.25);
         (v.X, v.Y) = (x, y);
+    }
+
+    /// <summary>One step to the side counts as so much of one upwards.</summary>
+    private const double Sideways = 0.4;
+
+    /// <summary>The lowest place for a marker that is held there: its label must not lie on the dashboard or on the receiver either.</summary>
+    private double Low(MarkerView v, double x)
+    {
+        var label = TouchLabel(v, v.Edge, x, 0);
+        var under = Math.Min(Dashboard(label.Left), Dashboard(label.Right)) - label.Bottom + (v.Edge == MarkerEdge.Bottom ? 1.6 * _rem : 0);
+        return Math.Min(Math.Min(Dashboard(x) - _rem, under - 0.2 * _rem), _height / 2 - 2.4 * _rem);
+    }
+
+    /// <summary>A centred label stays in the picture.</summary>
+    private void Inside(MarkerView v, ref double x)
+    {
+        var label = TouchLabel(v, v.Edge, x, 0);
+        var room = Math.Max(0, _width / 2 - (label.Right - label.Left) / 2 - 0.4 * _rem);
+        x = Math.Clamp(x, -room, room);
     }
 }

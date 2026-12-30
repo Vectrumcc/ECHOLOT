@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Echolot.Core;
+using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
@@ -23,13 +24,19 @@ namespace Echolot.Game.Dev;
 /// leaning in held: the recorded picture behind the displays is then only moved and enlarged, which is right for the row of the displays
 /// and wrong for what is nearer or farther away. "place" has the words of setting up a post. The integrated displays run for some
 /// seconds before the picture, until nothing is new any more.
+/// What is said and asked on the windscreen: "asking" with two long lines and three prompts, "bright" the same in front of sunlit ice, "allfresh" with everything
+/// at once, "beam" while the beam works, "aside" and "down" with the head turned away, "film" with black bars.
+/// "cabincrew" is the pilot of a crew, "cabinmate" one on a folding seat: from there the recorded picture is only moved and wrong for everything but the displays.
 /// These states are not among the others when no names are given.
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "film"];
 
-    private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), "helmetbright", "helmetdark"];
+    /// <summary>In the cockpit with a crew.</summary>
+    private static readonly string[] CrewCabins = ["cabincrew", "cabinmate"];
+
+    private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), "helmetbright", "helmetdark", .. CrewCabins];
 
     /// <summary>"classic" or "integrated"; the states of old belong to the classic displays.</summary>
     internal string Displays { get; set; } = "classic";
@@ -66,6 +73,11 @@ public partial class HudLab
             var tall = size.Y * _k;
             var wide = tall * _picture.GetWidth() / _picture.GetHeight();
             var place = new Rect2((size.X - wide) / 2, (size.Y - tall) / 2, wide, tall);
+            if (_lean() is { Offset.Length: < 1e-6 } turned)
+            {
+                DrawTurned(size, turned.Turn, tall);
+                return;
+            }
             if (_lean() is { } lean)
             {
                 // As if everything lay in the plane of the displays.
@@ -75,6 +87,28 @@ public partial class HudLab
                 place = new Rect2(to.Position + (place.Position - from.Position) * k, place.Size * k);
             }
             DrawTextureRect(_picture, place, false);
+        }
+
+        /// <summary>From the same place in another direction the picture is right, except for what it does not reach.</summary>
+        private void DrawTurned(Vector2 size, in DQuat turn, float tall)
+        {
+            const int Wide = 48, High = 27;
+            var way = turn.Inverse() * CabinCamera.Rest;
+            var scale = tall / 2 / Math.Tan(31 * Math.PI / 180);
+            double half = Math.Tan(31 * Math.PI / 180), side = half * _picture.GetWidth() / _picture.GetHeight();
+            Span<Vector2> points = stackalloc Vector2[4], uvs = stackalloc Vector2[4];
+            for (var n = 0; n < Wide * High; n++)
+            {
+                var seen = true;
+                for (var c = 0; c < 4 && seen; c++)
+                {
+                    float u = (n % Wide + (c is 1 or 2 ? 1 : 0)) / (float)Wide, v = (n / Wide + (c >= 2 ? 1 : 0)) / (float)High;
+                    var p = new DVec3((2 * u - 1) * side, (1 - 2 * v) * half, -1).Rotate(way);
+                    seen = p.Z < -0.1;
+                    (points[c], uvs[c]) = (new Vector2((float)(size.X / 2 - p.X / p.Z * scale), (float)(size.Y / 2 + p.Y / p.Z * scale)), new Vector2(u, v));
+                }
+                if (seen) DrawPolygon(points, [Colors.White], uvs, _picture);
+            }
         }
 
         private static Rect2 Row(Func<DVec3, DVec3> project)
@@ -90,6 +124,20 @@ public partial class HudLab
                 }
             }
             return box;
+        }
+    }
+
+    /// <summary>Sunlit ice up to the horizon in the middle window: the brightest thing that a text can stand in front of.</summary>
+    private sealed partial class Ice(double fov) : Control
+    {
+        public override void _Draw()
+        {
+            var size = GetViewportRect().Size;
+            var glass = new Windscreen();
+            glass.See(CabinCamera.At(new CabinView(size.X, size.Y, fov, default)));
+            double top = size.Y * 0.4, low = glass.Dashboard(size.X / 2);
+            Vector2 At(int side, double y) => new((float)glass.Frame(side, true, y), (float)y);
+            DrawPolygon([At(-1, top), At(1, top), At(1, low), At(-1, low)], [new Color("e4ebee"), new Color("e4ebee"), new Color("f4f3ee"), new Color("f4f3ee")]);
         }
     }
 
@@ -117,11 +165,12 @@ public partial class HudLab
     }
 
     private DVec3 _restPos;
+    private bool _turned;
 
-    /// <summary>How the camera stands to the ship while somebody leans in, or null.</summary>
+    /// <summary>How the camera stands to the ship while somebody leans in or looks elsewhere, or null.</summary>
     private (DVec3 Offset, DQuat Turn, double Fov)? Leaning()
     {
-        if (_ui.LeanIn.Drawn is not { } seen) return null;
+        if (_ui.LeanIn.Drawn is not { } seen) return _turned ? (default, g.Ship.Quat.Inverse() * g.View.Quat, g.View.Fov) : null;
         var back = g.Ship.Quat.Inverse();
         return ((seen.Pos - _restPos).Rotate(back), back * seen.Quat, seen.Fov);
     }
@@ -263,6 +312,53 @@ public partial class HudLab
         }
     }
 
+    /// <summary>The head looks a little down at the desk, as the view of the ship makes it look in the game.</summary>
+    private sealed class Nodding(GameCore g) : IGameSystem
+    {
+        public string Name => "nodding";
+        public void Update(double dt) => g.View.Quat = g.View.Quat * CabinCamera.Rest;
+    }
+
+    private void CrewCabin(string state)
+    {
+        Board();
+        g.Settings.Fov = Fov > 0 ? Fov : g.Settings.Fov;
+        var flight = g.Get<Flight>("flight")!;
+        flight.Cam = "cockpit";
+        if (state == "cabinmate")
+        {
+            Crew.LeaveSeat();
+            Frames(5);
+            _friends[0].Crew!.TakeSeat();
+            Frames(60);
+            // Not at the head that is free, but in the cabin.
+            Crew.Heads.Seat(true);
+            Frames(30);
+        }
+        g.Add(new Nodding(g));
+        _panel = new CockpitPanel(g, false, g.Settings.Fov, _power, _ui.News, FromSeat);
+        _back.AddChild(new Photo("cockpit_orbit", g.Settings.Fov, FromSeat));
+        _back.AddChild(_panel);
+        var (goal, hint) = (Loc.L("Fliege zum Mond", "Fly to the Moon"), Loc.L("M  Systemkarte öffnen, Ziel wählen. Danach T  Reiseflug.", "M  Open the system map, choose a destination. Then T  cruise."));
+        Ui.Objective(goal, hint);
+        g.Events.Emit("objective", new ObjectiveChange(goal, hint));
+        Ui.Subtitle("falk", Loc.L("Seit elf Tagen hört unser Teleskop etwas, das nicht hineingehört. Einen Rhythmus.", "For eleven days our telescope has been hearing something that does not belong. A rhythm."), 60);
+        ((CrewHud)g.Crew!.Ui).Vote(new CrewVote("skip", 1, 2, "Enter"));
+        Ui.Prompt("t", Loc.L("Messen: Mond", "Scan: Moon"), new PromptOpts("R", 0.6));
+        Ui.Notify(Loc.L("Harter Aufprall droht", "Hard impact ahead"), "warn");
+        _friends[1].Crew!.Pings.Phrase(3);
+        Frames(20);
+
+        (DVec3 Offset, DQuat Turn, double Fov)? FromSeat()
+        {
+            var back = g.Ship.Quat.Inverse();
+            var seen = g.Drawn;
+            var offset = (seen.Pos - g.Ship.Pos).Rotate(back) - flight.Eye;
+            // The pilot at rest sees what was recorded.
+            return offset.Length < 0.01 ? null : (offset, back * seen.Quat, seen.Fov);
+        }
+    }
+
     private void DisplayState(string state)
     {
         if (state.StartsWith("helmet", StringComparison.Ordinal))
@@ -276,7 +372,8 @@ public partial class HudLab
         var situation = state[5..];
         g.Settings.Fov = Fov > 0 ? Fov : g.Settings.Fov;
         _power = situation == "test" ? 0.5 : 1;
-        var picture = situation is "landing" or "warn" ? "cockpit_moon" : "cockpit_orbit";
+        _turned = situation is "aside" or "down";
+        var picture = situation is "landing" or "warn" or "asking" or "bright" or "allfresh" or "down" ? "cockpit_moon" : "cockpit_orbit";
         g.Get<Flight>("flight")!.Cam = "cockpit";
         g.Add(new Logbook(g));
         _story = g.Add(new StorySystem(g));
@@ -292,6 +389,7 @@ public partial class HudLab
         else
         {
             _back.AddChild(new Photo(picture, g.Settings.Fov, Leaning));
+            if (situation == "bright") _back.AddChild(new Ice(g.Settings.Fov));
             _back.AddChild(_panel);
         }
         Situation(situation);
@@ -389,6 +487,38 @@ public partial class HudLab
                 g.Add(new Sampler(At(0, 0, 160), At(-9, 7, 150)));
                 Goal(L("Sammle eine Probe im Eis", "Collect a sample in the ice"), L("R  auf das Eis halten   ·   T  Automatik zielt", "R  hold on the ice   ·   T  autopilot aims"));
                 Ui.Subtitle("lot", L("Es werden weniger. Gleich sind wir durch.", "There are fewer of them now. We're nearly through."), 9);
+                break;
+            case "asking" or "bright" or "aside" or "down" or "allfresh" or "film":
+                Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));
+                Ui.Subtitle("falk", L("Seit elf Tagen hört unser Teleskop etwas, das nicht hineingehört. Einen Rhythmus.", "For eleven days our telescope has been hearing something that does not belong. A rhythm."), 60);
+                s.Vel = up * -1.6 + ahead * 2.1;
+                (s.Speed, s.HSpeed, s.VSpeed, s.ThrLift) = (2.6, 2.1, -1.6, 0.4);
+                if (name == "film")
+                {
+                    Ui.Letterbox(true);
+                    Ui.Hud(false);
+                    break;
+                }
+                Ui.Prompt("b", L("B  Landeautomatik", "B  Autoland"));
+                Ui.Prompt("t", L("Messen: Mond", "Scan: Moon"), new PromptOpts("R", 0.6));
+                Ui.Prompt("n", L("Horcher einschalten", "Switch on the Listener"), new PromptOpts("N"));
+                Mark("goal", At(14, -9, 160), L("Station Daedalus", "Daedalus station"), "goal");
+                if (name == "aside") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitY, 1.2) * CabinCamera.Rest;
+                if (name == "down") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -0.34) * DQuat.FromAxisAngle(DVec3.UnitX, -CabinView.Nod * 0.32);
+                if (name != "allfresh") break;
+                (s.Fuel, s.Gear, s.GearTarget) = (0.17, 0, 0);
+                s.Warnings.AddRange(["TREIBSTOFF", "SINKRATE", "FAHRWERK"]);
+                Ui.Notify(L("Harter Aufprall droht", "Hard impact ahead"), "warn");
+                Ui.Notify(L("Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "No way back? F  hold: LOT steers the suit to the ship."));
+                Mark("goal", At(6, -48, 160), L("Station Daedalus", "Daedalus station"), "goal");
+                Mark("ship", At(-14, -60, 160), "Kormoran", "ship");
+                Mark("poi", At(-20, -13, 160), L("Empfänger", "Receiver"), "target");
+                break;
+            case "beam":
+                g.Add(new Sampler(At(0, 0, 160), At(-9, 7, 150)));
+                Goal(L("Sammle eine Probe im Eis", "Collect a sample in the ice"), L("R  auf das Eis halten   ·   T  Automatik zielt", "R  hold on the ice   ·   T  autopilot aims"));
+                Ui.Subtitle("lot", L("Es werden weniger. Gleich sind wir durch, dann haben wir genug für die Analyse.", "There are fewer of them now. We're nearly through, then we have enough to analyse."), 60);
+                Ui.Prompt("t", L("Automatik zielt", "Autopilot aims"), new PromptOpts("T"));
                 break;
             case "long":
                 Goal(L("Setze den Empfänger zwischen den Spalten von Conamara Chaos auf festes Eis", "Set up the receiver on firm ice between the crevasses of Conamara Chaos"),

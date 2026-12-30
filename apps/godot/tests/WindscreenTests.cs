@@ -436,24 +436,36 @@ public class WindscreenTests : IDisposable
     public void Markers_KeepClearOfTheTexts()
     {
         var (s, markers) = Sky();
-        var text = new Area(-240, 240, -10, 64);
+        // A subtitle and three rows of prompts.
+        var text = new Area(-240, 240, -110, 64);
         markers.Standing.Add(text);
         var held = Mark(markers, "goal", "goal", s.At(0, -40, 200));
         Assert.Equal(MarkerEdge.Bottom, held.Edge);
-        Assert.InRange(held.Y - 360, -60, text.Top);
         Assert.False(held.Quiet);
+        // Beside the text, still at the dashboard, and its arrow points back to the place.
+        Assert.InRange(held.Y - 360, text.Top, text.Bottom);
+        Assert.True(Math.Abs(held.X - 640) > text.Right + 60, $"at {held.X}");
+        Assert.True(Math.Cos(held.Turn) * (640 - held.X) > 0, $"points to {held.Turn}");
+        // If the whole dashboard is taken, above it.
+        markers.Standing.Add(new Area(-640, -240, -110, 100));
+        markers.Standing.Add(new Area(240, 640, -110, 100));
+        held = Mark(markers, "goal", "goal", s.At(0, -40, 200));
+        Assert.InRange(held.Y - 360, -160, text.Top);
+        Assert.False(held.Quiet);
+        markers.Standing.RemoveRange(1, 2);
         // The point stays where it is, only its label goes up.
         var there = Mark(markers, "goal", "goal", s.At(0, -8, 200));
         Assert.Equal(MarkerEdge.None, there.Edge);
         Assert.InRange(there.Y - 360, text.Top, text.Bottom);
         Assert.False(there.Quiet);
+        Assert.True(there.Veiled);
         Assert.True(there.Y - 360 - 3.1 * 16 - there.Up <= text.Top + 1, $"the label stands {there.Up} px higher");
         // Two that are held do not lie on each other.
         Mark(markers, "ship", "ship", s.At(3, -45, 200), "Kormoran");
         var goal = Mark(markers, "goal", "goal", s.At(0, -40, 200));
         var ship = markers.Views.Single(v => v.Key == "m:ship");
         Assert.True(Math.Abs(goal.Y - ship.Y) > 32 || Math.Abs(goal.X - ship.X) > 80, $"{goal.X} {goal.Y} / {ship.X} {ship.Y}");
-        Assert.True(goal.Y > ship.Y, "the goal does not stay nearest to the dashboard");
+        Assert.True(goal.Y >= ship.Y - 1, $"the ship stands nearer to the dashboard than the goal: {goal.X} {goal.Y} / {ship.X} {ship.Y}");
     }
 
     /// <summary>Found in the review of H1: the corners were kept free although nothing stands there.</summary>

@@ -13,6 +13,9 @@ public sealed partial class MarkersPart(Markers markers) : Part
     /// <summary>Without the ring that shows where the ship is flying: it belongs to the pilot.</summary>
     public bool HideFlight { get; set; }
 
+    /// <summary>In front of the windscreen: no dark patch behind the goal, but a stronger glow around the letters.</summary>
+    public bool OnGlass { get; set; }
+
     public override void _Ready() => AddChild(_ring);
 
     protected override void Arrange()
@@ -48,7 +51,7 @@ public sealed partial class MarkersPart(Markers markers) : Part
                 _nodes.Add(node);
             }
         }
-        foreach (var node in _nodes) node.Follow(real);
+        foreach (var node in _nodes) node.Follow(real, OnGlass);
         _ring.Follow(markers);
         if (HideFlight) _ring.On = false;
     }
@@ -64,7 +67,7 @@ public sealed partial class MarkerNode(MarkerView view) : Control
     private string _nameText = "", _distanceText = "";
     private MarkerEdge _edge;
     private double _up, _radius, _opacity = -1;
-    private bool _quiet, _target, _below;
+    private bool _quiet, _target, _below, _glass, _veiled;
     /// <summary>A mark of a player: a ring closes in on it when it is new.</summary>
     private float _fresh;
 
@@ -89,7 +92,7 @@ public sealed partial class MarkerNode(MarkerView view) : Control
         QueueRedraw();
     }
 
-    public void Follow(float real)
+    public void Follow(float real, bool glass)
     {
         var v = View;
         if (v.Opacity != _opacity)
@@ -114,8 +117,8 @@ public sealed partial class MarkerNode(MarkerView view) : Control
         var at = new Vector2(MathF.Round((float)v.X, 1), MathF.Round((float)v.Y, 1));
         if (at != Position) Position = at;
         if (v.Edge != MarkerEdge.None && Mathf.Abs(_arrow.Rotation - (float)v.Turn) > 0.004f) _arrow.Rotation = (float)v.Turn;
-        if (ReferenceEquals(v.Name, _nameText) && ReferenceEquals(v.Distance.Text, _distanceText) && v.Edge == _edge && v.Up == _up && v.Radius == _radius && v.Quiet == _quiet && v.Target == _target && v.Below == _below) return;
-        (_nameText, _distanceText, _edge, _up, _radius, _quiet, _target, _below) = (v.Name, v.Distance.Text, v.Edge, v.Up, v.Radius, v.Quiet, v.Target, v.Below);
+        if (ReferenceEquals(v.Name, _nameText) && ReferenceEquals(v.Distance.Text, _distanceText) && v.Edge == _edge && v.Up == _up && v.Radius == _radius && v.Quiet == _quiet && v.Target == _target && v.Below == _below && glass == _glass && v.Veiled == _veiled) return;
+        (_nameText, _distanceText, _edge, _up, _radius, _quiet, _target, _below, _glass, _veiled) = (v.Name, v.Distance.Text, v.Edge, v.Up, v.Radius, v.Quiet, v.Target, v.Below, glass, v.Veiled);
         _arrow.Visible = _edge != MarkerEdge.None;
         if (View.Kind == "body") _arrow.Color = _target ? Style.Sig : Style.Ink;
         QueueRedraw();
@@ -162,8 +165,8 @@ public sealed partial class MarkerNode(MarkerView view) : Control
         var length = 2.9f * r + (float)_up;
         var line = _m.Line;
         var top = _below ? 0 : -length;
-        DrawRect(new Rect2(-line / 2 - 1, top, line + 2, length), new Color(0, 0, 0, 0.22f));
-        DrawRect(new Rect2(-line / 2, top, line, length), new Color(color, 0.8f));
+        if (!_veiled) DrawRect(new Rect2(-line / 2 - 1, top, line + 2, length), new Color(0, 0, 0, 0.22f));
+        DrawRect(new Rect2(-line / 2, top, line, length), new Color(color, _veiled ? 0.4f : 0.8f));
         if (View.Kind == "crew")
         {
             DrawCircle(Vector2.Zero, 0.35f * r, new Color(Style.Shade, 0.45f));
@@ -187,13 +190,14 @@ public sealed partial class MarkerNode(MarkerView view) : Control
     private void Label(float x, float top, float align)
     {
         float name = _name.Width(_nameText), distance = Pen.NumberWidth(_distance, _distanceText), width = Mathf.Max(name, distance), r = _m.Rem;
-        if (View.Kind == "goal")
+        if (View.Kind == "goal" && !_glass)
         {
             // Can be read in front of bright ice as well.
             DrawStyleBox(Back(r), new Rect2(x - align * width, top, width, NameHeight + DistanceHeight).Grow(0.15f * r));
         }
-        Pen.Text(this, _name, Mathf.Round(x - align * name), _name.Baseline(top, NameHeight), _nameText, View.Kind == "goal" ? Style.GoalInk : Style.Ink, Halo.Marker);
-        if (_distanceText.Length > 0) Pen.Number(this, _distance, Mathf.Round(x - align * distance), _distance.Baseline(top + NameHeight, DistanceHeight), _distanceText, Style.DimHud, Halo.Marker);
+        var halo = _glass ? Halo.Glass : Halo.Marker;
+        Pen.Text(this, _name, Mathf.Round(x - align * name), _name.Baseline(top, NameHeight), _nameText, View.Kind == "goal" ? Style.GoalInk : Style.Ink, halo);
+        if (_distanceText.Length > 0) Pen.Number(this, _distance, Mathf.Round(x - align * distance), _distance.Baseline(top + NameHeight, DistanceHeight), _distanceText, Style.DimHud, halo);
     }
 
     private static StyleBoxFlat? _back;

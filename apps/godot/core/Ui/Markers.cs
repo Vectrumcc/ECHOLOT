@@ -17,6 +17,8 @@ public sealed class MarkerView
     internal bool? Beneath;
     /// <summary>In the cockpit: where it was held in the last frame, px; not a number if it was not.</summary>
     internal double HeldX = double.NaN, HeldY = double.NaN;
+    /// <summary>In the cockpit: where the point really is, px from the middle of the picture.</summary>
+    internal double ToX, ToY;
 
     /// <summary>"m:" and the id for a marker of the game, "b:" and the body, or "p:nav" for the destination.</summary>
     public string Key { get; internal init; } = "";
@@ -56,8 +58,8 @@ public sealed class MarkerView
     public bool Titled { get; internal set; }
     /// <summary>Without its label.</summary>
     public bool Quiet { get; internal set; }
-    /// <summary>In the cockpit: so far below the point the dashboard begins, px. A ring ends there.</summary>
-    public double Floor { get; internal set; } = double.PositiveInfinity;
+    /// <summary>In the cockpit: a text on the windscreen lies in front of it.</summary>
+    public bool Veiled { get; internal set; }
 }
 
 /// <summary>
@@ -204,7 +206,6 @@ public sealed partial class Markers
             PutCabin(v, x, y, opacity, edge, inFront, mute);
             return;
         }
-        v.Floor = double.PositiveInfinity;
         double w = _width, h = _height, r = _rem, mx = r * 2.2, my = r * 2.4;
         var side = MarkerEdge.None;
         if (edge && (!inFront || Math.Abs(x) > w / 2 - mx || Math.Abs(y) > h / 2 - my))

@@ -117,6 +117,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _ice = new IceReadout(g);
         News = new CabinNews(g, State, _readouts, _ice, _places);
         g.PictureCamera = LeanIn = new CabinLean(g, _places);
+        Glass = new CabinGlass(g, _places, LeanIn);
         _markersPart = new MarkersPart(_markers);
         _speed = new SpeedPart(_readouts);
         _horizon = new HorizonPart(_readouts);
@@ -636,6 +637,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var real = (float)_real;
         State.Late();
         _places.Update(_m.Width, _m.Height, PictureSize.Share(g.Settings), _m.Touch, State.Boxed);
+        StandOnGlass();
         if (_m.Touch) _hints.Set(g.Input.OnPad ? HintWay.Pad : HintWay.Touch, AtHead ? "head" : g.Mode, g.Settings.LeftHanded, Touch.AskedAction);
         var visible = State.HudShown;
         _hudAlpha = Mathf.Clamp(_hudAlpha + (visible ? real : -real) / HudFade, 0, 1);
@@ -651,6 +653,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
             _cover.Refresh(crew, real);
             if (!_m.Touch) MeasureCrew(visible);
         }
+        MeasureCabin(visible);
         ShowTouch(real);
         foreach (var part in _parts) part.Tick(real);
         _wasCabin = _places.Cabin;
@@ -687,7 +690,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>Leaning in to the displays of the ship.</summary>
     internal CabinLean LeanIn { get; }
     /// <summary>It is drawn by the parts of this class, over the picture; otherwise a display of the ship or the helmet has it.</summary>
-    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass || News.OnGlass(item);
+    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass || (News.OnGlass(item) && !AtDisplays);
     /// <summary>What is over now leaves the picture softly, because the pilot looks on. After a cut, and with the classic displays, it is gone at once.</summary>
     private bool Softly => _places.Cabin && _wasCabin;
     private bool _wasCabin;
@@ -717,7 +720,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>Upper edge of the Listener below the notes.</summary>
     private float? ListenerTop => g.Crew is null ? null : Mathf.Max(0.42f * _m.Height, NotesStand ? _notes.Bottom + 0.032f * _m.Height : 0);
 
-    private float PromptBottom => g.Crew is not null && State.Talking && Duel ? 11.6f * _m.Rem : g.Crew is not null && TripStands && State.Talking ? 17 * _m.Rem
+    private float PromptBottom => Glass.On ? _m.Height - GlassTop : g.Crew is not null && State.Talking && Duel ? 11.6f * _m.Rem : g.Crew is not null && TripStands && State.Talking ? 17 * _m.Rem
         : (float)HudLayout.PromptBottom(_m.Height, _m.Rem, State.Boxed, LandingAid, State.Talking, Duel);
 
     private void ShowCrew(CrewHud crew)
@@ -733,6 +736,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (g.Crew.Pings is Pings pings)
         {
             _wheel.Refresh(pings);
+            _phrase.Glass = Glass.On;
             _phrase.Refresh(pings, _m.Touch ? (float)Plan.Actions.Y : _prompts.On ? _prompts.Extent.Top : _m.Height - PromptBottom, _m.Touch && _side.On ? _side.Extent.End.X : 0, _m.Touch && !Plan.LeftHanded ? (float)Plan.Buttons.X : _m.Width);
         }
         if (g.Crew.Help is Help help) _down.Refresh(help);
@@ -792,6 +796,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _goal.Refresh((_m.Touch && State.Boxed) || !Shows(HudItem.Objective) ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
         if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
         _prompts.Refresh(State, PromptBottom, real);
+        StandWarnings();
         if (Softly && (_readouts.Warnings.Count == 0 || !Shows(HudItem.Warnings))) _warnings.Leave();
         if (Shows(HudItem.Warnings)) _warnings.Refresh(_readouts, real);
         else _warnings.On = false;
@@ -836,7 +841,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (crew is not null)
         {
             _count.Refresh(crew);
-            if (!_m.Touch) _notes.Down = (hud && _strip.On ? _strip.Tall : 0) + 0.5f * _m.Rem;
+            if (!_m.Touch) _notes.Down = Glass.Cabin && Glass.Notes.Right < _strip.Left && _places.Of(HudItem.Notes) == HudPlace.Display ? 0 : (hud && _strip.On ? _strip.Tall : 0) + 0.5f * _m.Rem;
             _subtitle.Crewed = true;
         }
         if (_film.Visible == State.Covered) _film.Visible = !State.Covered;
@@ -844,13 +849,15 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var notes = crew is null ? !State.Covered : !(State.TitleShown && State.TitleIsSentence) && TopScreen is not (RollScreen or PhotoScreen);
         // An open drawer would lie below them, with the button that closes it.
         notes &= Touch.Panel.W <= 0 && Shows(HudItem.Notes);
-        if (_notes.Visible != notes) _notes.Visible = notes;
+        var leaning = AtDisplays && !Shows(HudItem.Notes);
+        if (leaning) _notes.Leave();
+        else if (_notes.Visible != notes) _notes.Visible = notes;
         // On an open page there is room at the lower right.
         _notes.Low = crew is not null && State.MenuOpen;
         _bars.Refresh(State.Boxed, real);
         _title.Refresh(State, (float)HudLayout.TitleBottom(_m.Height, State.Talking), real);
-        _notes.Refresh(State, _places.Of(HudItem.Notes) != HudPlace.Display);
+        if (!leaning) _notes.Refresh(State, _places.Of(HudItem.Notes) != HudPlace.Display);
         if (_m.Touch) ShowColumn(hud, crew);
-        _subtitle.Refresh(State, _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && TripStands, LandingAid));
+        _subtitle.Refresh(State, Glass.On ? _m.Height - (float)Glass.Bottom : _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && TripStands, LandingAid));
     }
 }

@@ -121,7 +121,7 @@ public partial class HudLab : Node
         _hub = null;
         (_panel, _power, _placing) = (null, 1, null);
         _friends.Clear();
-        var crew = CrewStates.Contains(state);
+        var crew = CrewStates.Contains(state) || CrewCabins.Contains(state);
         _nav = new TravelTarget("moon", "daedalus");
         _log.Clear();
         _fingers.Clear();
@@ -188,6 +188,11 @@ public partial class HudLab : Node
         {
             if (state.StartsWith("crew", StringComparison.Ordinal)) Board();
             CrewState(state);
+            return;
+        }
+        if (CrewCabins.Contains(state))
+        {
+            CrewCabin(state);
             return;
         }
         if (TouchOnly.Contains(state))
@@ -498,6 +503,7 @@ public partial class HudLab : Node
         {
             // With a crew all systems have to run, or nobody would hear of anybody.
             CrewFrame(real);
+            _panel?.Step(real, _listening);
             g.Step(real);
             _back.Follow();
             return;
