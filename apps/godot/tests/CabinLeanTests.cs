@@ -45,7 +45,7 @@ public class CabinLeanTests
             for (var t = 0.0; t < seconds - 1e-9; t += Dt)
             {
                 if (Rewritten) Write();
-                Lean.Update(Dt);
+                Lean.Move(Dt);
                 Look();
             }
             return this;
@@ -123,22 +123,101 @@ public class CabinLeanTests
         Assert.True(s.Untouched);
     }
 
+    /// <summary>Records what it is given to see.</summary>
+    private sealed class Eyes(GameCore g, string name) : IGameSystem
+    {
+        public string Name => name;
+        public readonly List<(DVec3 Pos, DQuat Quat, double Fov)> InUpdate = [], InLate = [];
+        public void Update(double dt) => InUpdate.Add((g.View.Pos, g.View.Quat, g.View.Fov));
+        public void Late(double dt) => InLate.Add((g.View.Pos, g.View.Quat, g.View.Fov));
+    }
+
+    /// <summary>The camera of the picture, taken when the renderer takes it.</summary>
+    private sealed class Picture(GameCore g) : IFrameHost
+    {
+        public readonly List<DVec3> At = [];
+        public void CameraFixed(double real)
+        {
+            Assert.Equal(g.World.Camera, g.View.Pos);
+            At.Add(g.View.Pos);
+        }
+        public void FrameDone(double real) => Assert.Equal(At[^1], g.View.Pos);
+    }
+
+    /// <summary>These stages fill their numbers while the card draws, and by then the head is at rest again.</summary>
+    [Fact]
+    public void TheStagesBehindThePicture_AskForTheViewThatWasDrawn()
+    {
+        var files = Directory.GetFiles(Golden.PathOf("game", "Render", "Post"), "*.cs");
+        Assert.Contains(files, f => File.ReadAllText(f).Contains("g.Drawn."));
+        Assert.All(files, f => Assert.DoesNotContain("g.View", File.ReadAllText(f)));
+    }
+
+    /// <summary>In the whole frame of the game: systems in front of the flight, those behind it and the tasks of the story see the head at rest, only the picture is leaned.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NobodyInTheGame_SeesTheLeanedView(bool paused)
+    {
+        var g = new GameCore(new MemoryStorage(), 1);
+        var before = g.Add(new Eyes(g, "before"));
+        var flight = g.Add(new Flight(g));
+        var after = g.Add(new Eyes(g, "after"));
+        g.SetMode("flight");
+        flight.Cam = "cockpit";
+        g.Ship.Pos = new DVec3(0, 0, 7e6);
+        var picture = new Picture(g);
+        g.Host = picture;
+        var places = new HudPlaces(g, new HudSources { Power = () => 1 });
+        var lean = new CabinLean(g, places);
+        g.PictureCamera = lean;
+        var told = new List<(DVec3 Pos, DQuat Quat, double Fov)>();
+        for (var i = 0; i < 3; i++) g.Step(Dt);
+        g.Input.Virtual["lean"] = 1;
+        for (var i = 0; i < 60; i++)
+        {
+            places.Update(1280, 720, 1, false, false);
+            g.Paused = paused && i > 30;
+            // Whatever a scene of the story waits for goes on here.
+            g.Tasks.Post(() => told.Add((g.View.Pos, g.View.Quat, g.View.Fov)));
+            g.Step(Dt);
+            foreach (var (who, view) in (List<(string, (DVec3 Pos, DQuat Quat, double Fov))>)[("in front of the flight", before.InUpdate[^1]), ("behind it", after.InUpdate[^1]), ("the story", told[^1])])
+            {
+                Assert.True(view.Pos.DistanceTo(after.InUpdate[0].Pos) < 0.02 && view.Quat.AngleTo(after.InUpdate[0].Quat) < 0.02 && view.Fov == g.Settings.Fov, $"frame {i}: {who} sees the leaned view");
+            }
+            Assert.Equal(after.InUpdate[^1], (g.View.Pos, g.View.Quat, g.View.Fov));
+        }
+        Assert.Equal(1, lean.Amount);
+        Assert.InRange(picture.At[^1].DistanceTo(after.InUpdate[^1].Pos), 0.1, 0.6);
+        Assert.Equal(picture.At[^1], after.InLate[^1].Pos);
+        // The card draws after the frame, when the view is back.
+        Assert.Equal(after.InLate[^1], (g.Drawn.Pos, g.Drawn.Quat, g.Drawn.Fov));
+        g.Input.Virtual.Clear();
+        g.Paused = false;
+        for (var i = 0; i < 30; i++) g.Step(Dt);
+        Assert.Same(g.View, g.Drawn);
+    }
+
     [Theory]
     [InlineData("outside")]
     [InlineData("on foot")]
     [InlineData("classic")]
     [InlineData("film")]
+    [InlineData("sensor head")]
     public void OnlyInTheCabin_AndOnlyWithIntegratedDisplays(string where)
     {
         var s = new Seat();
+        var crew = where == "sensor head" ? new FakeCrew(s.G, 3, 1) : null;
         s.Hold(true).Run(0.5);
+        Assert.False(s.Untouched);
+        if (crew is not null) crew[1].Station = Station.Mast;
         if (where == "outside") s.Flight.Cam = "chase";
         if (where == "on foot") s.G.SetMode("eva");
         if (where == "classic") s.G.Settings.Displays = "classic";
         if (where == "film") s.Places.Update(1280, 720, 1, false, true);
         // The camera outside must not be moved even in the frame of the cut.
         s.Write();
-        s.Lean.Update(Dt);
+        s.Lean.Move(Dt);
         Assert.True(s.Untouched, where);
         if (where == "film") return;
         s.Look();
@@ -184,7 +263,7 @@ public class CabinLeanTests
         for (var i = 0; i < 30; i++)
         {
             (g.View.Pos, g.View.Quat, g.View.Fov) = (rest, g.Ship.Quat, 62);
-            lean.Update(Dt);
+            lean.Move(Dt);
         }
         var eye = CabinCrew.Seats[seat].Eye + (g.View.Pos - rest).Rotate(g.Ship.Quat.Inverse());
         Assert.InRange(eye.Z, -0.35, 0.3);
@@ -244,9 +323,9 @@ public class CabinLeanTests
         s.Hold(false).Run(0.1);
         s.G.Settings.Fov = 71;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        s.Lean.Update(Dt);
+        s.Lean.Move(Dt);
         s.Look();
-        s.Lean.Update(Dt);
+        s.Lean.Move(Dt);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 

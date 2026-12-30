@@ -8,10 +8,10 @@ namespace Echolot.Core.Ui;
 /// Nothing else notices, neither the eyes of the ship nor the others of a crew, and without the key the view is not touched.
 /// </summary>
 /// <remarks>
-/// The interface updates it last: aiming, scanning and the story read the view in the same frame, and all of them see the head
-/// at rest. In a crew the seat has been taken by then, too.
+/// The game moves it between the last Update and the picture, and takes it back when the picture is done: aiming, scanning, the
+/// guide and the story see the head at rest. Only what is drawn sees the camera of the picture: every Late, and the renderer.
 /// </remarks>
-public sealed class CabinLean(GameCore g, HudPlaces places)
+public sealed class CabinLean(GameCore g, HudPlaces places) : IPictureCamera
 {
     /// <summary>Seconds from rest to the displays, and back.</summary>
     public const double Time = 0.35;
@@ -26,6 +26,10 @@ public sealed class CabinLean(GameCore g, HudPlaces places)
     private double _restFov, _fov;
     private bool _written;
 
+    private readonly ViewState _drawn = new();
+
+    public ViewState? Drawn => _way > 0 ? _drawn : null;
+
     /// <summary>0 = at rest … 1 = at the displays.</summary>
     public double Amount { get; private set; }
 
@@ -33,14 +37,20 @@ public sealed class CabinLean(GameCore g, HudPlaces places)
     private bool Inside => !places.Film && !g.Settings.ClassicDisplays && g.Mode is ("flight" or "cruise")
         && g.Get<Flight>("flight")?.Cam == "cockpit" && g.Crew?.Heads.On != true;
 
-    /// <summary>Once per frame, when everybody else has read the view.</summary>
-    /// <param name="real">Seconds.</param>
-    public void Update(double real)
+    /// <summary>Gives the head at rest back, unless somebody else has written the view since.</summary>
+    public void Rest()
     {
         var v = g.View;
-        // In a pause nobody writes the view anew: then the last step is taken back first.
         if (_written && v.Pos == _pos && v.Quat == _quat && v.Fov == _fov) (v.Pos, v.Quat, v.Fov) = (_restPos, _restQuat, _restFov);
         _written = false;
+    }
+
+    /// <param name="real">Seconds.</param>
+    public void Move(double real)
+    {
+        // A frame that broke off has left it moved.
+        Rest();
+        var v = g.View;
         // When the displays lose their power the head goes back by itself.
         var held = places.Cabin && g.Input.Held("lean") > 0;
         _way = Inside ? MathX.Clamp(_way + (held ? real : -real) / Time, 0, 1) : 0;
@@ -56,6 +66,8 @@ public sealed class CabinLean(GameCore g, HudPlaces places)
         _quat = v.Quat = v.Quat.Slerp(g.Ship.Quat * _pose.Turn, Amount);
         _fov = v.Fov = v.Fov + (_pose.Fov - v.Fov) * Amount;
         _written = true;
+        (_drawn.Pos, _drawn.Quat, _drawn.Fov, _drawn.Near) = (v.Pos, v.Quat, v.Fov, v.Near);
+        (_drawn.Focus, _drawn.FocusOn, _drawn.FineShadows) = (v.Focus, v.FocusOn, v.FineShadows);
     }
 
     /// <summary>

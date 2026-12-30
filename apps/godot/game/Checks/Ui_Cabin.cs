@@ -109,10 +109,11 @@ public sealed class Ui_Cabin : Check
             var (pos, quat, fov) = (g.View.Pos, g.View.Quat, g.View.Fov);
             g.Input.KeyDown("KeyY");
             bench.Frames(20);
-            Expect(g.View.Pos != pos == (displays == "integrated"), $"{size} {displays}: leaning in moves the camera, or not");
+            Expect(g.Drawn.Pos != pos == (displays == "integrated"), $"{size} {displays}: leaning in moves the camera, or not");
+            Expect((g.View.Pos, g.View.Quat, g.View.Fov) == (pos, quat, fov), $"{size} {displays}: the game sees the camera of the picture");
             g.Input.KeyUp("KeyY");
             bench.Frames(20);
-            Expect((g.View.Pos, g.View.Quat, g.View.Fov) == (pos, quat, fov), $"{size} {displays}: the camera does not come back");
+            Expect(g.Drawn == g.View, $"{size} {displays}: the camera does not come back");
             bench.Lab.Set("controls");
             g = bench.Lab.Game;
             bench.Frames(10);

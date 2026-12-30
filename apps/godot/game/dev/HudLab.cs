@@ -505,7 +505,9 @@ public partial class HudLab : Node
         g.Input.BeginFrame(real);
         _panel?.Step(real, _listening);
         _ui.Step(g.Paused ? 0 : real, real);
+        _ui.LeanIn.Move(real);
         _ui.Late(0);
+        _ui.LeanIn.Rest();
         _back.Follow();
         g.Input.EndFrame();
         g.Tasks.Run();

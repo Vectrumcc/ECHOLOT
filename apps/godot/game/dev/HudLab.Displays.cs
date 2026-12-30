@@ -120,9 +120,9 @@ public partial class HudLab
     /// <summary>How the camera stands to the ship while somebody leans in, or null.</summary>
     private (DVec3 Offset, DQuat Turn, double Fov)? Leaning()
     {
-        if (_ui.LeanIn.Amount == 0) return null;
+        if (_ui.LeanIn.Drawn is not { } seen) return null;
         var back = g.Ship.Quat.Inverse();
-        return ((g.View.Pos - _restPos).Rotate(back), back * g.View.Quat, g.View.Fov);
+        return ((seen.Pos - _restPos).Rotate(back), back * seen.Quat, seen.Fov);
     }
 
     private static string Goldens(string file) => ProjectSettings.GlobalizePath("res://") + "../goldens/" + file;

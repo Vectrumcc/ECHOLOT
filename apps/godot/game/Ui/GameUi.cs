@@ -116,7 +116,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _places = new HudPlaces(g, _sources);
         _ice = new IceReadout(g);
         News = new CabinNews(g, State, _readouts, _ice, _places);
-        LeanIn = new CabinLean(g, _places);
+        g.PictureCamera = LeanIn = new CabinLean(g, _places);
         _markersPart = new MarkersPart(_markers);
         _speed = new SpeedPart(_readouts);
         _horizon = new HorizonPart(_readouts);
@@ -593,8 +593,6 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
-        // Nobody reads the view after this in the same frame.
-        LeanIn.Update(real);
     }
 
     private Writing? _writing;

@@ -43,11 +43,11 @@ public sealed class PostUniforms
 
     private void Rays(GameCore g, double aspect)
     {
-        var tan = Math.Tan(g.View.Fov * Math.PI / 360);
+        var tan = Math.Tan(g.Drawn.Fov * Math.PI / 360);
         // Rows of a Vulkan picture run downwards. This and Look are the only places that know it.
-        Set(Row.RayX, (DVec3.UnitX * (tan * aspect)).Rotate(g.View.Quat), 0);
-        Set(Row.RayY, (DVec3.UnitY * -tan).Rotate(g.View.Quat), 0);
-        Set(Row.RayZ, (-DVec3.UnitZ).Rotate(g.View.Quat), g.View.Near);
+        Set(Row.RayX, (DVec3.UnitX * (tan * aspect)).Rotate(g.Drawn.Quat), 0);
+        Set(Row.RayY, (DVec3.UnitY * -tan).Rotate(g.Drawn.Quat), 0);
+        Set(Row.RayZ, (-DVec3.UnitZ).Rotate(g.Drawn.Quat), g.Drawn.Near);
     }
 
     private void Air(GameCore g, Atmosphere air, double strength)
@@ -68,8 +68,8 @@ public sealed class PostUniforms
     private void Look(GameCore g, QualityTier tier, double aspect, double seconds)
     {
         var p = g.Pipeline;
-        var s = g.Light.SunDir.Rotate(g.View.Quat.Inverse());
-        var tan = Math.Tan(g.View.Fov * Math.PI / 360);
+        var s = g.Light.SunDir.Rotate(g.Drawn.Quat.Inverse());
+        var tan = Math.Tan(g.Drawn.Fov * Math.PI / 360);
         double x = s.X / (-s.Z * tan * aspect), y = s.Y / (-s.Z * tan);
         var onScreen = s.Z < 0 && Math.Abs(x) < 1.3 && Math.Abs(y) < 1.3;
         if (onScreen) Set(Row.SunS, x * 0.5 + 0.5, 0.5 - y * 0.5, p.SunVisible, p.FlareK);

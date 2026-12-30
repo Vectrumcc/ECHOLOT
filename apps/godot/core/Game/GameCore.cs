@@ -183,6 +183,11 @@ public class GameCore
         return body.R / Math.Sqrt(1 + s * s * (1 / (q * q) - 1));
     }
 
+    /// <summary>Moves the view for the picture alone; null = the picture is seen from where the player looks.</summary>
+    public IPictureCamera? PictureCamera { get; set; }
+    /// <summary>The view of the last picture. For what is calculated while the card draws, after the frame.</summary>
+    public ViewState Drawn => PictureCamera?.Drawn ?? View;
+
     /// <summary>One frame. real is the time since the last one, at most 0.1 s.</summary>
     public void Step(double real)
     {
@@ -196,11 +201,13 @@ public class GameCore
         // Whoever is hooked in during the frame (a crew) begins with the next one.
         var systems = _systems;
         foreach (var s in systems) s.Update(dt);
+        PictureCamera?.Move(real);
         World.Camera = View.Pos;
         if (World.Ref.Id == "sun") World.SunDir = (-View.Pos).Normalized();
         Host?.CameraFixed(real);
         foreach (var s in systems) s.Late(dt);
         Host?.FrameDone(real);
+        PictureCamera?.Rest();
         if (!Paused) Pipeline.AutoBias = Pipeline.ExposureBias;
         Input.EndFrame();
         Tasks.Run();

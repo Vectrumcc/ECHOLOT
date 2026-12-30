@@ -60,10 +60,10 @@ public sealed class PlumeStage(GameCore g, Plumes plumes) : IPostStage
     {
         // Io: the umbrella of Tvashtar reaches (0.2 + 2.25) · 360 km beyond the ground at most.
         var r = plumes.R + body switch { "enceladus" => 320e3, "io" => 2.45 * 360e3, _ => 11e3 };
-        var centre = (g.World.BodyPos(body) - g.World.Camera).Rotate(g.View.Quat.Inverse());
+        var centre = (g.World.BodyPos(body) - g.World.Camera).Rotate(g.Drawn.Quat.Inverse());
         if (centre.Length <= r * 1.001) return new Rect2I(Vector2I.Zero, low);
         if (-centre.Z + r <= 0) return default;
-        var tan = Math.Tan(g.View.Fov * Math.PI / 360);
+        var tan = Math.Tan(g.Drawn.Fov * Math.PI / 360);
         var (left, right) = AirStage.Extent(centre.X, -centre.Z, r, tan * aspect);
         var (bottom, top) = AirStage.Extent(centre.Y, -centre.Z, r, tan);
         if (left >= 1 || right <= -1 || bottom >= 1 || top <= -1) return default;
