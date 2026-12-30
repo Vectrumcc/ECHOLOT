@@ -29,7 +29,8 @@ public sealed class CabinLean(GameCore g, HudPlaces places)
     /// <summary>0 = at rest … 1 = at the displays.</summary>
     public double Amount { get; private set; }
 
-    private bool Possible => places.Cabin && !g.Settings.ClassicDisplays && g.Mode is ("flight" or "cruise")
+    /// <summary>The picture is that of the cabin. Otherwise the camera belongs to somebody else, and there is no way back.</summary>
+    private bool Inside => !places.Film && !g.Settings.ClassicDisplays && g.Mode is ("flight" or "cruise")
         && g.Get<Flight>("flight")?.Cam == "cockpit" && g.Crew?.Heads.On != true;
 
     /// <summary>Once per frame, when everybody else has read the view.</summary>
@@ -40,8 +41,9 @@ public sealed class CabinLean(GameCore g, HudPlaces places)
         // In a pause nobody writes the view anew: then the last step is taken back first.
         if (_written && v.Pos == _pos && v.Quat == _quat && v.Fov == _fov) (v.Pos, v.Quat, v.Fov) = (_restPos, _restQuat, _restFov);
         _written = false;
-        var possible = Possible;
-        _way = possible ? MathX.Clamp(_way + (g.Input.Held("lean") > 0 ? real : -real) / Time, 0, 1) : 0;
+        // When the displays lose their power the head goes back by itself.
+        var held = places.Cabin && g.Input.Held("lean") > 0;
+        _way = Inside ? MathX.Clamp(_way + (held ? real : -real) / Time, 0, 1) : 0;
         Amount = _way * _way * (3 - 2 * _way);
         if (_way <= 0) return;
         if (places.View != _solved)

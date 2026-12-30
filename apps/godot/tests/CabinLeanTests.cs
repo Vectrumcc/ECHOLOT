@@ -127,8 +127,7 @@ public class CabinLeanTests
     [InlineData("outside")]
     [InlineData("on foot")]
     [InlineData("classic")]
-    [InlineData("no power")]
-    [InlineData("touch")]
+    [InlineData("film")]
     public void OnlyInTheCabin_AndOnlyWithIntegratedDisplays(string where)
     {
         var s = new Seat();
@@ -136,16 +135,61 @@ public class CabinLeanTests
         if (where == "outside") s.Flight.Cam = "chase";
         if (where == "on foot") s.G.SetMode("eva");
         if (where == "classic") s.G.Settings.Displays = "classic";
-        if (where == "no power") s.Power = 0;
-        if (where == "touch") s.Places.Update(1280, 720, 1, true, false);
+        if (where == "film") s.Places.Update(1280, 720, 1, false, true);
         // The camera outside must not be moved even in the frame of the cut.
         s.Write();
         s.Lean.Update(Dt);
-        if (where is "outside" or "on foot" or "classic" or "touch") Assert.True(s.Untouched, where);
-        if (where == "touch") return;
+        Assert.True(s.Untouched, where);
+        if (where == "film") return;
         s.Look();
         s.Run(0.1);
         Assert.True(s.Untouched, where);
+    }
+
+    /// <summary>Lightning takes the power: the head goes back, but it does not jump.</summary>
+    [Fact]
+    public void WithoutPower_TheHeadGoesBackSoftly()
+    {
+        var s = new Seat();
+        s.Hold(true).Run(1);
+        var there = s.G.View.Pos;
+        s.Power = 0;
+        s.Look();
+        s.Run(Dt);
+        Assert.InRange(s.G.View.Pos.DistanceTo(there), 0, 0.02);
+        s.Run(0.4);
+        Assert.True(s.Untouched);
+        s.Run(1);
+        Assert.True(s.Untouched);
+    }
+
+    /// <summary>A companion on a folding seat: the seat is taken before the interface leans in, and the others see nothing of it.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Companion_LeansInFromTheOwnSeat(int slot)
+    {
+        var g = new GameCore(new MemoryStorage(), 1);
+        var flight = g.Add(new Flight(g));
+        var crew = new FakeCrew(g, 3, slot);
+        g.SetMode("flight");
+        flight.Cam = "cockpit";
+        var places = new HudPlaces(g, new HudSources { Power = () => 1 });
+        var lean = new CabinLean(g, places);
+        places.Update(1280, 720, 1, false, false);
+        var seat = crew.Cabin.Seat(slot);
+        Assert.Equal((seat, CabinCrew.Seats[seat].Eye), (places.View.Seat, places.View.Eye));
+        g.Input.Virtual["lean"] = 1;
+        var rest = new DVec3(100, 200, 300);
+        for (var i = 0; i < 30; i++)
+        {
+            (g.View.Pos, g.View.Quat, g.View.Fov) = (rest, g.Ship.Quat, 62);
+            lean.Update(Dt);
+        }
+        var eye = CabinCrew.Seats[seat].Eye + (g.View.Pos - rest).Rotate(g.Ship.Quat.Inverse());
+        Assert.InRange(eye.Z, -0.35, 0.3);
+        Assert.True(Math.Sign(eye.X) == Math.Sign(CabinCrew.Seats[seat].Eye.X), "past the pilot on the wrong side");
+        Assert.Empty(crew.Sent);
     }
 
     // ---------- What is to be seen then ----------
@@ -214,6 +258,12 @@ public class CabinLeanTests
         Assert.Equal(["KeyY"], GameInput.Bindings["lean"]);
         Assert.Equal(["lean"], GameInput.Bindings.Where(b => b.Value.Contains("KeyY")).Select(b => b.Key));
         Assert.DoesNotContain(Controls.All.Concat(Controls.AllOfCrew).SelectMany(x => x.Rows).SelectMany(r => r.Keys), k => k.Action == "lean");
-        Assert.Equal("lean", Assert.Single(Assert.Single(Controls.Cabin.Rows).Keys).Action);
+        foreach (var groups in (IEnumerable<ControlGroup>[])[Controls.All, Controls.AllOfCrew])
+        {
+            var rows = Controls.Integrated(groups).SelectMany(x => x.Rows).ToList();
+            Assert.Equal(groups.Sum(x => x.Rows.Count) + 1, rows.Count);
+            var at = rows.FindIndex(r => r.Keys[0].Action == "lean");
+            Assert.Equal("view", rows[at - 1].Keys[0].Action);
+        }
     }
 }

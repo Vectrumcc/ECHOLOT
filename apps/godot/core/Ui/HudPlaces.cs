@@ -39,6 +39,8 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
     public bool Cabin => _cabin;
     /// <summary>How the cabin is seen with the head at rest; only valid with <see cref="Cabin"/>.</summary>
     public CabinView View => _view;
+    /// <summary>A scene with black bars is on.</summary>
+    public bool Film { get; private set; }
     /// <summary>For tests: how often the displays have been measured.</summary>
     public int Measured { get; private set; }
 
@@ -65,6 +67,7 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
         _helmet = integrated && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
         _cabin = false;
         _menu = g.Ui?.MenuOpen == true;
+        Film = film;
         if (!integrated || film || g.Mode is not ("flight" or "cruise") || g.Crew?.Heads.On == true) return;
         if (g.Get<Flight>("flight") is not { Cam: "cockpit" } || !(sources.Power?.Invoke() >= 1)) return;
         _cabin = true;

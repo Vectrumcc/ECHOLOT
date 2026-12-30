@@ -24,7 +24,7 @@ public class CabinNewsTests : IDisposable
         public readonly Readouts Readouts;
         public readonly HudPlaces Places;
         public readonly CabinNews News;
-        public double Power = 1;
+        public double Power = 1, Width = 1280, Height = 720;
         public bool Shown = true;
 
         public Seat()
@@ -51,7 +51,7 @@ public class CabinNewsTests : IDisposable
         {
             State.Update(Dt, Dt);
             State.Late();
-            Places.Update(1280, 720, 1, false, false);
+            Places.Update(Width, Height, 1, false, false);
             Readouts.Update();
             News.Update(Dt, Shown, false);
         }
@@ -319,6 +319,25 @@ public class CabinNewsTests : IDisposable
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 200; i++) s.News.Update(Dt, true, false);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    /// <summary>A companion who sees the mission display has the news there, like the pilot; who does not see it has everything over the picture.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void Companion_HasTheNewsWhereTheyCanBeRead(int slot, bool display)
+    {
+        var s = new Seat();
+        var crew = new Crew.FakeCrew(s.G, 3, slot);
+        Assert.Equal(slot, crew.Cabin.Seat(slot));
+        (s.Width, s.Height) = (2560, 1440);
+        s.Run(0.2);
+        Assert.Equal(display ? HudPlace.Display : HudPlace.Flat, s.Places.Of(HudItem.Notes));
+        s.State.Notify("Station Daedalus", "log");
+        s.State.Objective("Fliege zum Mond", "");
+        s.Run(5.2);
+        Assert.Equal((!display, false), (s.News.OnGlass(HudItem.Notes), s.News.OnGlass(HudItem.Objective)));
+        Assert.Equal(("Station Daedalus", "Fliege zum Mond"), (s.News.Messages[0].Text, s.News.Objective));
     }
 
     [Fact]
