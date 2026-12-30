@@ -114,7 +114,7 @@ public class HelmetTests
         var (inner, _) = pane.At(false, w, h);
         double Y(double u) => pane.At(false, u, h).Y;
         // The outer end follows the round rim upwards, and it does so more and more.
-        Assert.InRange((Y(w) - Y(0)) / (inner - outer), 0.04, 0.16);
+        Assert.InRange((Y(w) - Y(0)) / (inner - outer), 0.02, 0.06);
         Assert.True(Y(w / 2) - (Y(0) + Y(w)) / 2 > 0.03 * HudLayout.Rem(width, height), "the line is straight");
         // Letters keep their size.
         Assert.InRange((inner - outer) / w, 0.95, 1.05);
@@ -125,6 +125,23 @@ public class HelmetTests
             var right = pane.At(true, w - u, v);
             Assert.Equal(width - left.X, right.X, 6);
             Assert.Equal(left.Y, right.Y, 6);
+        }
+    }
+
+    /// <summary>The check Ui_Helmet measures the same with the real words. Here: the furthest that the middle of a label and of its value are apart.</summary>
+    [Theory, MemberData(nameof(Windows))]
+    public void Values_StandBesideTheirLabels(int width, int height)
+    {
+        var pane = Pane(width, height);
+        var rem = HudLayout.Rem(width, height);
+        // From the outer edge, rem: "Außen" and its temperature on the left, "up" and "Sun visor" on the right.
+        foreach (var (from, to) in ((double, double)[])[(1.2, 7.1), (0.5, 5.2)])
+        for (var row = 0; row < 3; row++)
+        {
+            var v = (HelmetPane.RowsAt + (row + 0.5) * HelmetPane.RowTall) * rem;
+            var offset = Math.Abs(pane.At(false, to * rem, v).Y - pane.At(false, from * rem, v).Y);
+            var pitch = pane.At(false, from * rem, v + HelmetPane.RowTall * rem).Y - pane.At(false, from * rem, v).Y;
+            Assert.True(offset < 0.2 * pitch, $"row {row} at {from:0.0}: {offset / pitch:0.00} of a row");
         }
     }
 
@@ -204,7 +221,7 @@ public class HelmetTests
             var look = HelmetLook.Of(pane, fog, 0);
             Assert.InRange(look.MistTop, 0, look.MistBottom);
             Assert.InRange(look.MistBottom, 0, 1);
-            Assert.InRange(HelmetLook.Strength(look.MistBottom, 1), HelmetLook.Weakest, 1);
+            Assert.InRange(HelmetLook.Strength(look.MistBottom, 1), HelmetLook.Faintest, 1);
         }
         Assert.True(HelmetLook.Of(pane, 0.95, 0).MistBottom > 0.3, "mist can hardly be seen");
         Assert.True(HelmetLook.Of(pane, 0.95, 0).MistBottom > 1.5 * HelmetLook.Of(pane, 0.95, 0).MistTop);
@@ -228,15 +245,39 @@ public class HelmetTests
         Assert.True(between, "the edge of the visor does not pass");
     }
 
-    [Fact]
-    public void Strength_NeverFallsBelow70Percent()
+    /// <summary>Colours of the letters: warm white, and orange when the oxygen is low (game/Ui/Style.cs).</summary>
+    private static readonly DVec3 Ink = new DVec3(0xed, 0xe6, 0xd6) / 255, Orange = new DVec3(0xff, 0x7a, 0x33) / 255;
+
+    /// <summary>Light that a display gives for a colour; opacity makes a letter in front of black darker before the display does.</summary>
+    private static double Luminance(DVec3 c, double opacity = 1)
     {
-        Assert.Equal(0.7, HelmetLook.Weakest);
+        static double Linear(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        return 0.2126 * Linear(c.X * opacity) + 0.7152 * Linear(c.Y * opacity) + 0.0722 * Linear(c.Z * opacity);
+    }
+
+    private static DVec3 Tinted(DVec3 c) => new(c.X * HelmetLook.Tint.X, c.Y * HelmetLook.Tint.Y, c.Z * HelmetLook.Tint.Z);
+
+    [Fact]
+    public void GoldenVisor_LeavesAtLeast70PercentOfTheLight()
+    {
+        foreach (var ink in (DVec3[])[Ink, Orange]) Assert.InRange(Luminance(Tinted(ink)) / Luminance(ink), 0.7, 0.9);
+        // Still the colour of the visor: least of all blue.
+        Assert.True(Math.Abs(HelmetLook.Tint.X - 1) < 1e-9 && HelmetLook.Tint.Y < 0.9 && HelmetLook.Tint.Z < 0.7);
+    }
+
+    [Fact]
+    public void MistAndFlicker_LeaveAtLeast70PercentOfTheLight()
+    {
         for (var mist = 0.0; mist <= 1; mist += 0.1)
         for (var flicker = 0.0; flicker <= 1; flicker += 0.1)
-            Assert.InRange(HelmetLook.Strength(mist, flicker), 0.7, 1);
+        foreach (var ink in (DVec3[])[Ink, Orange, Tinted(Ink), Tinted(Orange)])
+            Assert.InRange(Luminance(ink, HelmetLook.Strength(mist, flicker)) / Luminance(ink), 0.7, 1);
         Assert.Equal(1, HelmetLook.Strength(0, 1));
     }
+
+    [Fact]
+    public void Shader_KeepsTheFadingOfTheInterface() =>
+        Assert.Matches(@"COLOR = vec4\(.*\* COLOR\.a\);", File.ReadAllText(Golden.PathOf("game", "shaders", "canvas_helmet.gdshader")));
 
     // ---------- Low oxygen ----------
 
@@ -277,7 +318,8 @@ public class HelmetTests
         Assert.InRange(starts.Count, 2, 3);
         Assert.True(starts[^1] < 3, "goes on for too long");
         AtMostThreePerSecond(starts);
-        Assert.InRange(weakest, 0.7, 0.8);
+        // It can be seen, and 70 % of the light are left.
+        Assert.InRange(weakest, HelmetLook.Faintest, 0.9);
     }
 
     [Fact]

@@ -180,7 +180,16 @@ public sealed partial class NotesPart : Part
     public bool Any => _boxes.Count > 0;
     private float _wide;
     public float Left => Position.X - _wide;
-    public float Bottom => Position.Y + (_boxes.Count > 0 ? _boxes.Sum(b => b.Height + 0.5f * M.Rem) - 0.5f * M.Rem : 0);
+    public float Bottom
+    {
+        get
+        {
+            // Asked in every frame: Sum would allocate.
+            var bottom = Position.Y;
+            foreach (var box in _boxes) bottom += box.Height + Between;
+            return _boxes.Count > 0 ? bottom - Between : bottom;
+        }
+    }
 
     protected override void Arrange()
     {

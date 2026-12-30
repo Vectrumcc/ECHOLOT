@@ -4,7 +4,7 @@ using Godot;
 namespace Echolot.Game.Ui;
 
 /// <summary>Dark glow around letters, so that they can be read in front of anything.</summary>
-public enum Halo { None, Hud, Marker, Subtitle, Title, Helmet }
+public enum Halo { None, Hud, Marker, Subtitle, Title }
 
 /// <summary>A font in one size, with the frame of a key in proportion to it.</summary>
 public sealed class Letters(Font font, int size) : ITextMeasure
@@ -103,8 +103,6 @@ public static class Pen
         [(0.7f, 0.07f), (0.42f, 0.16f), (0.2f, 0.42f)],
         [(0.4f, 0.12f), (0.18f, 0.4f)],
         [(0.3f, 0.05f), (0.16f, 0.07f), (0.06f, 0.16f)],
-        // Letters on the glass have no dark ground behind them.
-        [(1.15f, 0.06f), (0.85f, 0.09f), (0.6f, 0.13f), (0.4f, 0.2f), (0.24f, 0.3f), (0.12f, 0.45f)],
     ];
 
     /// <summary>Hears of every text that is drawn, with the box its letters fill and its font size; set by checks.</summary>

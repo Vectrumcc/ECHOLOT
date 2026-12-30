@@ -17,15 +17,17 @@ public sealed class HelmetPane
     /// <summary>How far the rim travels when the head lags behind.</summary>
     private const double Follow = 1.6;
     /// <summary>The pane bulges, so that lines bend towards the rim and what stands further out is pressed together: slope of a line in the middle of an instrument.</summary>
-    private const double Slope = 0.075;
+    private const double Slope = 0.02;
     /// <summary>Towards the rim it bulges more and more, or the bend could hardly be seen over the width of an instrument.</summary>
-    private const double More = 0.45;
+    private const double More = 0.8;
     /// <summary>To the side it presses less together than in height: narrow, slanting letters would be hard to read.</summary>
     private const double Sideways = 0.35;
     /// <summary>Distance from the rim, in its own measure (−1 = middle of the pane).</summary>
     private const double Clear = -0.05;
     /// <summary>Size and lower edge in rem.</summary>
     private const double WideRem = 10.39, TallRem = 7.9, LowRem = 4.6;
+    /// <summary>Of the three readings, in rem: upper edge of the first, and from one to the next.</summary>
+    public const double RowsAt = 3.95, RowTall = 1.32;
 
     private readonly double _width, _height, _asp, _y0;
     private double _x0, _r2, _bulge, _scaleX, _scaleY;

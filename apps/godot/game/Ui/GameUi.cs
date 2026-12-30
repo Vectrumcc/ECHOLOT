@@ -643,6 +643,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var alpha = visible ? _hudAlpha * (float)State.HudOpacity : _hudAlpha;
         if (_hud.Visible != alpha > 0) _hud.Visible = alpha > 0;
         if (_hud.Modulate.A != alpha) _hud.Modulate = new Color(1, 1, 1, alpha);
+        _helmet.Prepare(_places.Integrated);
         if (visible) ShowHud(real);
         var crew = g.Crew?.Ui as CrewHud;
         ShowFilm(visible, real, crew);

@@ -8,10 +8,16 @@ namespace Echolot.Core.Ui;
 /// </summary>
 public readonly record struct HelmetLook(double MistTop, double MistBottom, double GoldTop, double GoldBottom)
 {
-    /// <summary>Nothing makes the instruments weaker than this.</summary>
-    public const double Weakest = 0.7;
-    /// <summary>Colour of the golden visor in the shader, brightened until its red is full: it tints the instruments but does not dim them.</summary>
-    public static readonly DVec3 Tint = new DVec3(0.36, 0.285, 0.165) / 0.36;
+    /// <summary>
+    /// Least opacity that mist and flicker together leave. A letter in front of black then still gives 70 % of its light: opacity counts before
+    /// the display makes light of the value, so 0.7 would only leave 46 %.
+    /// </summary>
+    public const double Faintest = 0.86;
+    /// <summary>
+    /// Colour of the golden visor in the shader, brightened until its red is full, and mixed with a quarter of white. The full colour would take a
+    /// third of the light away from warm white letters; this one takes a quarter, or a sixth from the orange ones.
+    /// </summary>
+    public static readonly DVec3 Tint = new DVec3(0.36, 0.285, 0.165) / 0.36 * 0.75 + new DVec3(0.25, 0.25, 0.25);
 
     /// <summary>Most mist that the shader draws.</summary>
     private const double Thickest = 0.7;
@@ -26,7 +32,7 @@ public readonly record struct HelmetLook(double MistTop, double MistBottom, doub
 
     /// <summary>Strength of the letters, with everything that takes some of it.</summary>
     /// <param name="flicker">See <see cref="LowAirFlicker"/>.</param>
-    public static double Strength(double mist, double flicker) => Math.Max(Weakest, (1 - 0.12 * mist) * flicker);
+    public static double Strength(double mist, double flicker) => Math.Max(Faintest, (1 - 0.12 * mist) * flicker);
 
     /// <summary>As in the shader, with the middle of its noise.</summary>
     private static double Mist(HelmetPane pane, double part, double fog)
@@ -78,6 +84,6 @@ public sealed class LowAirFlicker
         _low = low;
         var n = Math.Floor(_since / Every);
         var part = (_since - n * Every) / Lasts;
-        Strength = n >= Times || part >= 1 ? 1 : 1 - (1 - HelmetLook.Weakest) * Math.Sin(Math.PI * part);
+        Strength = n >= Times || part >= 1 ? 1 : 1 - (1 - HelmetLook.Faintest) * Math.Sin(Math.PI * part);
     }
 }

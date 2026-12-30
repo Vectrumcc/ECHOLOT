@@ -21,7 +21,7 @@ public partial class HudLab
     private static string[] HelmetStates =>
     [
         "helmetbright", "helmetdark", "helmetblack", "helmetgold", "helmetgolddark", "helmetmist", "helmetlow", "helmetlowgold", "helmetleft", "helmetright",
-        "helmetdown", "helmettalk", "helmetfight", "helmetcrew", "helmetcrewdown",
+        "helmetdown", "helmettalk", "helmetfight", "helmetcrew", "helmetcrewdown", "helmetfade",
     ];
 
     private const string Pane = """
@@ -102,6 +102,10 @@ public partial class HudLab
                 break;
             case "helmetdown":
                 eva.Pitch = -1.35;
+                break;
+            case "helmetfade":
+                // The game fades to black; the interface goes with it, a little later.
+                g.Pipeline.Fade = 0.35;
                 break;
             case "helmettalk":
                 Ui.Prompt("interact", Loc.L("Klappe öffnen", "Open the hatch"), new PromptOpts("F", 0.45));
