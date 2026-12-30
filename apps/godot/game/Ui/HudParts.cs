@@ -824,7 +824,8 @@ public sealed partial class WarningsPart : Part
         {
             if (!On) return Vector2.Zero;
             var width = 0f;
-            foreach (var w in _warnings) width = Mathf.Max(width, _text.Width(w));
+            // Asked in every frame: foreach over an interface would allocate.
+            for (var i = 0; i < _warnings.Count; i++) width = Mathf.Max(width, _text.Width(_warnings[i]));
             return new Vector2(Mathf.Round(width + 1.6f * M.Rem), _warnings.Count * (RowHeight + Mathf.Round(0.3f * M.Rem)));
         }
     }

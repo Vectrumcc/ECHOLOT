@@ -185,14 +185,15 @@ public static class Pen
     public static float Height(Letters f, IReadOnlyList<FlowLine> lines, float height, float thin)
     {
         var sum = 0f;
-        foreach (var line in lines) sum += LineHeight(f, line, height, thin);
+        // Asked in every frame: foreach over an interface would allocate.
+        for (var i = 0; i < lines.Count; i++) sum += LineHeight(f, lines[i], height, thin);
         return sum;
     }
 
     public static float Width(IReadOnlyList<FlowLine> lines)
     {
         var width = 0.0;
-        foreach (var line in lines) width = Math.Max(width, line.Width);
+        for (var i = 0; i < lines.Count; i++) width = Math.Max(width, lines[i].Width);
         return (float)width;
     }
 

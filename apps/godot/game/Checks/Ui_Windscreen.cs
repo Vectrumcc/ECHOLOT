@@ -13,7 +13,7 @@ namespace Echolot.Game.Checks;
 /// </summary>
 public sealed class Ui_Windscreen : Check
 {
-    private static readonly string[] States = ["cabinasking", "cabinallfresh", "cabinlanding", "cabinbeam", "cabinfresh", "cabinmanyfresh", "cabinwarn", "cabincrowdedfresh", "cabindown", "cabinright", "cabinscene"];
+    private static readonly string[] States = ["cabinasking", "cabinallfresh", "cabinlanding", "cabinbeam", "cabinfresh", "cabinmanyfresh", "cabinwarn", "cabincrowdedfresh", "cabinlongfresh", "cabindown", "cabinright", "cabinscene"];
 
     /// <summary>Everything that has its place on the glass, or stands where markers must know of it.</summary>
     private static bool Fixed(CanvasItem owner) => owner is SubtitlePart or PromptsPart or GoalPart or NoteBox or WarningsPart or TitlePart or CrewStripPart or CrewSidePart or PhraseLinePart;
@@ -90,10 +90,11 @@ public sealed class Ui_Windscreen : Check
             OverTheDashboard(bench, where, t);
         }
         // Name, key, its meaning and at most two lines.
-        Expect(state is "cabinfresh" or "cabinmanyfresh" or "cabinwarn" ? said == 0 : said is 4 or 5, $"{where}: {said} texts in the subtitle");
+        Expect(state is "cabinfresh" or "cabinmanyfresh" or "cabinwarn" or "cabinlongfresh" ? said == 0 : said is 4 or 5, $"{where}: {said} texts in the subtitle");
         if (lean && bench.Ui.Places.Of(HudItem.Objective) == HudPlace.Display) Expect(!all.Exists(t => t.Owner is GoalPart or NoteBox or WarningsPart), $"{where}: news stand over the displays that have them");
         if (state == "cabinbeam") Sight(bench, where, all);
         foreach (var t in all) if (t.Owner is GoalPart or NoteBox or PromptsPart or SubtitlePart) Expect(!bench.Ui.WarningBox.Intersects(t.Box), $"{where}: a warning lies on \"{t.Text}\"");
+        if (state == "cabinlongfresh") Expect(all.Exists(t => t.Owner is GoalPart) && bench.Ui.WarningBox is { Size.Y: > 0 } box && Mathf.Abs(box.GetCenter().X - bench.Size.X / 2) < 2, $"{where}: with room below the objective the warning does not stand in the middle");
         if (state == "cabincrowdedfresh") Expect(all.FindAll(t => t.Owner is WarningsPart).Count == 4 && all.Exists(t => t.Owner is NoteBox), $"{where}: warnings or notes are missing");
         if (state != "cabinscene") return;
         var asked = all.FindAll(t => t.Owner is PromptsPart);
@@ -204,7 +205,7 @@ public sealed class Ui_Windscreen : Check
         var (page, rest) = (ui.State.Spoken, g.View.Quat);
         void Turn(double down) => g.View.Quat = rest * Core.Maths.DQuat.FromAxisAngle(Core.Maths.DVec3.UnitX, -down);
         await bench.Look();
-        float said = ui.Subtitles.Position.Y, asked = ui.Prompting.Position.Y, first = said;
+        float said = ui.Subtitles.Position.Y, apart = said - ui.Prompting.Position.Y;
         var drawn = 0;
         Pen.Audit = (item, _, _, _) => drawn += item is SubtitlePart or PromptsPart ? 1 : 0;
         var down = 0.0;
@@ -215,11 +216,9 @@ public sealed class Ui_Windscreen : Check
             if (!ui.Glass.On) break;
             await NextFrame();
             Expect(ui.Subtitles.Position.Y <= said + 1, $"the subtitle goes down again at {down}");
-            Expect(Mathf.Abs(ui.Subtitles.Position.Y - ui.Prompting.Position.Y - (first - asked)) <= 2, $"the prompts do not go along at {down}");
+            Expect(Mathf.Abs(ui.Subtitles.Position.Y - ui.Prompting.Position.Y - apart) <= 2, $"the prompts do not go along at {down}");
             Expect(UiBench.Shown(ui.Subtitles) && UiBench.Shown(ui.Prompting), $"something disappears at {down}");
             said = ui.Subtitles.Position.Y;
-            asked = ui.Prompting.Position.Y;
-            first = said;
         }
         Pen.Audit = null;
         Expect(drawn == 0, $"{drawn} texts were drawn again while the head moved");
@@ -251,25 +250,28 @@ public sealed class Ui_Windscreen : Check
     /// <summary>While nothing changes nothing is allocated, neither at rest nor while the head moves.</summary>
     private async Task Cheap()
     {
-        var bench = new UiBench(Root, 1280, 720);
-        (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", 62);
-        bench.Lab.Set("cabinasking");
-        bench.Frames(400);
-        var (g, ui) = (bench.Lab.Game, bench.Ui);
-        var rest = g.View.Quat;
-        long before = 0;
-        for (var i = 0; i < 400; i++)
+        foreach (var state in (string[])["cabinasking", "cabintitle", "cabincrowdedfresh", "cabindeep"])
         {
-            // The first ones fill the caches.
-            if (i == 200) before = GC.GetAllocatedBytesForCurrentThread();
-            g.View.Quat = rest * Core.Maths.DQuat.FromAxisAngle(Core.Maths.DVec3.UnitY, 0.2 * Math.Sin(i * 0.1));
-            ui.Late(0);
+            var bench = new UiBench(Root, 1280, 720);
+            (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", 62);
+            bench.Lab.Set(state);
+            bench.Frames(state == "cabincrowdedfresh" ? 45 : 400);
+            var (g, ui) = (bench.Lab.Game, bench.Ui);
+            var rest = g.View.Quat;
+            long before = 0;
+            for (var i = 0; i < 400; i++)
+            {
+                // The first ones fill the caches.
+                if (i == 200) before = GC.GetAllocatedBytesForCurrentThread();
+                g.View.Quat = rest * Core.Maths.DQuat.FromAxisAngle(Core.Maths.DVec3.UnitY, 0.2 * Math.Sin(i * 0.1));
+                ui.Late(0);
+            }
+            var each = (GC.GetAllocatedBytesForCurrentThread() - before) / 200;
+            GD.Print($"{state}: {each} bytes per frame");
+            Expect(each == 0, $"{state}: a frame of the interface allocates {each} bytes");
+            bench.Close();
+            await NextFrame();
         }
-        var each = (GC.GetAllocatedBytesForCurrentThread() - before) / 200;
-        GD.Print($"{each} bytes per frame");
-        Expect(each < 64, $"a frame of the interface allocates {each} bytes");
-        bench.Close();
-        await NextFrame();
     }
 
     /// <summary>With a crew, for the pilot and for a companion.</summary>

@@ -32,7 +32,7 @@ namespace Echolot.Game.Dev;
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "deep", "right", "film", "scene", "title", "crowdedfresh", "leanasking"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "deep", "right", "film", "scene", "title", "crowdedfresh", "longfresh", "leanasking"];
 
     /// <summary>In the cockpit with a crew.</summary>
     private static readonly string[] CrewCabins = ["cabincrew", "cabinmate"];
@@ -540,7 +540,8 @@ public partial class HudLab
                 Ui.Subtitle("lot", L("Es werden weniger. Gleich sind wir durch, dann haben wir genug für die Analyse.", "There are fewer of them now. We're nearly through, then we have enough to analyse."), 60);
                 Ui.Prompt("t", L("Automatik zielt", "Autopilot aims"), new PromptOpts("T"));
                 break;
-            case "long":
+            case "long" or "longfresh":
+                if (name == "longfresh") s.Warnings.Add("TREIBSTOFF");
                 Goal(L("Setze den Empfänger zwischen den Spalten von Conamara Chaos auf festes Eis", "Set up the receiver on firm ice between the crevasses of Conamara Chaos"),
                     L("Lande neben der Markierung, steige aus und trage den Empfänger mit F  zum Rand der großen Spalte. Achte auf den Sauerstoff und kehre um, bevor er unter ein Viertel fällt.",
                         "Land beside the marker, climb out and carry the receiver with F  to the edge of the large crevasse. Watch your oxygen and turn back before it drops below a quarter."));
