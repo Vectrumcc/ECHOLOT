@@ -104,7 +104,7 @@ public static class Pen
         [(0.4f, 0.12f), (0.18f, 0.4f)],
         [(0.3f, 0.05f), (0.16f, 0.07f), (0.06f, 0.16f)],
         // Letters on the glass have no dark ground behind them.
-        [(0.95f, 0.05f), (0.68f, 0.08f), (0.44f, 0.13f), (0.26f, 0.2f), (0.13f, 0.34f)],
+        [(1.15f, 0.06f), (0.85f, 0.09f), (0.6f, 0.13f), (0.4f, 0.2f), (0.24f, 0.3f), (0.12f, 0.45f)],
     ];
 
     /// <summary>Hears of every text that is drawn, with the box its letters fill and its font size; set by checks.</summary>

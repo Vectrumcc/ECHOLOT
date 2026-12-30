@@ -59,7 +59,7 @@ public sealed partial class HelmetPart : Part
     /// <summary>Room around the contents for halos and for long numbers, which grow towards the middle of the window; rem.</summary>
     private const float Around = 0.9f, Inner = 2.2f;
     /// <summary>How far the thickest mist spreads the letters, rem.</summary>
-    private const float Soft = 0.085f;
+    private const float Soft = 0.06f;
 
     private static readonly StringName Page = "uPage", LookName = "uLook", StrengthName = "uStrength", SoftName = "uSoft", TintName = "uTint";
 
@@ -99,6 +99,8 @@ public sealed partial class HelmetPart : Part
     public HelmetPane Pane { get; private set; } = new(1280, 720, 16);
     /// <summary>For checks: how often the picture has been drawn.</summary>
     internal int Drawn => _page.Drawn;
+    /// <summary>For checks: draws the picture again.</summary>
+    internal void Redraw() => _page.QueueRedraw();
 
     private Vector2 Corner => new(-(_right ? Inner : Around) * M.Rem, -Around * M.Rem);
     private Vector2 Extent => new((float)Pane.Wide + (Inner + Around) * M.Rem, (float)Pane.Tall + 2 * Around * M.Rem);
@@ -143,7 +145,14 @@ public sealed partial class HelmetPart : Part
         return at.Y;
     }
 
-    public override void _Draw() => RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), _indices, _points, _colors, _uvs);
+    public override void _Draw()
+    {
+        var bounds = new Rect2(_points[0], Vector2.Zero);
+        foreach (var point in _points) bounds = bounds.Expand(point);
+        // Godot takes a list of triangles for a single point at the origin, and leaves it out as soon as that has moved beyond the edge of the window.
+        RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), true, bounds);
+        RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), _indices, _points, _colors, _uvs);
+    }
 
     /// <summary>For checks: where the pane shows a part of the page, px of the window.</summary>
     internal Rect2 InWindow(Rect2 onPage)
@@ -154,6 +163,9 @@ public sealed partial class HelmetPart : Part
         foreach (var corner in (Vector2[])[new(1, 0), new(0, 1), new(1, 1)]) box = box.Expand(OnPane(at + size * corner));
         return GetGlobalTransformWithCanvas() * box;
     }
+
+    /// <summary>For checks: the picture has room for a text at this place of the page.</summary>
+    internal bool Fits(Rect2 onPage) => new Rect2(Vector2.Zero, _picture.Size).Encloses(new Rect2(_page.Position + onPage.Position, onPage.Size));
 
     /// <summary>For checks: the part that carries this page.</summary>
     internal static HelmetPart Of(HelmetPage page) => (HelmetPart)page.GetParent().GetParent();
@@ -167,10 +179,10 @@ public sealed partial class HelmetPart : Part
 /// </summary>
 public abstract partial class HelmetPage : Control
 {
-    private const float NumberSize = 2.25f, CaptionSize = 0.88f, ValueSize = 0.82f, RowTall = 1.32f, ScaleAt = 3.62f, RowsAt = 3.95f;
+    private const float NumberSize = 2.25f, CaptionSize = 0.88f, ValueSize = 0.88f, RowTall = 1.32f, ScaleAt = 3.62f, RowsAt = 3.95f;
     private const float Tight = -0.03f;
     /// <summary>Secondary letters have to stand in front of sunlit ground, so they are hardly weaker.</summary>
-    private static readonly Color Second = new(Style.Ink, 0.86f), Thin = new(Style.Ink, 0.5f);
+    private static readonly Color Second = new(Style.Ink, 0.9f), Thin = new(Style.Ink, 0.7f);
 
     private Letters _number = null!, _unit = null!, _index = null!, _caption = null!, _value = null!;
     protected Metrics M { get; private set; }
@@ -185,9 +197,9 @@ public abstract partial class HelmetPage : Control
     {
         (M, _wide) = (m, wide);
         _number = new Letters(Style.Mono, m.Font(NumberSize));
-        _unit = new Letters(Style.Text, m.Font(1));
+        _unit = new Letters(Style.Medium, m.Font(1));
         _index = new Letters(Style.Text, m.Font(0.62f));
-        _caption = new Letters(Style.Text, m.Font(CaptionSize));
+        _caption = new Letters(Style.Medium, m.Font(CaptionSize));
         _value = new Letters(Style.Mono, m.Font(ValueSize));
         QueueRedraw();
     }

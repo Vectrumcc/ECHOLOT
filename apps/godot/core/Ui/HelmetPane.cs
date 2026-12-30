@@ -17,7 +17,11 @@ public sealed class HelmetPane
     /// <summary>How far the rim travels when the head lags behind.</summary>
     private const double Follow = 1.6;
     /// <summary>The pane bulges, so that lines bend towards the rim and what stands further out is pressed together: slope of a line in the middle of an instrument.</summary>
-    private const double Slope = 0.1;
+    private const double Slope = 0.075;
+    /// <summary>Towards the rim it bulges more and more, or the bend could hardly be seen over the width of an instrument.</summary>
+    private const double More = 0.45;
+    /// <summary>To the side it presses less together than in height: narrow, slanting letters would be hard to read.</summary>
+    private const double Sideways = 0.35;
     /// <summary>Distance from the rim, in its own measure (−1 = middle of the pane).</summary>
     private const double Clear = -0.05;
     /// <summary>Size and lower edge in rem.</summary>
@@ -65,9 +69,9 @@ public sealed class HelmetPane
     {
         _x0 = ((left + Wide / 2) / _width - 0.5) * 2 * _asp;
         _r2 = _x0 * _x0 + _y0 * _y0;
-        _bulge = Slope / 2 / (Math.Abs(_x0 * _y0) + Slope * _x0 * _x0);
+        _bulge = Slope / 2 / (Math.Abs(_x0 * _y0) + Slope * Sideways * _x0 * _x0);
         // Letters in the middle of the instrument keep their size.
-        (_scaleX, _scaleY) = (1 / (1 - 2 * _bulge * _x0 * _x0), 1 / (1 - 2 * _bulge * _y0 * _y0));
+        (_scaleX, _scaleY) = (1 / (1 - 2 * _bulge * Sideways * _x0 * _x0), 1 / (1 - 2 * _bulge * _y0 * _y0));
     }
 
     private double Highest()
@@ -112,8 +116,9 @@ public sealed class HelmetPane
     {
         if (right) u = Wide - u;
         double x = _x0 + (u - Wide / 2) * 2 / _height * _scaleX, y = _y0 - (v - Tall / 2) * 2 / _height * _scaleY;
-        var k = 1 - _bulge * (x * x + y * y - _r2);
-        double px = (x * k / _asp + 1) / 2 * _width, py = (1 - y * k - Middle) / 2 * _height;
+        var further = x * x + y * y - _r2;
+        var pressed = _bulge * further * (1 + More * further);
+        double px = (x * (1 - Sideways * pressed) / _asp + 1) / 2 * _width, py = (1 - y * (1 - pressed) - Middle) / 2 * _height;
         return (right ? _width - px : px, py);
     }
 

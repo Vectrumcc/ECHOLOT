@@ -63,6 +63,12 @@ internal sealed class UiBench
         foreach (var seen in all)
         {
             if (!GodotObject.IsInstanceValid(seen.Owner) || seen.Owner.IsQueuedForDeletion() || !Shown(seen.Owner)) continue;
+            if (seen.Owner is HelmetPage page)
+            {
+                // Drawn in a picture of its own, which the pane of the helmet bends.
+                visible.Add(seen with { Box = HelmetPart.Of(page).InWindow(seen.Box), Font = seen.Font * HelmetPart.OnScreen });
+                continue;
+            }
             var place = seen.Owner.GetGlobalTransformWithCanvas();
             visible.Add(seen with { Box = place * seen.Box, Font = seen.Font * place.Scale.Y });
         }

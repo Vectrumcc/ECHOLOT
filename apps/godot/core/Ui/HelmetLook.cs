@@ -26,7 +26,7 @@ public readonly record struct HelmetLook(double MistTop, double MistBottom, doub
 
     /// <summary>Strength of the letters, with everything that takes some of it.</summary>
     /// <param name="flicker">See <see cref="LowAirFlicker"/>.</param>
-    public static double Strength(double mist, double flicker) => Math.Max(Weakest, (1 - 0.2 * mist) * flicker);
+    public static double Strength(double mist, double flicker) => Math.Max(Weakest, (1 - 0.12 * mist) * flicker);
 
     /// <summary>As in the shader, with the middle of its noise.</summary>
     private static double Mist(HelmetPane pane, double part, double fog)
