@@ -18,6 +18,9 @@ public static class Style
     /// <summary>Background of keys and notes; Band lies behind texts in the picture.</summary>
     public static readonly Color Shade = new(3 / 255f, 4 / 255f, 5 / 255f, 0.8f), Band = new(3 / 255f, 4 / 255f, 5 / 255f, 0.62f);
 
+    /// <summary>In the frame of a key on the windscreen.</summary>
+    public static readonly Color KeyGlass = new(3 / 255f, 4 / 255f, 5 / 255f, 0.42f);
+
     public static readonly Font Text = Load("barlow-latin-400-normal");
     public static readonly Font Medium = Load("barlow-latin-500-normal");
     public static readonly Font Big = Load("barlow-condensed-latin-300-normal");

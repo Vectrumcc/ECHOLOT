@@ -14,6 +14,23 @@ public sealed partial class GoalPart : Part
     private Letters _big = null!, _small = null!;
     private List<FlowLine> _titleLines = [], _hintLines = [];
 
+    private (float Left, float Top, float Width)? _glass;
+
+    /// <summary>On the windscreen: left and upper edge and width in px. Null = in the corner of the picture.</summary>
+    public (float Left, float Top, float Width)? Glass
+    {
+        set
+        {
+            if (_glass == value) return;
+            _glass = value;
+            Arrange();
+            QueueRedraw();
+        }
+    }
+
+    /// <summary>What it covers, px.</summary>
+    public Rect2 Extent => Seen ? new Rect2(Position, new Vector2(Right - Position.X, Tall)) : default;
+
     /// <summary>Lower edge in px; without an objective a little above where it would begin.</summary>
     public float Bottom => Seen ? Position.Y + Tall : Position.Y - 10;
 
@@ -45,7 +62,8 @@ public sealed partial class GoalPart : Part
     {
         _big = new Letters(Style.Medium, M.Font(1.12f));
         _small = new Letters(Style.Text, M.Font(0.94f));
-        if (M.Touch) MoveTo((float)P.Goal.X, (float)P.Goal.Y);
+        if (_glass is { } glass) MoveTo(glass.Left, glass.Top);
+        else if (M.Touch) MoveTo((float)P.Goal.X, (float)P.Goal.Y);
         else MoveTo(M.Edge, M.Edge * 0.9f);
         Break();
     }
@@ -55,7 +73,7 @@ public sealed partial class GoalPart : Part
 
     private void Break()
     {
-        var width = M.Touch ? Mathf.Min(22 * M.Rem, (float)P.Goal.W - M.Rem) : 22 * M.Rem;
+        var width = _glass is { } glass ? glass.Width - M.Rem : M.Touch ? Mathf.Min(22 * M.Rem, (float)P.Goal.W - M.Rem) : 22 * M.Rem;
         _titleLines = RichText.Layout(_title, width, _big, rich: false);
         _hintLines = RichText.Layout(_hint, width, _small);
     }
@@ -73,13 +91,15 @@ public sealed partial class GoalPart : Part
         float r = M.Rem, titleHeight = 1.12f * 1.3f * r, hintHeight = 0.94f * 1.38f * r;
         var height = Tall;
         var width = r + Mathf.Max(Pen.Width(_titleLines), Pen.Width(_hintLines));
-        if (M.Touch) Pen.Shadow(this, Pen.CornerTopLeft, -Position.X, -Position.Y, width + 9 * r, height + 4.5f * r, 0.8f);
+        if (_glass is not null) Pen.Haze(this, new Rect2(0, 0, width, height), r);
+        else if (M.Touch) Pen.Shadow(this, Pen.CornerTopLeft, -Position.X, -Position.Y, width + 9 * r, height + 4.5f * r, 0.8f);
         else Pen.Shadow(this, Pen.CornerTopLeft, -1.2f * M.Edge, -1.2f * M.Edge, width + 9 * r, height + 4.5f * r);
         var line = Mathf.Max(1, Mathf.Round(0.125f * r));
         var grown = 1 - Mathf.Pow(1 - _drop / DropTime, 3);
         DrawRect(new Rect2(0, 0.35f * r, line, (height - 0.65f * r) * grown), Style.Sig);
-        var y = Pen.Lines(this, _big, _titleLines, r, 0, titleHeight, M.Line, Style.Ink);
-        Pen.Lines(this, _small, _hintLines, r, y + 0.2f * r, hintHeight, M.Line, Style.DimHud);
+        var halo = _glass is not null ? Halo.Glass : Halo.Hud;
+        var y = Pen.Lines(this, _big, _titleLines, r, 0, titleHeight, M.Line, Style.Ink, halo);
+        Pen.Lines(this, _small, _hintLines, r, y + 0.2f * r, hintHeight, M.Line, Style.DimHud, halo);
     }
 }
 
@@ -96,9 +116,13 @@ public sealed partial class NoteBox(NoteView note) : Control
     /// <summary>A text that needs several lines fills the box, as in the browser.</summary>
     public float Wide => _lines.Count > 1 ? _widest : Mathf.Max(Pen.Width(_lines), Note.Kind == "log" ? _small.Width(LogTitle) : 0) + 1.7f * _m.Rem + Border;
 
+    private bool _glass;
+
     /// <param name="widest">Width of the box, px.</param>
-    public void Fit(in Metrics m, float widest)
+    /// <param name="glass">On the windscreen, where it is no box.</param>
+    public void Fit(in Metrics m, float widest, bool glass = false)
     {
+        _glass = glass;
         MouseFilter = MouseFilterEnum.Ignore;
         _m = m;
         _widest = widest;
@@ -131,8 +155,14 @@ public sealed partial class NoteBox(NoteView note) : Control
         var r = _m.Rem;
         var width = Wide;
         var box = new Rect2(-width, 0, width, Height);
-        DrawRect(box, Style.Shade);
+        if (_glass) Pen.Haze(this, box, r);
+        else DrawRect(box, Style.Shade);
         if (Border > 0) DrawRect(new Rect2(-Border, 0, Border, Height), Note.Kind == "log" ? Style.Ear : Style.Sig);
+        if (_glass)
+        {
+            DrawGlass(r);
+            return;
+        }
         float x = Mathf.Round(-width + 0.85f * r), y = 0.5f * r;
         if (Note.Kind == "log")
         {
@@ -140,6 +170,18 @@ public sealed partial class NoteBox(NoteView note) : Control
             y += SmallHeight;
         }
         Pen.Lines(this, _text, _lines, x, y, LineHeight, _m.Line, Style.Ink, Halo.None, frame: Style.Dim);
+    }
+
+    /// <summary>Without a box the lines end at the right, where all notes have their edge.</summary>
+    private void DrawGlass(float r)
+    {
+        float x = -0.85f * r, y = 0.5f * r;
+        if (Note.Kind == "log")
+        {
+            Pen.Text(this, _small, Mathf.Round(x - _small.Width(LogTitle)), _small.Baseline(y, SmallHeight), LogTitle, Style.DimHud, Halo.GlassSmall);
+            y += SmallHeight;
+        }
+        Pen.Lines(this, _text, _lines, x, y, LineHeight, _m.Line, Style.Ink, Halo.Glass, 1, Style.Dim);
     }
 
     private static string LogTitle => Loc.L("Im Logbuch", "In the logbook");
@@ -154,15 +196,32 @@ public sealed partial class NotesPart : Part
     private float _down;
     private readonly List<double> _heights = [];
 
-    private float Widest => M.Touch ? Mathf.Min(20 * M.Rem, (float)P.Side.W) : 20 * M.Rem;
-    private float Edge => M.Touch ? (float)P.Side.Right : M.Width - M.Edge;
-    private float Top => M.Touch ? (float)P.Side.Y : M.Edge * 0.9f;
+    private (float Right, float Top, float Width)? _glass;
+
+    /// <summary>On the windscreen: right and upper edge and width in px. Null = in the corner of the picture.</summary>
+    public (float Right, float Top, float Width)? Glass
+    {
+        set
+        {
+            if (_glass == value) return;
+            var same = _glass is { } a && value is { } b && a.Width == b.Width;
+            _glass = value;
+            if (same) MoveTo(Edge, Top + _down);
+            else Arrange();
+        }
+    }
+
+    private float Widest => _glass is { } glass ? glass.Width : M.Touch ? Mathf.Min(20 * M.Rem, (float)P.Side.W) : 20 * M.Rem;
+    private float Edge => _glass?.Right ?? (M.Touch ? (float)P.Side.Right : M.Width - M.Edge);
+    private float Top => _glass is { } glass ? glass.Top : M.Touch ? (float)P.Side.Y : M.Edge * 0.9f;
 
     /// <summary>Heights of all of them, oldest first, px.</summary>
     public IReadOnlyList<double> Heights => _heights;
 
-    /// <summary>On a touchscreen there may be room for the newest ones only.</summary>
+    /// <summary>On a touchscreen, and above warnings on the windscreen, there may be room for the newest ones only.</summary>
     public int Room { get; set; } = int.MaxValue;
+    /// <summary>So many of them are to be seen.</summary>
+    public int Standing => Math.Min(_boxes.Count, Room);
 
     /// <summary>So far the column stands lower, because the list of the crew is above it, px.</summary>
     public float Down
@@ -187,15 +246,15 @@ public sealed partial class NotesPart : Part
         {
             // Asked in every frame: Sum would allocate.
             var bottom = Position.Y;
-            foreach (var box in _boxes) bottom += box.Height + Between;
-            return _boxes.Count > 0 ? bottom - Between : bottom;
+            for (var i = _boxes.Count - Standing; i < _boxes.Count; i++) bottom += _boxes[i].Height + Between;
+            return Standing > 0 ? bottom - Between : bottom;
         }
     }
 
     protected override void Arrange()
     {
         MoveTo(Edge, Top + _down);
-        foreach (var box in _boxes) box.Fit(M, Widest);
+        foreach (var box in _boxes) box.Fit(M, Widest, _glass is not null);
         Measure();
     }
 
@@ -227,7 +286,7 @@ public sealed partial class NotesPart : Part
         {
             if ((!all && !note.Glass) || _boxes.Exists(b => b.Note == note)) continue;
             var box = new NoteBox(note);
-            box.Fit(M, Widest);
+            box.Fit(M, Widest, _glass is not null);
             _boxes.Add(box);
             AddChild(box);
         }
@@ -271,6 +330,7 @@ public sealed partial class PromptsPart : Part
         get
         {
             float height = 0, half = 0;
+            if (_glass > 0) return (Position.Y - _glassTall, _glassHalf);
             foreach (var row in _rows)
             {
                 height += RowHeight(row) + 0.5f * M.Rem;
@@ -287,6 +347,103 @@ public sealed partial class PromptsPart : Part
         _hotText = new Letters(Style.Medium, M.Font(1.32f));
         _hotCap = new Letters(Style.Medium, M.Font(1.08f));
         _bottom = -1;
+        Flow();
+    }
+
+    // ---------- On the windscreen: side by side, in as many rows as they need ----------
+
+    private const float GlassRow = 1.8f, GlassGap = 0.45f, GlassSpace = 2;
+    private float _glass, _glassTall, _glassHalf;
+    private readonly List<(float X, float Y)> _places = [];
+
+    /// <summary>Width of the windscreen in px; 0 = one below the other, as everywhere else.</summary>
+    public float Glass
+    {
+        set
+        {
+            if (_glass == value) return;
+            _glass = value;
+            Flow();
+            QueueRedraw();
+        }
+    }
+
+    private float _room;
+
+    /// <summary>Width that the windscreen would have, px: then <see cref="GlassTall"/> is known before the prompts stand there.</summary>
+    public float Room
+    {
+        set
+        {
+            if (_room == value) return;
+            _room = value;
+            Flow();
+        }
+    }
+
+    /// <summary>Height of all rows on the windscreen, px.</summary>
+    public float GlassTall => _glassTall;
+
+    /// <summary>Another place: they fade in there and do not glide across the picture.</summary>
+    public void Jump() => (_bottom, On) = (-1, false);
+
+    /// <summary>The windscreen moves in the picture, px downwards, and they move with it.</summary>
+    public void Carry(float down)
+    {
+        if (_glass > 0 && _bottom >= 0) _bottom = Mathf.Max(0, _bottom - down);
+    }
+
+    /// <summary>For the frame around a key, or for the bar of something without a key.</summary>
+    private float CapWidth(in Row row) => row.Key.Length > 0 ? Mathf.Round(Mathf.Max(GlassRow * M.Rem, (row.Hot ? _hotCap : _cap).Width(row.Key) + 0.9f * M.Rem)) : 5 * M.Rem;
+    private float GlassWidth(in Row row) => (row.Bare ? 0 : CapWidth(row) + 0.6f * M.Rem) + (row.Hot ? _hotText : _text).Width(row.Text);
+
+    private void Flow()
+    {
+        _places.Clear();
+        (_glassTall, _glassHalf) = (0, 0);
+        var width = _glass > 0 ? _glass : _room;
+        if (width <= 0 || _rows.Count == 0) return;
+        float r = M.Rem, step = (GlassRow + GlassGap) * r, y = 0;
+        for (var from = 0; from < _rows.Count;)
+        {
+            var (to, wide) = (from + 1, GlassWidth(_rows[from]));
+            // What matters right now stands alone.
+            while (to < _rows.Count && !_rows[from].Hot && !_rows[to].Hot && wide + GlassSpace * r + GlassWidth(_rows[to]) <= width) wide += GlassSpace * r + GlassWidth(_rows[to++]);
+            _glassHalf = Mathf.Max(_glassHalf, wide / 2);
+            var x = -wide / 2;
+            for (; from < to; from++)
+            {
+                _places.Add((Mathf.Round(x), y));
+                x += GlassWidth(_rows[from]) + GlassSpace * r;
+            }
+            y += step;
+        }
+        _glassTall = y - GlassGap * r;
+    }
+
+    private void DrawGlass()
+    {
+        float r = M.Rem, height = Mathf.Round(GlassRow * r), line = M.Line;
+        Pen.Haze(this, new Rect2(-_glassHalf, -_glassTall, 2 * _glassHalf, _glassTall), r, 0.5f);
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            var row = _rows[i];
+            var (letters, capLetters) = row.Hot ? (_hotText, _hotCap) : (_text, _cap);
+            float x = _places[i].X, y = Mathf.Round(_places[i].Y - _glassTall);
+            if (!row.Bare)
+            {
+                var cap = CapWidth(row);
+                var key = row.Key.Length > 0;
+                var bar = Mathf.Max(2 * line, Mathf.Round(0.16f * r));
+                var box = key ? new Rect2(x, y, cap, height) : new Rect2(x, Mathf.Round(y + height / 2 - bar), cap, 2 * bar);
+                DrawRect(box, row.Hot ? Style.Sig : Style.KeyGlass);
+                if (!row.Hot) Pen.Frame(this, box, new Color(Style.Ink, 0.6f), line);
+                if (key) Pen.Text(this, capLetters, Mathf.Round(x + (cap - capLetters.Width(row.Key)) / 2), capLetters.Baseline(y, height), row.Key, row.Hot ? Colors.Black : Style.Ink, Halo.None);
+                if (row.Progress is > 0) DrawRect(new Rect2(x, box.End.Y - (key ? bar : 2 * bar), cap * (float)row.Progress, key ? bar : 2 * bar), Style.Sig);
+                x = Mathf.Round(x + cap + 0.6f * r);
+            }
+            Pen.Text(this, letters, x, letters.Baseline(y, height), row.Text, row.Hot ? Style.GoalInk : Style.Ink, Halo.Glass);
+        }
     }
 
     /// <param name="bottom">Distance of the lower edge from the bottom of the picture; the column glides there.</param>
@@ -299,6 +456,7 @@ public sealed partial class PromptsPart : Part
             _version = state.PromptVersion;
             _rows.Clear();
             foreach (var p in state.Prompts) if (p.Film || !filmOnly) _rows.Add(new Row(p.Key, p.Text, p.Progress, p.Bare, p.Hot));
+            Flow();
             QueueRedraw();
         }
         On = _rows.Count > 0;
@@ -315,6 +473,11 @@ public sealed partial class PromptsPart : Part
 
     public override void _Draw()
     {
+        if (_glass > 0)
+        {
+            DrawGlass();
+            return;
+        }
         var r = M.Rem;
         var y = 0.5f * r;
         foreach (var row in _rows) y -= RowHeight(row) + 0.5f * r;
@@ -371,10 +534,28 @@ public sealed partial class SubtitlePart : Part
     /// <summary>With a crew nobody skips alone: votes stand there instead of the hint about holding the key.</summary>
     public bool Crewed { get; set; }
 
-    private float SayWidth => M.Touch ? (float)P.Subtitle.W - 1.2f * M.Rem : (float)HudLayout.SubtitleWidth(M.Width, M.Rem);
+    private float _glass;
+
+    /// <summary>On the windscreen: width of the lines in px. 0 = above the lower edge of the picture.</summary>
+    public float Glass
+    {
+        set
+        {
+            if (_glass == value) return;
+            _glass = value;
+            Break();
+            QueueRedraw();
+        }
+    }
+
+    private const float GlassLine = 1.32f * 1.28f, GlassHead = 0.88f * 1.5f;
+    /// <summary>Height of a subtitle of two lines on the windscreen, px.</summary>
+    public float GlassTall => (GlassHead + 2 * GlassLine) * M.Rem;
+
+    private float SayWidth => _glass > 0 ? _glass : M.Touch ? (float)P.Subtitle.W - 1.2f * M.Rem : (float)HudLayout.SubtitleWidth(M.Width, M.Rem);
 
     /// <summary>Letters that fit on one page.</summary>
-    public int PageLength => M.Touch ? HudLayout.TouchPageLength(SayWidth, M.Speech(1.32f)) : HudLayout.PageLength(M.Width, M.Rem);
+    public int PageLength => _glass > 0 ? HudLayout.GlassPageLength(_glass, M.Rem) : M.Touch ? HudLayout.TouchPageLength(SayWidth, M.Speech(1.32f)) : HudLayout.PageLength(M.Width, M.Rem);
 
     private string SkipText(string? votes) => !Crewed ? Loc.L("\u00a0weiter · halten: Gespräch überspringen", "\u00a0next · hold: skip conversation")
         : Loc.L("\u00a0weiter", "\u00a0next") + (votes is null ? "" : $"   ·   {votes}");
@@ -387,7 +568,17 @@ public sealed partial class SubtitlePart : Part
         Break();
     }
 
-    private void Break() => _lines = RichText.Layout(_spoken, SayWidth, _say, rich: false, balanced: true);
+    private void Break()
+    {
+        var width = SayWidth;
+        _lines = RichText.Layout(_spoken, width, _say, rich: false, balanced: true);
+        // A page that was begun somewhere with longer lines still gets no third one here.
+        while (_glass > 0 && _lines.Count > 2 && width < 0.9f * M.Width)
+        {
+            width += M.Rem;
+            _lines = RichText.Layout(_spoken, width, _say, rich: false, balanced: true);
+        }
+    }
 
     public void Refresh(UiState state, float bottom)
     {
@@ -404,6 +595,52 @@ public sealed partial class SubtitlePart : Part
 
     /// <summary>Lines that this would take, for checks.</summary>
     internal int LinesOf(string page) => RichText.Layout(page, SayWidth, _say, rich: false, balanced: true).Count;
+
+    /// <summary>What it covers with its letters, px; nothing on a touchscreen, see <see cref="Place"/>.</summary>
+    public Rect2 Extent
+    {
+        get
+        {
+            if (!On || M.Touch) return default;
+            float text = Pen.Width(_lines) / 2, left = -text, right = text;
+            if (_glass > 0)
+            {
+                (left, right) = (Mathf.Min(left, HeadLeft), Mathf.Max(right, HeadLeft + HeadWidth));
+            }
+            else
+            {
+                right = Mathf.Max(text, Mathf.Max(_who.Width(UiState.SpeakerName(_speaker)), SkipWidth) / 2);
+                left = -right;
+            }
+            var height = _glass > 0 ? (GlassHead + _lines.Count * GlassLine) * M.Rem : FlatTall;
+            return new Rect2(Position.X + left, Position.Y - height, right - left, height);
+        }
+    }
+
+    private float SkipWidth => (float)_skip.Key(_skipKey) + _skip.Width(_skipText);
+    private float SkipHeight => Mathf.Max(0.8f * 1.5f * M.Rem, Mathf.Round(_skip.KeySize * 1.4f) + 2 * M.Line);
+    /// <summary>Height above the lower edge of the picture: name, text and the line about the key.</summary>
+    private float FlatTall => 0.5f * M.Rem + 0.88f * 1.3f * M.Rem + _lines.Count * (1.32f * 1.36f * M.Rem) + 0.3f * M.Rem + SkipHeight + 0.65f * M.Rem;
+
+    /// <summary>Left end of the line with name and key. It is in the middle, unless it would reach beyond the text on the right, where the receiver can stand.</summary>
+    private float HeadLeft => Mathf.Min(-HeadWidth / 2, Mathf.Max(_glass, Pen.Width(_lines)) / 2 - HeadWidth);
+    private float HeadWidth => _who.Width(UiState.SpeakerName(_speaker)) + 0.8f * M.Rem + (float)_skip.Key(_skipKey) + _skip.Width(_skipText);
+
+    /// <summary>Name and key stand in one line above the text, so that it stays low and hides little.</summary>
+    private void DrawGlass()
+    {
+        float r = M.Rem, head = GlassHead * r, line = GlassLine * r, y = Mathf.Round(-head - _lines.Count * line);
+        var extent = Extent;
+        Pen.Haze(this, extent with { Position = extent.Position - Position }, r);
+        var who = UiState.SpeakerName(_speaker);
+        var x = Mathf.Round(HeadLeft);
+        var baseline = _who.Baseline(y, head);
+        Pen.Text(this, _who, x, baseline, who, WhoColor(_speaker) == Style.Dim ? Style.DimHud : WhoColor(_speaker), Halo.GlassSmall);
+        x += _who.Width(who) + 0.8f * r;
+        _skip.DrawKey(this, x, baseline, _skipKey, new Color(Style.Ink, 0.6f), M.Line, true);
+        Pen.Text(this, _skip, Mathf.Round(x + (float)_skip.Key(_skipKey)), baseline, _skipText, new Color(Style.Ink, 0.88f), Halo.GlassSmall);
+        Pen.Lines(this, _say, _lines, 0, y + head, line, M.Line, _speaker == "johanna" ? Recording : Style.Ink, Halo.Glass, 0.5f);
+    }
 
     /// <summary>What is written on a touchscreen, name and text, px of the screen: the place to tap.</summary>
     public Zone Place
@@ -441,14 +678,19 @@ public sealed partial class SubtitlePart : Part
             DrawTouch();
             return;
         }
-        float r = M.Rem, whoHeight = 0.88f * 1.3f * r, sayHeight = 1.32f * 1.36f * r, skipHeight = Mathf.Max(0.8f * 1.5f * r, Mathf.Round(_skip.KeySize * 1.4f) + 2 * M.Line);
+        if (_glass > 0)
+        {
+            DrawGlass();
+            return;
+        }
+        float r = M.Rem, whoHeight = 0.88f * 1.3f * r, sayHeight = 1.32f * 1.36f * r, skipHeight = SkipHeight;
         var who = UiState.SpeakerName(_speaker);
         var skip = _skipText;
-        var skipWidth = (float)_skip.Key(_skipKey) + _skip.Width(skip);
+        var skipWidth = SkipWidth;
         // A text of two lines fills the whole width, as in the browser.
         var text = _lines.Count > 1 ? (float)HudLayout.SubtitleWidth(M.Width, r) : Pen.Width(_lines);
         var width = Mathf.Max(Mathf.Max(text, _who.Width(who)), skipWidth) + 6 * r;
-        var height = 0.5f * r + whoHeight + _lines.Count * sayHeight + 0.3f * r + skipHeight + 0.65f * r;
+        var height = FlatTall;
         var y = -height;
         Pen.Band(this, new Rect2(Mathf.Round(-width / 2), Mathf.Round(y), width, height), 0.16f);
         y += 0.5f * r;
@@ -486,6 +728,11 @@ public sealed partial class TitlePart : Part
     private float BigHeight => (_sentence ? 1.05f : 0.95f) * BigSize * M.Rem;
     private float SmallHeight => 1.15f * 1.45f * M.Rem;
     private float Tall => (_above.Length > 0 ? SmallHeight + 0.5f * M.Rem : 0) + _lines.Count * BigHeight;
+
+    /// <summary>What it covers with its line and letters, px; empty when there is none.</summary>
+    public Rect2 Extent => Visible ? new Rect2(Position.X, Position.Y - Tall, 1.35f * M.Rem + Mathf.Max(Pen.Width(_lines), _above.Length > 0 ? _small.Width(_above) : 0), Tall + Below) : default;
+    /// <summary>The tails of the letters in the last line hang a little out of it.</summary>
+    private float Below => 0.15f * BigSize * M.Rem;
 
     private void Break()
     {
@@ -577,13 +824,18 @@ public sealed partial class WarningsPart : Part
         {
             if (!On) return Vector2.Zero;
             var width = 0f;
-            foreach (var w in _warnings) width = Mathf.Max(width, _text.Width(w));
+            // Asked in every frame: foreach over an interface would allocate.
+            for (var i = 0; i < _warnings.Count; i++) width = Mathf.Max(width, _text.Width(_warnings[i]));
             return new Vector2(Mathf.Round(width + 1.6f * M.Rem), _warnings.Count * (RowHeight + Mathf.Round(0.3f * M.Rem)));
         }
     }
 
-    /// <summary>On a touchscreen: middle and upper edge.</summary>
+    /// <summary>On a touchscreen and on the windscreen: middle and upper edge.</summary>
     public void Stand(float x, float y) => MoveTo(x, y);
+    /// <summary>Back to where they stand in every other picture.</summary>
+    public void Return() => MoveTo(M.Width / 2, 0.17f * M.Height);
+    /// <summary>They are there, or still fading out.</summary>
+    public bool There => Seen;
 
     public void Refresh(Readouts r, float real)
     {

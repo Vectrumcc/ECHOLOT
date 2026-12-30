@@ -15,6 +15,10 @@ public sealed class MarkerView
     internal bool Tagged;
     /// <summary>With a crew: the label hangs below the point. Null for markers that are not asked.</summary>
     internal bool? Beneath;
+    /// <summary>In the cockpit: where it was held in the last frame, px; not a number if it was not.</summary>
+    internal double HeldX = double.NaN, HeldY = double.NaN;
+    /// <summary>In the cockpit: where the point really is, px from the middle of the picture.</summary>
+    internal double ToX, ToY;
 
     /// <summary>"m:" and the id for a marker of the game, "b:" and the body, or "p:nav" for the destination.</summary>
     public string Key { get; internal init; } = "";
@@ -54,6 +58,8 @@ public sealed class MarkerView
     public bool Titled { get; internal set; }
     /// <summary>Without its label.</summary>
     public bool Quiet { get; internal set; }
+    /// <summary>In the cockpit: a text on the windscreen lies in front of it.</summary>
+    public bool Veiled { get; internal set; }
 }
 
 /// <summary>
@@ -200,6 +206,11 @@ public sealed partial class Markers
             PutTouch(v, x, y, opacity, edge, inFront, mute);
             return;
         }
+        if (Cabin is not null)
+        {
+            PutCabin(v, x, y, opacity, edge, inFront, mute);
+            return;
+        }
         double w = _width, h = _height, r = _rem, mx = r * 2.2, my = r * 2.4;
         var side = MarkerEdge.None;
         if (edge && (!inFront || Math.Abs(x) > w / 2 - mx || Math.Abs(y) > h / 2 - my))
@@ -247,7 +258,7 @@ public sealed partial class Markers
         if (crew) BeginCrew();
         foreach (var (id, m) in _defs) Story(id, m, use, slow);
         if (crew) HideDoubles();
-        _stack.Arrange(_tags, _rem * 0.4, -_height / 2, _rem * 12, crew ? Names : null);
+        _stack.Arrange(_tags, _rem * 0.4, -_height / 2, _rem * 12, Cabin is not null ? Around() : crew ? Names : null);
         foreach (var v in _views)
         {
             if (!v.Tagged) continue;
@@ -255,11 +266,12 @@ public sealed partial class Markers
             v.Up = MathX.Round(v.SmoothUp);
             if (Taken is not null && v.Edge == MarkerEdge.None && !Readable(Raised(v))) v.Quiet = true;
         }
-        if (crew && Taken is null) SpreadEdges();
+        if (crew && Taken is null && Cabin is null) SpreadEdges();
         SkyBodies(slow);
         NavPlace();
         Prograde();
         if (Taken is not null) KeepLabels();
+        else if (Cabin is not null) SettleCabin();
         if (_frame % 40 == 0) DropOld();
     }
 

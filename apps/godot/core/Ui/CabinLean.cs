@@ -33,6 +33,12 @@ public sealed class CabinLean(GameCore g, HudPlaces places) : IPictureCamera
     /// <summary>0 = at rest … 1 = at the displays.</summary>
     public double Amount { get; private set; }
 
+    /// <summary>How far the eyes have moved, axes of the ship.</summary>
+    public DVec3 Offset => _pose.Offset * Amount;
+
+    /// <summary>The camera of the picture if the head was at rest before.</summary>
+    public CabinCamera Seen(in CabinView rest) => new(rest.Width, rest.Height, rest.Fov + (_pose.Fov - rest.Fov) * Amount, rest.Eye + Offset, CabinCamera.Rest.Slerp(_pose.Turn, Amount));
+
     /// <summary>The picture is that of the cabin. Otherwise the camera belongs to somebody else, and there is no way back.</summary>
     private bool Inside => !places.Film && !g.Settings.ClassicDisplays && g.Mode is ("flight" or "cruise")
         && g.Get<Flight>("flight")?.Cam == "cockpit" && g.Crew?.Heads.On != true;
