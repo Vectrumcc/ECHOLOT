@@ -39,6 +39,8 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
     public bool Integrated { get; private set; }
     /// <summary>The displays of the cockpit are in use: somebody sits in front of them, and they have power.</summary>
     public bool Cabin => _cabin;
+    /// <summary>The picture is that of the cabin with integrated displays, whether they have power or not.</summary>
+    public bool Seated { get; private set; }
     /// <summary>How the cabin is seen with the head at rest; only valid with <see cref="Cabin"/>.</summary>
     public CabinView View => _view;
     /// <summary>A scene with black bars is on.</summary>
@@ -68,11 +70,13 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
         var integrated = !touch && !g.Settings.ClassicDisplays;
         Integrated = integrated;
         _helmet = integrated && !film && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
-        _cabin = false;
+        _cabin = Seated = false;
         _menu = g.Ui?.MenuOpen == true;
         Film = film;
         if (!integrated || film || g.Mode is not ("flight" or "cruise") || g.Crew?.Heads.On == true) return;
-        if (g.Get<Flight>("flight") is not { Cam: "cockpit" } || !(sources.Power?.Invoke() >= 1)) return;
+        if (g.Get<Flight>("flight") is not { Cam: "cockpit" }) return;
+        Seated = true;
+        if (!(sources.Power?.Invoke() >= 1)) return;
         _cabin = true;
         // The folding seats lie behind the pilot.
         var seat = g.Crew is { Pilot: false } crew ? crew.Cabin.Seat(crew.Me) : 0;

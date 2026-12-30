@@ -13,22 +13,61 @@ public sealed partial class GameUi
     /// <summary>What stands on the windscreen, and where.</summary>
     internal CabinGlass Glass { get; }
 
-    private float _warningTop;
+    private float _warningTop, _warningMiddle;
+    private int _glassMoves;
+
+    /// <summary>For checks.</summary>
+    internal Markers Marked => _markers;
+    internal PromptsPart Prompting => _prompts;
+    internal TitlePart Titled => _title;
+    /// <summary>What the warnings cover, px.</summary>
+    internal Rect2 WarningBox => new(_warnings.Position.X - _warnings.Extent.X / 2, _warnings.Position.Y, _warnings.Extent);
+    /// <summary>Radius of the sight for the ice, px; 0 = there is none.</summary>
+    internal double SightRadius => _ice.On && _ice.SightOn ? _ice.SightRadius : 0;
 
     /// <summary>The pilot leans in to the displays, which have the news as well.</summary>
     private bool AtDisplays => _places.Cabin && LeanIn.Amount > 0.5;
 
+    /// <summary>Height of what is being said on the windscreen, with the gap above it.</summary>
+    private float GlassSaid => State.Talking ? _subtitle.GlassTall + 0.5f * _m.Rem : 0;
     /// <summary>Upper edge of what is said, or the place for it; there the prompts begin.</summary>
-    private float GlassTop => (float)Glass.Bottom - (State.Talking ? _subtitle.GlassTall + 0.5f * _m.Rem : 0) - SampleTall;
+    private float GlassTop => (float)Glass.Bottom - GlassSaid - SampleTall;
 
     /// <summary>If no display shows the sample it stands on the edge of the dashboard, and the texts go above it.</summary>
     private float SampleTall => _ice.On && Glass.Cabin && _places.Of(HudItem.Sample) == HudPlace.Flat && !_ice.SightOn ? _sample.Extent.Y : 0;
 
+    /// <summary>Lower edge of everything that stands above subtitle and prompts in the middle of the windscreen, px.</summary>
+    private float GlassCeiling
+    {
+        get
+        {
+            float bottom = 0, half = (float)Glass.Width / 2, middle = _m.Width / 2;
+            if (_goal.On && _goal.Extent.End.X > middle - half) bottom = Mathf.Max(bottom, _goal.Bottom);
+            if (NotesStand && _notes.Left < middle + half) bottom = Mathf.Max(bottom, _notes.Bottom);
+            if (_hud.Visible && _strip.On && _strip.Left < middle + half) bottom = Mathf.Max(bottom, _strip.Bottom);
+            if (_hud.Visible && _side.On && _side.Extent.End.X > middle - half) bottom = Mathf.Max(bottom, _side.Extent.End.Y);
+            return _warnings.On ? bottom + _warnings.Extent.Y + 1.6f * _m.Rem : bottom;
+        }
+    }
+
     /// <summary>Before anything is drawn: where everything goes in this frame.</summary>
     private void StandOnGlass()
     {
-        Glass.Update(_real, _m.Rem, State.Spoken, State.Prompts.Count > 0, _ice.On && _ice.SightOn ? _ice.SightRadius : 0);
+        var asked = State.Prompts.Count > 0;
+        Area? title = _title.Extent is { Size.Y: > 0 } t ? new Area(t.Position.X, t.End.X, t.Position.Y, t.End.Y) : null;
+        _prompts.Room = _filmPrompts.Room = (float)Glass.Width;
+        Glass.Update(_real, _m.Rem, new GlassTexts(State.Spoken, asked ? State.PromptVersion : -1, GlassSaid + SampleTall + (asked ? _prompts.GlassTall : 0), GlassCeiling, SightRadius, title));
         _subtitle.Glass = _prompts.Glass = _filmPrompts.Glass = Glass.On ? (float)Glass.Width : 0;
+        if (Glass.Moves != _glassMoves)
+        {
+            // They fade in there.
+            _glassMoves = Glass.Moves;
+            _subtitle.On = false;
+            _prompts.Jump();
+            _filmPrompts.Jump();
+        }
+        _prompts.Carry((float)Glass.Carried);
+        _filmPrompts.Carry((float)Glass.Carried);
         // The line that is being said stays as it is.
         State.Reflow(_subtitle.PageLength);
         _markers.Cabin = Glass.Cabin ? Glass.Now : null;
@@ -40,23 +79,42 @@ public sealed partial class GameUi
         _notes.Glass = Glass.Cabin && _places.Of(HudItem.Notes) == HudPlace.Display ? ((float)Glass.Notes.Right, (float)Glass.Top, (float)(Glass.Notes.Right - Glass.Notes.Left)) : null;
     }
 
-    /// <summary>In the middle, below what is new on both sides. While they are there they never go up again.</summary>
+    /// <summary>
+    /// In the middle, below what is new on both sides and above prompts and subtitle. While they are there they do not go up again without need, and if there is
+    /// too little room the oldest notes go: their display has them.
+    /// </summary>
     private void StandWarnings()
     {
         if (_m.Touch) return;
         if (!Glass.Cabin)
         {
-            if (_warningTop > 0) _warnings.Return();
-            _warningTop = 0;
+            if (_warningTop > 0)
+            {
+                _warnings.Return();
+                _notes.Room = int.MaxValue;
+            }
+            (_warningTop, _warningMiddle) = (0, 0);
             return;
         }
-        var top = Mathf.Max(0.17f * _m.Height, (float)Glass.Top);
+        float gap = 0.8f * _m.Rem, tall = _warnings.Extent.Y, middle = _m.Width / 2, top = Mathf.Max(0.17f * _m.Height, (float)Glass.Top);
         var half = Mathf.Max(_warnings.Extent.X / 2, 7 * _m.Rem) + 0.6f * _m.Rem;
-        var middle = _m.Width / 2;
-        if (_goal.Extent.End.X > middle - half) top = Mathf.Max(top, _goal.Bottom + 0.8f * _m.Rem);
-        if (_notes.Any && _notes.Visible && _notes.Left < middle + half) top = Mathf.Max(top, _notes.Bottom + 0.8f * _m.Rem);
-        _warningTop = _warnings.There ? Mathf.Max(_warningTop, top) : top;
-        _warnings.Stand(middle, _warningTop);
+        // On the glass both have their place already, even if they come only in this frame.
+        var low = _m.Height;
+        if (Glass.On && State.Talking) low = GlassTop;
+        if (_prompts.On) low = Mathf.Min(low, _prompts.Extent.Top);
+        low -= gap;
+        if (_goal.On && _goal.Extent.End.X > middle - half) top = Mathf.Max(top, _goal.Bottom + gap);
+        if (!_warnings.There) _notes.Room = int.MaxValue;
+        if (_notes.Any && _notes.Visible && _notes.Left < middle + half)
+        {
+            while (_warnings.There && _notes.Standing > 0 && _notes.Bottom + gap + tall > low) _notes.Room = _notes.Standing - 1;
+            if (_notes.Standing > 0) top = Mathf.Max(top, _notes.Bottom + gap);
+        }
+        _warningTop = Mathf.Min(_warnings.There ? Mathf.Max(_warningTop, top) : top, low - tall);
+        // An objective of many lines still reaches down to them: then they stand beside it.
+        if (_goal.On && _warningTop < _goal.Bottom) middle = Mathf.Max(middle, _goal.Extent.End.X + 0.5f * _m.Rem + _warnings.Extent.X / 2);
+        _warningMiddle = _warnings.There ? Mathf.Max(_warningMiddle, middle) : middle;
+        _warnings.Stand(_warningMiddle, _warningTop);
     }
 
     /// <summary>For the markers of the next frame: everything that stands in the picture.</summary>
@@ -66,11 +124,12 @@ public sealed partial class GameUi
         all.Clear();
         if (!Glass.Cabin) return;
         float r = _m.Rem, middle = _m.Width / 2;
-        Add(_subtitle.GlassExtent);
+        Add(_subtitle.Extent);
+        Add(_title.Extent);
         if (_prompts.On) Add(new Rect2(middle - _prompts.Extent.Half, _prompts.Extent.Top, 2 * _prompts.Extent.Half, _prompts.Position.Y - _prompts.Extent.Top));
         if (_goal.On) Add(_goal.Extent);
         if (NotesStand) Add(new Rect2(_notes.Left, _notes.Position.Y, _notes.Position.X - _notes.Left, _notes.Bottom - _notes.Position.Y));
-        if (_warnings.On) Add(new Rect2(middle - _warnings.Extent.X / 2, _warnings.Position.Y, _warnings.Extent));
+        if (_warnings.On) Add(WarningBox);
         if (_listener.On)
         {
             var (left, top, bottom) = _listener.Extent;

@@ -191,6 +191,8 @@ public sealed class Tags(GameCore g) : ITags
         {
             // Whoever is outside and below the edge of the dashboard is hidden behind it. If something is the matter the plate stays at the edge.
             var low = m.Body is null ? double.PositiveInfinity : Markers!.Dashboard(x);
+            // With the head far down the edge is above the picture. Nothing is held there.
+            if (low < 2.4 * r - height / 2) low = double.PositiveInfinity;
             if (y > low && !(down || cut || air || talks || v.Lit > 0)) opacity = 0;
             y = Math.Min(y, low);
         }

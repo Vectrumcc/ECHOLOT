@@ -57,6 +57,8 @@ public sealed partial class Markers
             side = Math.Abs(x) >= w / 2 - mx - 2 ? x > 0 ? MarkerEdge.Right : MarkerEdge.Left : y > 0 ? MarkerEdge.Bottom : MarkerEdge.Top;
         }
         var low = Dashboard(x);
+        // With the head far down the edge is so high that nothing can stand above it any more: then the edges of the picture hold a marker.
+        if (edge && low < Highest(v)) low = double.PositiveInfinity;
         if (side == MarkerEdge.None && inFront)
         {
             // What is not held disappears behind the dashboard.
@@ -76,7 +78,7 @@ public sealed partial class Markers
         v.Y = y + h / 2;
         v.Quiet = mute;
         // It stands in front of bright ground or clouds there, and not at the edge of the picture.
-        if (side != MarkerEdge.None && v.Target) opacity = Math.Max(opacity, 0.8);
+        if (side != MarkerEdge.None && v.Target && opacity > 0) opacity = Math.Max(opacity, 0.8);
         v.Opacity = MathX.Round(opacity * 20) / 20;
     }
 
@@ -151,6 +153,13 @@ public sealed partial class Markers
         (v.X, v.Y) = (x, y);
     }
 
+    /// <summary>A line on which a marker with its name and distance just fits into the picture, px from its middle.</summary>
+    private double Highest(MarkerView v)
+    {
+        var label = TouchLabel(v, MarkerEdge.Bottom, 0, 0);
+        return Math.Max(2.4 * _rem, 0.4 * _rem - label.Top) + 1.8 * _rem - _height / 2;
+    }
+
     /// <summary>One step to the side counts as so much of one upwards.</summary>
     private const double Sideways = 0.4;
 
@@ -159,7 +168,9 @@ public sealed partial class Markers
     {
         var label = TouchLabel(v, v.Edge, x, 0);
         var under = Math.Min(Dashboard(label.Left), Dashboard(label.Right)) - label.Bottom + (v.Edge == MarkerEdge.Bottom ? 1.6 * _rem : 0);
-        return Math.Min(Math.Min(Dashboard(x) - _rem, under - 0.2 * _rem), _height / 2 - 2.4 * _rem);
+        var low = Math.Min(Dashboard(x) - _rem, under - 0.2 * _rem);
+        var picture = _height / 2 - 2.4 * _rem;
+        return low < Highest(v) - _rem ? picture : Math.Min(low, picture);
     }
 
     /// <summary>A centred label stays in the picture.</summary>

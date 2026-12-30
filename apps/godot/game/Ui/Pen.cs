@@ -4,7 +4,7 @@ using Godot;
 namespace Echolot.Game.Ui;
 
 /// <summary>Dark glow around letters, so that they can be read in front of anything.</summary>
-public enum Halo { None, Hud, Marker, Subtitle, Title, Glass }
+public enum Halo { None, Hud, Marker, Subtitle, Title, Glass, GlassSmall }
 
 /// <summary>A font in one size, with the frame of a key in proportion to it.</summary>
 public sealed class Letters(Font font, int size) : ITextMeasure
@@ -106,10 +106,15 @@ public static class Pen
         [(0.3f, 0.05f), (0.16f, 0.07f), (0.06f, 0.16f)],
         // On the windscreen nothing dark lies behind the letters, so it reaches further.
         [(1, 0.07f), (0.7f, 0.12f), (0.42f, 0.22f), (0.2f, 0.5f)],
+        // The same for small letters, whose thin strokes would drown in bright ice.
+        [(1.5f, 0.1f), (1, 0.16f), (0.6f, 0.28f), (0.28f, 0.6f)],
     ];
 
     /// <summary>Hears of every text that is drawn, with the box its letters fill and its font size; set by checks.</summary>
     public static Action<CanvasItem, Rect2, int, string>? Audit { get; set; }
+
+    /// <summary>Hears of every dark band or patch behind a text; set by checks. There is none on the windscreen.</summary>
+    public static Action<CanvasItem>? AuditDark { get; set; }
 
     internal static void Heard(CanvasItem c, Letters f, float x, float baseline, string text, bool key)
     {
@@ -201,7 +206,7 @@ public static class Pen
             var baseline = f.Baseline(top, h);
             foreach (var run in line.Runs)
             {
-                if (run.Key) f.DrawKey(c, left + (float)run.X, baseline, run.Text, frame ?? color, thin, halo == Halo.Glass);
+                if (run.Key) f.DrawKey(c, left + (float)run.X, baseline, run.Text, frame ?? color, thin, halo is Halo.Glass or Halo.GlassSmall);
                 else Text(c, f, left + (float)run.X, baseline, run.Text, color, halo);
             }
             top += h;
@@ -240,8 +245,11 @@ public static class Pen
     }
 
     /// <summary>The band behind a text that fades out on both sides.</summary>
-    public static void Band(CanvasItem c, Rect2 r, float fade) =>
+    public static void Band(CanvasItem c, Rect2 r, float fade)
+    {
+        AuditDark?.Invoke(c);
         Gradient(c, r, false, (0, Clear), (fade, Style.Band), (1 - fade, Style.Band), (1, Clear));
+    }
 
     public static readonly Color Clear = new(3 / 255f, 4 / 255f, 5 / 255f, 0);
 
@@ -266,9 +274,18 @@ public static class Pen
     public static readonly Texture2D CornerBottomRight = Radial(new Vector2(1, 1), new Vector2(0, 1), (0, 0.62f), (0.42f, 0.42f), (0.74f, 0.14f), (1, 0));
     public static readonly Texture2D Spot = Radial(new Vector2(0.5f, 0.5f), new Vector2(0.99f, 0.5f), (0, 0.64f), (0.5f, 0.4f), (0.78f, 0.12f), (1, 0));
 
-    /// <summary>Behind a text on the windscreen: hardly darker than the view itself, and nowhere an edge.</summary>
-    public static void Haze(CanvasItem c, Rect2 text, float rem, float strength = 0.62f) =>
-        Shadow(c, Spot, text.Position.X - 5 * rem, text.Position.Y - 1.8f * rem, text.End.X + 5 * rem, text.End.Y + 1.8f * rem, strength);
+    /// <summary>Behind a text on the windscreen: hardly darker than the view itself, as dark at both ends of a line as in the middle, and nowhere an edge.</summary>
+    public static void Haze(CanvasItem c, Rect2 text, float rem, float strength = 0.55f)
+    {
+        var inside = Mathf.Min(1.5f * rem, text.Size.X / 2);
+        var box = text.GrowIndividual(-inside, 1.8f * rem, -inside, 1.8f * rem);
+        // Half of the round shadow on each side, and its middle drawn out between them.
+        float end = 7 * rem, half = Spot.GetWidth() / 2f, tall = Spot.GetHeight();
+        var color = new Color(1, 1, 1, strength);
+        c.DrawTextureRectRegion(Spot, new Rect2(box.Position.X - end, box.Position.Y, end, box.Size.Y), new Rect2(0, 0, half, tall), color);
+        c.DrawTextureRectRegion(Spot, box, new Rect2(half - 0.5f, 0, 1, tall), color);
+        c.DrawTextureRectRegion(Spot, new Rect2(box.End.X, box.Position.Y, end, box.Size.Y), new Rect2(half, 0, half, tall), color);
+    }
 
     /// <summary>Background of the box for repairs: dark up to 40 % of the way to the edge.</summary>
     public static readonly Texture2D Oval = Radial(new Vector2(0.5f, 0.5f), new Vector2(1, 0.5f), (0, 0.72f), (0.4f, 0.72f), (1, 0));

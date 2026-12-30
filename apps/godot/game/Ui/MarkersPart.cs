@@ -193,11 +193,12 @@ public sealed partial class MarkerNode(MarkerView view) : Control
         if (View.Kind == "goal" && !_glass)
         {
             // Can be read in front of bright ice as well.
+            Pen.AuditDark?.Invoke(this);
             DrawStyleBox(Back(r), new Rect2(x - align * width, top, width, NameHeight + DistanceHeight).Grow(0.15f * r));
         }
         var halo = _glass ? Halo.Glass : Halo.Marker;
         Pen.Text(this, _name, Mathf.Round(x - align * name), _name.Baseline(top, NameHeight), _nameText, View.Kind == "goal" ? Style.GoalInk : Style.Ink, halo);
-        if (_distanceText.Length > 0) Pen.Number(this, _distance, Mathf.Round(x - align * distance), _distance.Baseline(top + NameHeight, DistanceHeight), _distanceText, Style.DimHud, halo);
+        if (_distanceText.Length > 0) Pen.Number(this, _distance, Mathf.Round(x - align * distance), _distance.Baseline(top + NameHeight, DistanceHeight), _distanceText, Style.DimHud, _glass ? Halo.GlassSmall : Halo.Marker);
     }
 
     private static StyleBoxFlat? _back;

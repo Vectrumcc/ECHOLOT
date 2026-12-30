@@ -103,6 +103,17 @@ public sealed class Windscreen
         return y;
     }
 
+    /// <summary>The receiver on the dashboard: left and right end of its upper edge, and how high it reaches; null where the camera does not see it.</summary>
+    public Area? Box
+    {
+        get
+        {
+            if (_box >= _count) return null;
+            var (x0, y0, x1, y1) = _edges[_box];
+            return new Area(x0, x1, Math.Min(y0, y1), Math.Max(y0, y1));
+        }
+    }
+
     /// <summary>The highest point of the dashboard between two places, without the receiver.</summary>
     public double Highest(double left, double right)
     {

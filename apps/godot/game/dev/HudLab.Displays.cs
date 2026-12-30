@@ -25,13 +25,14 @@ namespace Echolot.Game.Dev;
 /// and wrong for what is nearer or farther away. "place" has the words of setting up a post. The integrated displays run for some
 /// seconds before the picture, until nothing is new any more.
 /// What is said and asked on the windscreen: "asking" with two long lines and three prompts, "bright" the same in front of sunlit ice, "allfresh" with everything
-/// at once, "beam" while the beam works, "aside" and "down" with the head turned away, "film" with black bars, "leanasking" while leaning in.
+/// at once, "beam" while the beam works, "aside" and "deep" with the head turned away from the windscreen, "down" and "right" with the dashboard or the receiver in the way, "film" with black bars,
+/// "scene" without the displays, "title" with the name of a chapter, "crowdedfresh" with more than there is room for, "leanasking" while leaning in.
 /// "cabincrew" is the pilot of a crew, "cabinmate" one on a folding seat: from there the recorded picture is only moved and wrong for everything but the displays.
 /// These states are not among the others when no names are given.
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "film", "leanasking"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "deep", "right", "film", "scene", "title", "crowdedfresh", "leanasking"];
 
     /// <summary>In the cockpit with a crew.</summary>
     private static readonly string[] CrewCabins = ["cabincrew", "cabinmate"];
@@ -370,8 +371,8 @@ public partial class HudLab
         var situation = state[5..];
         g.Settings.Fov = Fov > 0 ? Fov : g.Settings.Fov;
         _power = situation == "test" ? 0.5 : 1;
-        _turned = situation is "aside" or "down";
-        var picture = situation is "landing" or "warn" or "asking" or "bright" or "allfresh" or "down" or "leanasking" ? "cockpit_moon" : "cockpit_orbit";
+        _turned = situation is "aside" or "down" or "deep" or "right";
+        var picture = situation is "landing" or "warn" or "asking" or "bright" or "allfresh" or "down" or "deep" or "right" or "title" or "crowdedfresh" or "leanasking" ? "cockpit_moon" : "cockpit_orbit";
         g.Get<Flight>("flight")!.Cam = "cockpit";
         g.Add(new Logbook(g));
         _story = g.Add(new StorySystem(g));
@@ -486,9 +487,10 @@ public partial class HudLab
                 Goal(L("Sammle eine Probe im Eis", "Collect a sample in the ice"), L("R  auf das Eis halten   ·   T  Automatik zielt", "R  hold on the ice   ·   T  autopilot aims"));
                 Ui.Subtitle("lot", L("Es werden weniger. Gleich sind wir durch.", "There are fewer of them now. We're nearly through."), 9);
                 break;
-            case "asking" or "bright" or "aside" or "down" or "allfresh" or "film" or "leanasking":
+            case "asking" or "bright" or "aside" or "down" or "deep" or "right" or "allfresh" or "film" or "scene" or "title" or "crowdedfresh" or "leanasking":
                 if (name == "leanasking") g.Input.Virtual["lean"] = 1;
-                Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));
+                if (name == "crowdedfresh") Goal(L("Setze den Empfänger zwischen den Spalten von Conamara Chaos auf festes Eis", "Set up the receiver on firm ice between the crevasses of Conamara Chaos"), L("Lande neben der Markierung.", "Land beside the marker."));
+                else Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));
                 Ui.Subtitle("falk", L("Seit elf Tagen hört unser Teleskop etwas, das nicht hineingehört. Einen Rhythmus.", "For eleven days our telescope has been hearing something that does not belong. A rhythm."), 60);
                 s.Vel = up * -1.6 + ahead * 2.1;
                 (s.Speed, s.HSpeed, s.VSpeed, s.ThrLift) = (2.6, 2.1, -1.6, 0.4);
@@ -498,14 +500,33 @@ public partial class HudLab
                     Ui.Hud(false);
                     break;
                 }
+                if (name == "scene")
+                {
+                    Ui.Hud(false);
+                    Ui.Prompt("yes", L("Antworten", "Answer"), new PromptOpts("F") { Film = true });
+                    Ui.Prompt("no", L("Schweigen", "Stay silent"), new PromptOpts("G") { Film = true });
+                    break;
+                }
                 Ui.Prompt("b", L("B  Landeautomatik", "B  Autoland"));
                 Ui.Prompt("t", L("Messen: Mond", "Scan: Moon"), new PromptOpts("R", 0.6));
                 Ui.Prompt("n", L("Horcher einschalten", "Switch on the Listener"), new PromptOpts("N"));
                 Mark("goal", At(14, -9, 160), L("Station Daedalus", "Daedalus station"), "goal");
                 if (name == "aside") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitY, 1.2) * CabinCamera.Rest;
-                if (name == "down") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -0.34) * DQuat.FromAxisAngle(DVec3.UnitX, -CabinView.Nod * 0.32);
-                if (name != "allfresh") break;
+                // The nod of the head goes away as it turns down.
+                if (name == "down") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -0.14 - CabinView.Nod * 0.72);
+                if (name == "deep") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -0.95);
+                if (name == "right") g.View.Quat = s.Quat * DQuat.FromAxisAngle(DVec3.UnitY, -0.38) * CabinCamera.Rest;
+                if (name == "title") Ui.Title(L("Rückseite", "The Far Side"), L("Mond · Krater Daedalus", "Moon · Daedalus crater"), 60);
+                if (name is not ("allfresh" or "crowdedfresh")) break;
                 (s.Fuel, s.Gear, s.GearTarget) = (0.17, 0, 0);
+                if (name == "crowdedfresh")
+                {
+                    s.Warnings.AddRange(["TREIBSTOFF", "SINKRATE", "FAHRWERK", "AUSSENDRUCK"]);
+                    Ui.Notify(L("Harter Aufprall droht", "Hard impact ahead"), "warn");
+                    Ui.Notify(L("Zu schnell für das Fahrwerk: S  bremst", "Too fast for the gear: S  slows down"), "warn");
+                    Ui.Notify(L("Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "No way back? F  hold: LOT steers the suit to the ship."));
+                    break;
+                }
                 s.Warnings.AddRange(["TREIBSTOFF", "SINKRATE", "FAHRWERK"]);
                 Ui.Notify(L("Harter Aufprall droht", "Hard impact ahead"), "warn");
                 Ui.Notify(L("Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.", "No way back? F  hold: LOT steers the suit to the ship."));

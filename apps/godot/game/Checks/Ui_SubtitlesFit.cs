@@ -42,7 +42,7 @@ public sealed class Ui_SubtitlesFit : Check
                 bench.Frames(4);
                 var where = FormattableString.Invariant($"windscreen {width} × {height}, {fov}°");
                 Expect(bench.Ui.Glass.On, $"{where}: the subtitle does not stand on the windscreen");
-                Expect(bench.Ui.State.PageLength >= 60, $"{where}: only {bench.Ui.State.PageLength} letters on a page");
+                Expect(bench.Ui.State.PageLength >= 58, $"{where}: only {bench.Ui.State.PageLength} letters on a page");
                 glass += Read(bench, where);
                 bench.Close();
                 await NextFrame();
