@@ -33,6 +33,8 @@ public sealed class HudSources
     public Func<IPlacing?>? Placing { get; set; }
     /// <summary>An own post nearby is working: sentence instead of "noise only".</summary>
     public Func<string?>? Sending { get; set; }
+    /// <summary>Power of the displays in the cockpit, 0…1; missing = there are none, and everything stays flat.</summary>
+    public Func<double>? Power { get; set; }
 }
 
 /// <summary>A saved game, as the main menu names it. Date is ISO 8601.</summary>

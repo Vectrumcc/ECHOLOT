@@ -432,9 +432,10 @@ public sealed partial class TripPart(Readouts r) : Part
         MoveTo(M.Width / 2, M.Height - 1.7f * M.Rem);
     }
 
-    public void Refresh()
+    /// <param name="flat">False: a display of the ship has it.</param>
+    public void Refresh(bool flat)
     {
-        On = r.Cruising;
+        On = r.Cruising && flat;
         if (!On || r.CruiseVersion == _version) return;
         _version = r.CruiseVersion;
         QueueRedraw();

@@ -1,6 +1,7 @@
 using Echolot.Core.Crew;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
+using Echolot.Core.Ui;
 using Echolot.Game.Entities.Ship;
 using Echolot.Game.Render;
 using Echolot.Game.Render.Post;
@@ -166,7 +167,7 @@ public sealed class ShipView : IShipView, IRenderPart
         {
             g.View.Pos += down;
             // The head looks slightly down at the desk, less so the further it turns up or down.
-            g.View.Quat = g.View.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -0.09 * (1 - Math.Min(1, Math.Abs(flight!.Head.Pitch) * 2)));
+            g.View.Quat = g.View.Quat * DQuat.FromAxisAngle(DVec3.UnitX, -CabinView.Nod * (1 - Math.Min(1, Math.Abs(flight!.Head.Pitch) * 2)));
         }
         else if (flying && flight is not null)
         {

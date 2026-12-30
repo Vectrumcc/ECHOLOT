@@ -35,6 +35,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private bool _begun;
     private readonly Markers _markers;
     private readonly Readouts _readouts;
+    private readonly HudPlaces _places;
     private readonly IceReadout _ice;
 
     private readonly GoalPart _goal = new();
@@ -111,6 +112,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _menus = new Menus(g, this, _flow, actions ?? new MenuActions());
         _markers = new Markers(g, _sources);
         _readouts = new Readouts(g, _sources);
+        _places = new HudPlaces(g, _sources);
         _ice = new IceReadout(g);
         _markersPart = new MarkersPart(_markers);
         _speed = new SpeedPart(_readouts);
@@ -630,6 +632,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         var real = (float)_real;
         State.Late();
+        _places.Update(_m.Width, _m.Height, _m.Touch);
         if (_m.Touch) _hints.Set(g.Input.OnPad ? HintWay.Pad : HintWay.Touch, AtHead ? "head" : g.Mode, g.Settings.LeftHanded, Touch.AskedAction);
         var visible = State.HudShown;
         _hudAlpha = Mathf.Clamp(_hudAlpha + (visible ? real : -real) / HudFade, 0, 1);
@@ -672,6 +675,13 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_headKeys is not null) _headKeys.On = false;
     }
 
+    /// <summary>Where every display stands, for checks and the test bench.</summary>
+    internal HudPlaces Places => _places;
+    /// <summary>It is drawn by the parts of this class, over the picture; otherwise a display of the ship or the helmet has it.</summary>
+    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass;
+    private bool NotesStand => _notes.Any && Shows(HudItem.Notes);
+    private bool TripStands => _readouts.Cruising && Shows(HudItem.Trip);
+
     /// <summary>Fight with a prospector.</summary>
     private bool Duel => g.Mode == "eva" && g.Get<Scan>("scan")?.Fight == true;
     private bool LandingAid => State.HudShown && _readouts.Landing && !AtHead;
@@ -680,12 +690,12 @@ public sealed partial class GameUi : CanvasLayer, IUi
     private void MeasureCrew(bool hud)
     {
         float middleX = _m.Width / 2, middleY = _m.Height / 2;
-        var any = (hud && _strip.On) || _notes.Any;
-        var left = Mathf.Min(hud && _strip.On ? _strip.Left : _m.Width, _notes.Any ? _notes.Left : _m.Width);
-        var bottom = _notes.Any ? _notes.Bottom : _strip.Bottom;
+        var any = (hud && _strip.On) || NotesStand;
+        var left = Mathf.Min(hud && _strip.On ? _strip.Left : _m.Width, NotesStand ? _notes.Left : _m.Width);
+        var bottom = NotesStand ? _notes.Bottom : _strip.Bottom;
         _markers.List = any ? (left - middleX, bottom - middleY) : null;
         var (ear, top, end) = _listener.Extent;
-        _markers.Ear = _readouts.ListenerOn ? (ear - middleX, top - middleY, end - middleY) : null;
+        _markers.Ear = _readouts.ListenerOn && Shows(HudItem.Listener) ? (ear - middleX, top - middleY, end - middleY) : null;
         var (high, half) = _prompts.Extent;
         var (right, highKeys, lowKeys) = _headKeys?.Extent ?? default;
         _markers.HeadKeys = _headKeys?.On == true ? (right - middleX, highKeys - middleY, lowKeys - middleY) : null;
@@ -693,9 +703,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
     }
 
     /// <summary>Upper edge of the Listener below the notes.</summary>
-    private float? ListenerTop => g.Crew is null ? null : Mathf.Max(0.42f * _m.Height, _notes.Any ? _notes.Bottom + 0.032f * _m.Height : 0);
+    private float? ListenerTop => g.Crew is null ? null : Mathf.Max(0.42f * _m.Height, NotesStand ? _notes.Bottom + 0.032f * _m.Height : 0);
 
-    private float PromptBottom => g.Crew is not null && State.Talking && Duel ? 11.6f * _m.Rem : g.Crew is not null && _readouts.Cruising && State.Talking ? 17 * _m.Rem
+    private float PromptBottom => g.Crew is not null && State.Talking && Duel ? 11.6f * _m.Rem : g.Crew is not null && TripStands && State.Talking ? 17 * _m.Rem
         : (float)HudLayout.PromptBottom(_m.Height, _m.Rem, State.Boxed, LandingAid, State.Talking, Duel);
 
     private void ShowCrew(CrewHud crew)
@@ -762,19 +772,21 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _sight.Refresh();
         _lock.Refresh();
         if (_m.Touch) _sample.Refresh(State.Talking, new Vector2(UnderMiddle(_sample.Extent.X), (float)Plan.Strip.Bottom + _m.Gap + _warnings.Extent.Y));
-        else _sample.Refresh(State.Talking);
+        else if (Shows(HudItem.Sample)) _sample.Refresh(State.Talking);
+        else _sample.On = false;
         // On a touchscreen goal and instruments stand where the bars of a film are.
-        _goal.Refresh(_m.Touch && State.Boxed ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
+        _goal.Refresh((_m.Touch && State.Boxed) || !Shows(HudItem.Objective) ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
         if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
         _prompts.Refresh(State, PromptBottom, real);
-        _warnings.Refresh(_readouts, real);
+        if (Shows(HudItem.Warnings)) _warnings.Refresh(_readouts, real);
+        else _warnings.On = false;
         if (AtHead) _warnings.On = false;
         _landing.Refresh();
         if (AtHead) _landing.On = false;
         _visor.On = _readouts.Helmet;
         if (_m.Touch) ShowLine();
         else ShowInstruments();
-        _listener.Refresh(_sources.Listener, _m.Touch ? (float)(Plan.Side.Y + _column.EarTop) : ListenerTop, real);
+        _listener.Refresh(Shows(HudItem.Listener) ? _sources.Listener : null, _m.Touch ? (float)(Plan.Side.Y + _column.EarTop) : ListenerTop, real);
     }
 
     /// <summary>The instruments in the lower corners, as in the browser version.</summary>
@@ -783,11 +795,11 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _speed.Refresh(_readouts.Outside && !AtHead, _readouts.FlightVersion);
         _horizon.Refresh(_readouts.Outside);
         _altitude.Refresh(_readouts.Outside, _readouts.FlightVersion);
-        _suit.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
-        _suitRight.Refresh(_readouts.OnFoot, _readouts.SuitVersion);
+        _suit.Refresh(_readouts.OnFoot && Shows(HudItem.Suit), _readouts.SuitVersion);
+        _suitRight.Refresh(_readouts.OnFoot && Shows(HudItem.SuitRight), _readouts.SuitVersion);
         _dive.Refresh(_readouts.Diving, _readouts.DiveVersion);
         _diveRight.Refresh(_readouts.Diving, _readouts.DiveVersion);
-        _trip.Refresh();
+        _trip.Refresh(Shows(HudItem.Trip));
     }
 
     private void ShowFilm(bool hud, float real, CrewHud? crew)
@@ -805,7 +817,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         // Whole sentences on black stand alone, and in the credits there are only names.
         var notes = crew is null ? !State.Covered : !(State.TitleShown && State.TitleIsSentence) && TopScreen is not (RollScreen or PhotoScreen);
         // An open drawer would lie below them, with the button that closes it.
-        notes &= Touch.Panel.W <= 0;
+        notes &= Touch.Panel.W <= 0 && Shows(HudItem.Notes);
         if (_notes.Visible != notes) _notes.Visible = notes;
         // On an open page there is room at the lower right.
         _notes.Low = crew is not null && State.MenuOpen;
@@ -813,6 +825,6 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _title.Refresh(State, (float)HudLayout.TitleBottom(_m.Height, State.Talking), real);
         _notes.Refresh(State);
         if (_m.Touch) ShowColumn(hud, crew);
-        _subtitle.Refresh(State, _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && _readouts.Cruising, LandingAid));
+        _subtitle.Refresh(State, _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && TripStands, LandingAid));
     }
 }
