@@ -15,7 +15,7 @@ public sealed class Ui_Cabin : Check
     private static readonly (string State, HudItem Item, string Text)[] Readings =
     [
         ("cabinflight", HudItem.Objective, "Fliege zum Mond"), ("cabinflight", HudItem.Notes, "Station Daedalus"), ("cabinflight", HudItem.Listener, "Horcher"),
-        ("cabinwarn", HudItem.Warnings, "Treibstoff unter 20 %"), ("cabincruise", HudItem.Trip, "Jupiter"), ("cabinice", HudItem.Sample, "Eisprobe 46 %"),
+        ("cabinwarn", HudItem.Warnings, "Treibstoff unter 20 %"), ("cabincruise", HudItem.Trip, " von "), ("cabinice", HudItem.Sample, "Eisprobe 46 %"),
     ];
 
     private int _looked;

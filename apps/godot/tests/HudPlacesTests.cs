@@ -30,7 +30,8 @@ public class HudPlacesTests : IDisposable
         public readonly HudSources Sources = new() { Power = () => 1 };
         public readonly HudPlaces Places;
         public double Width = 1280, Height = 720;
-        public bool Touch;
+        public double Sharp = 1;
+        public bool Touch, Film;
 
         public Seat()
         {
@@ -42,7 +43,7 @@ public class HudPlacesTests : IDisposable
 
         public HudPlace Of(HudItem item)
         {
-            Places.Update(Width, Height, Touch);
+            Places.Update(Width, Height, Sharp, Touch, Film);
             return Places.Of(item);
         }
 
@@ -98,14 +99,19 @@ public class HudPlacesTests : IDisposable
             var mesh = model.Mesh($"screen_{i}");
             var node = model.Root.GetProperty("nodes").EnumerateArray().Single(n => n.TryGetProperty("name", out var name) && name.GetString() == $"screen_{i}");
             var (at, size) = (node.V("translation"), node.GetProperty("scale")[0].GetDouble());
-            foreach (var corner in CabinView.Corners(i))
+            // Their order is that of the corners of the page.
+            (double U, double V)[] order = [(0, 0), (1, 0), (1, 1), (0, 1)];
+            for (var c = 0; c < 4; c++)
             {
-                var nearest = double.MaxValue;
-                for (var v = 0; v < mesh.Positions.Count; v += 3)
+                var (found, corner) = (false, CabinView.Corners(i)[c]);
+                for (var p = 0; p < mesh.Points; p++)
                 {
-                    nearest = Math.Min(nearest, (new DVec3(mesh.Positions[v], mesh.Positions[v + 1], mesh.Positions[v + 2]) * size + at - corner).Length);
+                    if (Math.Abs(mesh.Uvs[p * 2] - order[c].U) > 1e-3 || Math.Abs(mesh.Uvs[p * 2 + 1] - order[c].V) > 1e-3) continue;
+                    found = true;
+                    var point = new DVec3(mesh.Positions[p * 3], mesh.Positions[p * 3 + 1], mesh.Positions[p * 3 + 2]) * size + at;
+                    Assert.True((point - corner).Length < 2e-4, $"display {i}, corner {c}: {corner}, in the model {point}");
                 }
-                Assert.True(nearest < 2e-4, $"display {i}: {corner} is {nearest:0.0000} m away from every corner of the model");
+                Assert.True(found, $"display {i}: the model has no corner {c}");
             }
         }
     }
@@ -310,14 +316,45 @@ public class HudPlacesTests : IDisposable
     {
         var seat = new Seat();
         var crew = new FakeCrew(seat.G, me: 1);
-        var worked = seat.Places.Measured;
-        Assert.Equal(HudPlace.Flat, seat.Of(HudItem.Objective));
+        Assert.Equal(HudPlace.Flat, seat.Of(HudItem.Trip));
         (seat.Width, seat.Height) = (3840, 2160);
-        Assert.Equal(HudPlace.Display, seat.Of(HudItem.Objective));
-        // In the pilot's seat the same small window is enough.
+        crew.GiveSeat(2);
+        // The first companion sits at the back on the right, or in the middle, and never sees everything.
+        Assert.Contains(OnDisplays, item => seat.Of(item) == HudPlace.Flat);
+        // In the pilot's seat even the small window is enough.
         (seat.Width, seat.Height) = (1280, 720);
         crew.GiveSeat(1);
-        Assert.Equal(HudPlace.Display, seat.Of(HudItem.Objective));
-        Assert.True(seat.Places.Measured > worked);
+        foreach (var item in OnDisplays) Assert.Equal(HudPlace.Display, seat.Of(item));
+    }
+
+    /// <summary>The pilot sits in front of the folding seats and hides a part of the displays from each of them.</summary>
+    [Theory]
+    [InlineData(0, "012345")]
+    [InlineData(1, "25")] // at the back on the right
+    [InlineData(2, "04")] // on the left
+    [InlineData(3, "5")] // in the middle
+    public void ThePilot_HidesDisplaysFromTheFoldingSeats(int place, string seen)
+    {
+        var view = new CabinView(3840, 2160, 62, CabinCrew.Seats[place].Eye) { Seat = place };
+        Assert.Equal(seen, string.Concat(Enumerable.Range(0, CockpitPages.Count).Where(view.Readable)));
+    }
+
+    /// <summary>The displays are a part of the 3D picture: at a lower resolution of it their letters have fewer pixels than the window.</summary>
+    [Fact]
+    public void ALowResolution_MakesTheDisplaysUnreadable()
+    {
+        var seat = new Seat { Sharp = 0.75 }; // quality "niedrig"
+        foreach (var item in OnDisplays) Assert.Equal(HudPlace.Display, seat.Of(item));
+        seat.Sharp = 0.5;
+        foreach (var item in OnDisplays) Assert.Equal(HudPlace.Flat, seat.Of(item));
+        (seat.Width, seat.Height) = (2560, 1440);
+        foreach (var item in OnDisplays) Assert.Equal(HudPlace.Display, seat.Of(item));
+    }
+
+    [Fact]
+    public void FilmScenes_AreAsEver()
+    {
+        var seat = new Seat { Film = true };
+        seat.AllFlat("black bars");
     }
 }
