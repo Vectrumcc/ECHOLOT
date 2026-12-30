@@ -167,6 +167,10 @@ public sealed class Ui_Windscreen : Check
                 foreach (var problem in bench.Problems(all)) Fail($"{where}: {problem}");
                 foreach (var t in all)
                 {
+                    if (t.Owner is MarkerNode)
+                    {
+                        foreach (var other in all) if (other.Owner is not MarkerNode && other.Box.Intersects(t.Box)) Fail($"{where}: marker \"{t.Text}\" lies on \"{other.Text}\"");
+                    }
                     if (t.Owner is not (SubtitlePart or PromptsPart)) continue;
                     if (t.Box.End.Y > bench.Ui.Glass.Now.Dashboard(t.Box.GetCenter().X)) Fail($"{where}: \"{t.Text}\" lies on the dashboard");
                 }
