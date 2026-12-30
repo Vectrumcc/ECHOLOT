@@ -17,6 +17,7 @@ public sealed class CockpitScreens
     private readonly Canvas2D _canvas;
     private readonly CockpitPages _pages;
     private readonly DisplayTurns _turns = CockpitPages.Turns();
+    private readonly NewsFeed _feed;
     private readonly double _scale;
     private readonly MipPicture[] _pictures = new MipPicture[CockpitPages.Count];
     private readonly ulong[] _fingerprints = new ulong[CockpitPages.Count];
@@ -44,6 +45,7 @@ public sealed class CockpitScreens
         var (width, height) = CockpitPages.Size(0);
         _canvas = new Canvas2D(parent, new Vector2I((int)Math.Round(width * scale), (int)Math.Round(height * scale)), "b612-mono-latin-400-normal.woff2");
         _pages = new CockpitPages(_canvas);
+        _feed = new NewsFeed(_pages, _turns);
         for (var i = 0; i < _pictures.Length; i++)
         {
             (width, height) = CockpitPages.Size(i);
@@ -64,24 +66,11 @@ public sealed class CockpitScreens
         _turns.Hurry(Mission);
     }
 
-    private readonly int[] _versions = new int[CockpitPages.Count];
+    /// <summary>What they show; null = the pages of the browser version.</summary>
+    public CabinNews? Shown => _feed.Shown;
 
     /// <summary>Shows these contents if the setting wants them; what has changed is drawn next.</summary>
-    public void Follow(CabinNews? news)
-    {
-        if (news is { Integrated: false }) news = null;
-        if (_pages.News != news)
-        {
-            _pages.News = news;
-            Refresh();
-        }
-        for (var i = 0; news is not null && i < _versions.Length; i++)
-        {
-            if (news.Version(i) == _versions[i]) continue;
-            _versions[i] = news.Version(i);
-            _turns.Hurry(i);
-        }
-    }
+    public void Follow(CabinNews? news) => _feed.Follow(news);
 
     /// <summary>Every display as soon as possible: one per frame.</summary>
     public void Refresh() => _turns.Refresh();

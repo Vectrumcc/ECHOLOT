@@ -245,6 +245,8 @@ public partial class IntegratedPagesTests : IDisposable
             if (!seen.Contains(Letters(title))) faults.Add($"objective is cut: {title}");
             if (!seen.Contains(Shown(hint))) faults.Add($"hint is cut below \"{title}\": {hint}");
             if (note is not null && !seen.Contains(Shown(note))) faults.Add($"note is cut: {note}");
+            // A note that nobody has read yet does not make room for the next one.
+            if (note is not null) c.Step(Math.Max(5, note.Length / 13.0) + 0.1);
             foreach (var t in texts) if (t.Size < Hint && t.Text != Loc.L("LOGBUCH", "LOGBOOK") && Shown(hint + note).Contains(Letters(t.Text)) && Letters(t.Text).Length > 6) faults.Add($"too small ({t.Size:0.0}): {t.Text}");
         }
     }

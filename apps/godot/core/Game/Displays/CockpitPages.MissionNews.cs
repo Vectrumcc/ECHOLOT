@@ -26,23 +26,22 @@ public sealed partial class CockpitPages
     {
         public string? Title;
         public string Hint = "";
-        public CabinMessage? Newest;
-        public int Count;
+        public int Messages;
         public Lang Lang;
         public bool Tall;
         public double TitleSize, Top, End, Separator;
         public List<FlowLine> TitleLines = [], HintLines = [];
         public readonly List<Entry> Entries = [];
+        /// <summary>Messages that stood there before: they do not have to make room.</summary>
+        public CabinMessage[] Standing = [];
     }
 
     private MissionLayout? _mission;
 
     private MissionLayout Arrange(CabinNews news)
     {
-        var newest = news.Messages.Count > 0 ? news.Messages[0] : null;
-        if (_mission is { } known && ReferenceEquals(known.Newest, newest) && known.Count == news.Messages.Count && known.Lang == Loc.Lang
-            && known.Title == news.Objective && known.Hint == news.Hint) return known;
-        var m = new MissionLayout { Title = news.Objective, Hint = news.Hint, Newest = newest, Count = news.Messages.Count, Lang = Loc.Lang };
+        if (_mission is { } known && known.Messages == news.MessageVersion && known.Lang == Loc.Lang && known.Title == news.Objective && known.Hint == news.Hint) return known;
+        var m = new MissionLayout { Title = news.Objective, Hint = news.Hint, Messages = news.MessageVersion, Lang = Loc.Lang, Standing = [.. news.Messages.Where(x => x.Whole)] };
         var title = news.Objective ?? Loc.L("Kein aktiver Auftrag", "No active objective");
         var hint = news.Objective is null ? Loc.L("Freies Erkunden", "Free exploration") : news.Hint;
         m.HintLines = Tidy(RichText.Layout(hint, TextWidth, new PageLetters(this, MessageSize, false)));
@@ -51,7 +50,7 @@ public sealed partial class CockpitPages
         // First the clocks make room for the messages, then the messages for the objective.
         if (m.End > MessagesTop + 40) Fill(SmallTitle, false);
         m.Separator = Math.Max(m.Tall ? MessagesTop : 0, m.End + 14);
-        // A long message begins higher up, and in the end it takes the room of the clocks as well.
+        // Messages that need more room begin higher up, and in the end they take that of the clocks as well.
         if (!Messages(m, news))
         {
             m.Separator = m.End + 14;
@@ -91,33 +90,76 @@ public sealed partial class CockpitPages
         return lines;
     }
 
-    /// <summary>As many messages as there is room for, the newest first. A note stands there whole; what was said may be shortened.</summary>
-    /// <returns>False if the newest one was a note and had to be shortened.</returns>
+    /// <summary>
+    /// Chooses the messages that there is room for. A note stands there whole, and until it has been read: first those that already
+    /// stand there, then those that wait, the oldest first, then the old ones. What was said gets the room that they leave.
+    /// </summary>
+    /// <returns>All notes that nobody has read yet stand there, and the newest in any case.</returns>
     private bool Messages(MissionLayout m, CabinNews news)
     {
-        m.Entries.Clear();
-        var whole = true;
         var letters = new PageLetters(this, MessageSize, false);
-        var y = m.Separator + 12;
-        foreach (var message in news.Messages)
+        var all = news.Messages;
+        var chosen = new List<FlowLine>?[all.Count];
+        double top = m.Separator + 12, left = PageEnd - top;
+        var complete = true;
+        int newest = -1, notes = 0;
+        for (var i = all.Count - 1; i >= 0; i--) if (all[i].Line is null) newest = i;
+        foreach (var message in all) message.Whole = message.NoRoom = false;
+        for (var i = 0; i < all.Count; i++) if (all[i].Pending && m.Standing.Contains(all[i])) Choose(i);
+        for (var i = all.Count - 1; i >= 0; i--)
         {
-            var caption = message.Kind is "log" or "radio" ? CaptionLine : 0;
-            var room = (int)((PageEnd - y - caption) / MessageLine);
-            if (room < 1) return whole && m.Entries.Count > 0;
-            // The subtitle has the whole sentence: the notes below should not be pushed out by it.
-            if (message.Kind == "radio" && news.Messages.Count > 1) room = Math.Min(room, 3);
-            var lines = RichText.Layout(message.Text, TextWidth, letters, rich: message.Kind != "radio");
-            if (lines.Count > room)
-            {
-                // The newest one is shown in any case; below it only what still fits.
-                if (message.Kind != "radio" && m.Entries.Count > 0) return whole;
-                whole = message.Kind == "radio";
-                lines = Shorten(message.Text, room, letters, message.Kind != "radio");
-            }
-            m.Entries.Add(new Entry(message, lines, y, y + caption));
-            y += caption + lines.Count * MessageLine + 10;
+            if (!all[i].Pending || chosen[i] is not null || Choose(i)) continue;
+            complete = false;
+            all[i].NoRoom = Lines(i).Count > (int)((PageEnd - top - Caption(i)) / MessageLine);
         }
-        return whole;
+        if (newest >= 0 && chosen[newest] is null && !Choose(newest))
+        {
+            complete = false;
+            if (notes == 0 && Room(newest) is > 0 and var room) Take(newest, Shorten(all[newest].Text, room, letters, true));
+        }
+        // Below them the old ones, without a gap.
+        for (var i = 0; i < all.Count; i++) if (all[i].Line is null && !all[i].Pending && chosen[i] is null && !Choose(i)) break;
+        // The subtitle has the whole sentence.
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i].Line is null || Room(i) is not (> 0 and var room)) continue;
+            var lines = Lines(i);
+            Take(i, lines.Count <= room ? lines : Shorten(all[i].Text, room, letters, false));
+        }
+
+        m.Entries.Clear();
+        for (var radio = 0; radio < 2; radio++)
+        {
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (chosen[i] is not { } lines || all[i].Line is null != (radio == 0)) continue;
+                var caption = Caption(i);
+                m.Entries.Add(new Entry(all[i], lines, top, top + caption));
+                top += Height(i, lines.Count);
+            }
+        }
+        return complete;
+
+        double Caption(int i) => all[i].Kind is "log" or "radio" ? CaptionLine : 0;
+        double Height(int i, int lines) => Caption(i) + lines * MessageLine + 10;
+        int Room(int i) => (int)((left - Caption(i)) / MessageLine);
+        List<FlowLine> Lines(int i) => RichText.Layout(all[i].Text, TextWidth, letters, rich: all[i].Line is null);
+
+        bool Choose(int i)
+        {
+            var lines = Lines(i);
+            if (lines.Count > Room(i)) return false;
+            Take(i, lines);
+            all[i].Whole = true;
+            return true;
+        }
+
+        void Take(int i, List<FlowLine> lines)
+        {
+            chosen[i] = lines;
+            left -= Height(i, lines.Count);
+            if (all[i].Line is null) notes++;
+        }
     }
 
     private static List<FlowLine> Shorten(string text, int most, ITextMeasure letters, bool rich)

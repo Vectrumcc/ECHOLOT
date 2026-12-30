@@ -219,7 +219,7 @@ public sealed partial class UiState
     /// <summary>Oldest first.</summary>
     public IReadOnlyList<NoteView> Notes => _notes;
     public int NoteVersion { get; private set; }
-    /// <summary>Told of every note that is not there yet.</summary>
+    /// <summary>Told of every note, also of one that still stands there and comes again.</summary>
     public Action<NoteView>? Noted { get; set; }
 
     public void Notify(string text, string kind = "info")
@@ -229,13 +229,50 @@ public sealed partial class UiState
         {
             if (known.Key != text) continue;
             known.Until = Clock + 5;
+            Noted?.Invoke(known);
             return;
         }
-        var note = new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + Math.Max(5, text.Length / 13.0) };
-        _notes.Add(note);
+        var note = new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + ReadingTime(text) };
         Noted?.Invoke(note);
-        if (_notes.Count > (g.Crew is null ? MaxNotes : MaxNotesCrew)) _notes.RemoveAt(0);
+        Put(note);
+    }
+
+    /// <summary>Seconds that a note stands over the picture.</summary>
+    internal static double ReadingTime(string text) => Math.Max(5, text.Length / 13.0);
+
+    private void Put(NoteView note)
+    {
+        _notes.Add(note);
+        if (_notes.Count > (g.Crew is null ? MaxNotes : MaxNotesCrew))
+        {
+            _notes[0].Until = Math.Min(_notes[0].Until, Clock);
+            _notes.RemoveAt(0);
+        }
         NoteVersion++;
+    }
+
+    /// <summary>Whether it is drawn over the picture although a display of the ship has it.</summary>
+    internal void SetGlass(NoteView note, bool glass)
+    {
+        note.Glass = glass;
+        NoteVersion++;
+    }
+
+    /// <summary>A display of the ship has it and has no room for it: it stands over the picture from now on, for its whole time.</summary>
+    /// <returns>The note that stands there now.</returns>
+    internal NoteView OnGlass(NoteView note)
+    {
+        if (_notes.Contains(note) && !note.Leaving)
+        {
+            note.Glass = true;
+            note.Until = Clock + ReadingTime(note.Text);
+            NoteVersion++;
+            return note;
+        }
+        _notes.Remove(note);
+        note = new NoteView { Key = note.Key, Text = note.Text, Kind = note.Kind, Until = Clock + ReadingTime(note.Text) };
+        Put(note);
+        return note;
     }
 
     // ---------- Title ----------

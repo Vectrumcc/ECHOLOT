@@ -1,6 +1,7 @@
 using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
+using Echolot.Core.Story;
 using Echolot.Core.Ui;
 
 namespace Echolot.Tests;
@@ -82,7 +83,7 @@ public class CabinNewsTests : IDisposable
     }
 
     [Fact]
-    public void AnotherHint_OrAnotherNumber_IsShown_ButIsNotNew()
+    public void AnotherNumber_IsShown_ButIsNotNew()
     {
         var s = new Seat();
         s.State.Objective("Halte 12 s lang still", "Noch 12 s");
@@ -100,6 +101,45 @@ public class CabinNewsTests : IDisposable
         s.State.Objective("Halte 9 s lang still", "Noch 9 s");
         s.Frame();
         Assert.False(s.News.OnGlass(HudItem.Objective));
+    }
+
+    /// <summary>The way to the ground has one objective and many hints: another key to press must be seen, a changing number must not light up all the time.</summary>
+    [Theory]
+    [InlineData("Zum Marker sinken   ·   B  Landeautomatik", "G  Fahrwerk ausfahren   ·   B  Landeautomatik", true, true)]
+    [InlineData("G  Fahrwerk ausfahren   ·   B  Landeautomatik", "Zum Marker sinken   ·   B  Landeautomatik", true, false)]
+    [InlineData("Zum Marker sinken", "Unter 2 m/s aufsetzen", true, false)]
+    [InlineData("", "Unter 2 m/s aufsetzen", true, false)]
+    [InlineData("LEER  halten: noch 12 s", "LEER  halten: noch 9 s", false, false)]
+    [InlineData("Noch 1,2 km bis zum Rand", "Noch 940 m bis zum Rand", false, false)]
+    [InlineData("Noch 1 min 5 s", "Noch 58 s", false, false)]
+    [InlineData("T  Reiseflug starten", "", false, false)]
+    public void AnotherHint_IsNewIfItsWordsAre_AndOnTheGlassWithAKeyThatWasNotThere(string before, string after, bool lit, bool glass)
+    {
+        var s = new Seat();
+        s.State.Objective("Landen: Daedalus", before);
+        s.Run(6);
+        Assert.Equal((false, 0.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+        var version = s.News.Version(4);
+        s.State.Objective("Landen: Daedalus", after);
+        s.Frame();
+        Assert.True(s.News.Version(4) > version);
+        Assert.Equal((glass, lit ? 1.0 : 0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+        s.Run(6);
+        s.State.Objective("Landen: Daedalus", after + "");
+        s.Frame();
+        Assert.Equal((false, 0.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+    }
+
+    [Fact]
+    public void AnotherHint_StandsOnTheGlass_WithTheHeadTurnedAway()
+    {
+        var s = new Seat();
+        s.State.Objective("Landen: Daedalus", "Zum Marker sinken");
+        s.Run(6);
+        s.Turn(-1.2);
+        s.State.Objective("Landen: Daedalus", "Unter 2 m/s aufsetzen");
+        s.Frame();
+        Assert.True(s.News.OnGlass(HudItem.Objective));
     }
 
     [Fact]
@@ -243,11 +283,90 @@ public class CabinNewsTests : IDisposable
         var s = new Seat();
         for (var i = 0; i < 9; i++) s.State.Notify($"Meldung {(char)('a' + i)}");
         s.Frame();
-        Assert.Equal(["Meldung i", "Meldung h", "Meldung g", "Meldung f", "Meldung e"], s.News.Messages.Select(m => m.Text));
+        // None is taken away before somebody had time to read it.
+        Assert.Equal("ihgfedcba", string.Concat(s.News.Messages.Select(m => m.Text[^1])));
         s.Run(8);
         s.State.Notify("Meldung g");
         s.Frame();
-        Assert.Equal(["Meldung g", "Meldung i", "Meldung h", "Meldung f", "Meldung e"], s.News.Messages.Select(m => m.Text));
+        Assert.Equal("gihfedcba", string.Concat(s.News.Messages.Select(m => m.Text[^1])));
+        // Without power they stand over the picture; then five are enough.
+        s.Power = 0;
+        for (var i = 0; i < 3; i++) s.State.Notify($"Neue {(char)('x' + i)}");
+        s.Run(6);
+        Assert.Equal(["Neue z", "Neue y", "Neue x"], s.News.Messages.Take(3).Select(m => m.Text));
+        Assert.All(s.News.Messages.Take(3), m => Assert.False(m.Pending));
+    }
+
+    /// <summary>While it still stands over the picture the same text only stays longer; on a display it is new.</summary>
+    [Fact]
+    public void TheSameNoteAgain_IsNew()
+    {
+        var s = new Seat();
+        s.State.Notify("Landeautomatik aus");
+        s.State.Notify("Antenne steht");
+        s.Run(4.5);
+        Assert.Equal(0, s.News.Frame(4));
+        s.State.Notify("Landeautomatik aus");
+        s.Frame();
+        Assert.Equal(1, s.News.Frame(4));
+        Assert.Equal(["Landeautomatik aus", "Antenne steht"], s.News.Messages.Select(m => m.Text));
+        Assert.Equal(2, s.State.Notes.Count);
+        // With the head turned away it goes on the glass this time.
+        s.Run(4.5);
+        s.Turn(-1.2);
+        var version = s.State.NoteVersion;
+        s.State.Notify("Landeautomatik aus");
+        s.Frame();
+        Assert.True(s.News.OnGlass(HudItem.Notes) && s.State.NoteVersion > version);
+    }
+
+    // ---------- Language ----------
+
+    /// <summary>The same things in other words: nothing is new by that, and only what the logbook has is left out.</summary>
+    [Fact]
+    public void AnotherLanguage_LightsNothing()
+    {
+        var s = new Seat();
+        s.State.Objective("Fliege zum Mond", "M  Systemkarte öffnen");
+        s.G.Ship.Warnings.Add("FAHRWERK");
+        s.Power = 0;
+        s.State.Notify("Antenne steht");
+        s.Run(6);
+        s.Power = 1;
+        s.State.Notify("Station Daedalus", "log");
+        s.Frame();
+        s.G.Events.Emit("say", new SayStart("m0_02", "falk", 8));
+        s.Run(4.5);
+        var version = s.News.Version(4);
+        var radio = s.News.Messages[0];
+        Assert.Equal(("radio", Lines.Find("m0_02")!.Text.De), (radio.Kind, radio.Text));
+        Loc.Lang = Lang.En;
+        s.Readouts.Relabel();
+        s.Frame();
+        s.State.Objective("Fly to the Moon", "M  Open the system map");
+        s.Run(0.5);
+        Assert.True(s.News.Version(4) > version);
+        Assert.Equal((0.0, 0.0), (s.News.Frame(0), s.News.Frame(4)));
+        foreach (var item in (HudItem[])[HudItem.Objective, HudItem.Warnings, HudItem.Notes]) Assert.False(s.News.OnGlass(item), $"{item}");
+        // What nobody could read yet stays, old notes exist only in the old words.
+        Assert.Equal([Lines.Find("m0_02")!.Text.En, "Station Daedalus"], s.News.Messages.Select(m => m.Text));
+        // The next objective is new again.
+        s.State.Objective("Land at Daedalus", "");
+        s.Frame();
+        Assert.Equal((true, 1.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+    }
+
+    [Fact]
+    public void AfterAnotherLanguage_ALaterObjective_IsNew()
+    {
+        var s = new Seat();
+        s.State.Objective("Fliege zum Mond", "");
+        s.Run(6);
+        Loc.Lang = Lang.En;
+        s.Run(10);
+        s.State.Objective("Land at Daedalus", "");
+        s.Frame();
+        Assert.Equal((true, 1.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
     }
 
     [Fact]
@@ -306,6 +425,25 @@ public class CabinNewsTests : IDisposable
         Assert.True(s.News.OnGlass(HudItem.Objective));
         s.Run(5.1);
         Assert.False(s.News.OnGlass(HudItem.Objective));
+    }
+
+    /// <summary>Behind a black picture neither the frame of a display nor the time on the glass runs out.</summary>
+    [Fact]
+    public void WhileThePictureIsBlack_NothingRunsOut()
+    {
+        var s = new Seat();
+        s.G.Pipeline.Fade = 0;
+        s.State.Objective("Fliege zum Mond", "");
+        s.G.Ship.Warnings.Add("FAHRWERK");
+        s.Run(20);
+        Assert.Equal((1.0, 1.0), (s.News.Frame(0), s.News.Frame(4)));
+        Assert.True(s.News.OnGlass(HudItem.Objective) && s.News.OnGlass(HudItem.Warnings));
+        s.G.Pipeline.Fade = 1;
+        s.Run(4.5);
+        Assert.True(s.News.OnGlass(HudItem.Objective) && s.News.OnGlass(HudItem.Warnings));
+        s.Run(0.6);
+        Assert.False(s.News.OnGlass(HudItem.Objective) || s.News.OnGlass(HudItem.Warnings));
+        Assert.Equal((0.0, 0.0), (s.News.Frame(0), s.News.Frame(4)));
     }
 
     [Fact]
