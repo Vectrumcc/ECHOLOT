@@ -28,6 +28,11 @@ public sealed partial class GameUi
     /// <summary>The pilot leans in to the displays, which have the news as well.</summary>
     private bool AtDisplays => _places.Cabin && LeanIn.Amount > 0.5;
 
+    /// <summary>
+    /// Leaned in this can be read on its display, even if it cannot be read there at rest: then nothing lies over the displays. The page of a menu does.
+    /// </summary>
+    private bool ReadLeaning(HudItem item) => AtDisplays && !State.MenuOpen && HudPlaces.DisplayOf(item) is >= 0 and var display && LeanIn.Reads(display);
+
     /// <summary>Height of what is being said on the windscreen, with the gap above it.</summary>
     private float GlassSaid => State.Talking ? _subtitle.GlassTall + 0.5f * _m.Rem : 0;
     /// <summary>Upper edge of what is said, or the place for it; there the prompts begin.</summary>
@@ -36,17 +41,23 @@ public sealed partial class GameUi
     /// <summary>If no display shows the sample it stands on the edge of the dashboard, and the texts go above it.</summary>
     private float SampleTall => _ice.On && Glass.Cabin && _places.Of(HudItem.Sample) == HudPlace.Flat && !_ice.SightOn ? _sample.Extent.Y : 0;
 
-    /// <summary>Lower edge of everything that stands above subtitle and prompts in the middle of the windscreen, px.</summary>
+    /// <summary>With a crew the line with a call stands above the prompts.</summary>
+    private float CallTall => _phrase.On ? _phrase.Extent.Size.Y + 0.5f * _m.Rem : 0;
+
+    /// <summary>
+    /// Lower edge of everything that stands above subtitle and prompts in the middle of the windscreen and cannot step aside, px. Notes give way
+    /// to warnings, and warnings stand beside an objective, see <see cref="StandWarnings"/>.
+    /// </summary>
     private float GlassCeiling
     {
         get
         {
             float bottom = 0, half = (float)Glass.Width / 2, middle = _m.Width / 2;
-            if (_goal.On && _goal.Extent.End.X > middle - half) bottom = Mathf.Max(bottom, _goal.Bottom);
-            if (NotesStand && _notes.Left < middle + half) bottom = Mathf.Max(bottom, _notes.Bottom);
             if (_hud.Visible && _strip.On && _strip.Left < middle + half) bottom = Mathf.Max(bottom, _strip.Bottom);
             if (_hud.Visible && _side.On && _side.Extent.End.X > middle - half) bottom = Mathf.Max(bottom, _side.Extent.End.Y);
-            return _warnings.On ? bottom + _warnings.Extent.Y + 1.6f * _m.Rem : bottom;
+            if (_warnings.On) bottom = Mathf.Max(bottom, 0.4f * _m.Rem) + _warnings.Extent.Y + 1.6f * _m.Rem;
+            else if (NotesStand && _notes.Left < middle + half) bottom = Mathf.Max(bottom, _notes.Bottom);
+            return _goal.On && _goal.Extent.End.X > middle - half ? Mathf.Max(bottom, _goal.Bottom) : bottom;
         }
     }
 
@@ -56,7 +67,7 @@ public sealed partial class GameUi
         var asked = State.Prompts.Count > 0;
         Area? title = _title.Extent is { Size.Y: > 0 } t ? new Area(t.Position.X, t.End.X, t.Position.Y, t.End.Y) : null;
         _prompts.Room = _filmPrompts.Room = (float)Glass.Width;
-        Glass.Update(_real, _m.Rem, new GlassTexts(State.Spoken, asked ? State.PromptVersion : -1, GlassSaid + SampleTall + (asked ? _prompts.GlassTall : 0), GlassCeiling, SightRadius, title));
+        Glass.Update(_real, _m.Rem, new GlassTexts(State.Spoken, asked ? State.PromptVersion : -1, GlassSaid + SampleTall + (asked ? _prompts.GlassTall : 0) + CallTall, GlassCeiling, SightRadius, title));
         _subtitle.Glass = _prompts.Glass = _filmPrompts.Glass = Glass.On ? (float)Glass.Width : 0;
         if (Glass.Moves != _glassMoves)
         {
@@ -102,6 +113,7 @@ public sealed partial class GameUi
         var low = _m.Height;
         if (Glass.On && State.Talking) low = GlassTop;
         if (_prompts.On) low = Mathf.Min(low, _prompts.Extent.Top);
+        if (_phrase.On) low = Mathf.Min(low, _phrase.Extent.Position.Y);
         low -= gap;
         if (_goal.On && _goal.Extent.End.X > middle - half) top = Mathf.Max(top, _goal.Bottom + gap);
         if (!_warnings.There) _notes.Room = int.MaxValue;
@@ -111,6 +123,8 @@ public sealed partial class GameUi
             if (_notes.Standing > 0) top = Mathf.Max(top, _notes.Bottom + gap);
         }
         _warningTop = Mathf.Min(_warnings.There ? Mathf.Max(_warningTop, top) : top, low - tall);
+        // Whatever happens they are seen.
+        _warningTop = Mathf.Max(_warningTop, 0.4f * _m.Rem);
         // An objective of many lines still reaches down to them: then they stand beside it.
         if (_goal.On && _warningTop < _goal.Bottom) middle = Mathf.Max(middle, _goal.Extent.End.X + 0.5f * _m.Rem + _warnings.Extent.X / 2);
         _warningMiddle = _warnings.There ? Mathf.Max(_warningMiddle, middle) : middle;

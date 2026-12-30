@@ -694,7 +694,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     /// <summary>Leaning in to the displays of the ship.</summary>
     internal CabinLean LeanIn { get; }
     /// <summary>It is drawn by the parts of this class, over the picture; otherwise a display of the ship or the helmet has it.</summary>
-    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass || (News.OnGlass(item) && !AtDisplays);
+    private bool Shows(HudItem item) => !ReadLeaning(item) && (_places.Of(item) is HudPlace.Flat or HudPlace.Glass || (News.OnGlass(item) && !AtDisplays));
     /// <summary>What is over now leaves the picture softly, because the pilot looks on. After a cut, and with the classic displays, it is gone at once.</summary>
     private bool Softly => _places.Cabin && _wasCabin;
     private bool _wasCabin;
@@ -869,6 +869,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         var leaning = AtDisplays && !Shows(HudItem.Notes);
         if (leaning) _notes.Leave();
         else if (_notes.Visible != notes) _notes.Visible = notes;
+        // What had given way to warnings comes back in a scene, where there are none.
+        if (!hud && !_m.Touch) _notes.Room = int.MaxValue;
         // On an open page there is room at the lower right.
         _notes.Low = crew is not null && State.MenuOpen;
         _bars.Refresh(State.Boxed, real);

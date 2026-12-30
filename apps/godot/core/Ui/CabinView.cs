@@ -18,7 +18,7 @@ public readonly record struct CabinView(double Width, double Height, double Fov,
     /// <summary>So much of a display has to be in the picture.</summary>
     private const double Enough = 0.9;
     /// <summary>Lowest letters that can still be read, px.</summary>
-    private const double SmallestLetters = 6;
+    internal const double SmallestLetters = 6;
     /// <summary>Smallest letters that carry a message on displays 0 to 4 and on the receiver, in units of the page.</summary>
     private const double SmallText = 28, ReceiverText = 70;
     /// <summary>
@@ -75,15 +75,16 @@ public readonly record struct CabinView(double Width, double Height, double Fov,
         return whole > 0 ? Area(a[..n]) / whole : 0;
     }
 
+    /// <summary>Height of the smallest letters of a display, px of the 3D picture, if its page is so high in the window.</summary>
+    internal double Letters(int display, double tall) => tall * Sharp / Game.CockpitPages.Size(display).Item2 * (display < 5 ? SmallText : ReceiverText);
+
     /// <summary>It is in the picture, nobody sits in front of it, and the letters on it are large enough.</summary>
     public bool Readable(int display)
     {
         if (!Seen[Seat].Contains((char)('0' + display)) || Share(display) < Enough) return false;
         var c = Corners(display);
         DVec3 a = Project(c[0]), b = Project(c[1]), d = Project(c[2]), e = Project(c[3]);
-        var (_, units) = Game.CockpitPages.Size(display);
-        var tall = (Math.Abs(e.Y - a.Y) + Math.Abs(d.Y - b.Y)) / 2;
-        return tall * Sharp / units * (display < 5 ? SmallText : ReceiverText) >= SmallestLetters;
+        return Letters(display, (Math.Abs(e.Y - a.Y) + Math.Abs(d.Y - b.Y)) / 2) >= SmallestLetters;
     }
 
     private static double Area(ReadOnlySpan<(double X, double Y)> p)

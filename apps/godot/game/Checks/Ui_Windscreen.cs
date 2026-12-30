@@ -53,6 +53,7 @@ public sealed class Ui_Windscreen : Check
                     (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", fov);
                     foreach (var state in States) await Above(bench, size, state, false);
                     await Above(bench, size, "cabinasking", true);
+                    await Above(bench, size, "cabincrowdedfresh", true);
                     foreach (var state in (string[])["cabinaside", "cabindeep", "cabinfilm"]) await Same(bench, size, state, fov);
                     await UnderTitles(bench, size);
                 }
@@ -61,6 +62,7 @@ public sealed class Ui_Windscreen : Check
             }
             Loc.Lang = Lang.De;
             await Turning();
+            await Crowded();
             await Cheap();
             await Crew();
         }
@@ -95,7 +97,11 @@ public sealed class Ui_Windscreen : Check
         if (state == "cabinbeam") Sight(bench, where, all);
         foreach (var t in all) if (t.Owner is GoalPart or NoteBox or PromptsPart or SubtitlePart) Expect(!bench.Ui.WarningBox.Intersects(t.Box), $"{where}: a warning lies on \"{t.Text}\"");
         if (state == "cabinlongfresh") Expect(all.Exists(t => t.Owner is GoalPart) && bench.Ui.WarningBox is { Size.Y: > 0 } box && Mathf.Abs(box.GetCenter().X - bench.Size.X / 2) < 2, $"{where}: with room below the objective the warning does not stand in the middle");
-        if (state == "cabincrowdedfresh") Expect(all.FindAll(t => t.Owner is WarningsPart).Count == 4 && all.Exists(t => t.Owner is NoteBox), $"{where}: warnings or notes are missing");
+        if (state == "cabincrowdedfresh" && lean)
+        {
+            Expect(!all.Exists(t => t.Owner is GoalPart or NoteBox or WarningsPart), $"{where}: something lies over the displays although they can be read");
+        }
+        else if (state == "cabincrowdedfresh") Expect(all.FindAll(t => t.Owner is WarningsPart).Count == 4 && all.Exists(t => t.Owner is NoteBox), $"{where}: warnings or notes are missing");
         if (state != "cabinscene") return;
         var asked = all.FindAll(t => t.Owner is PromptsPart);
         Expect(asked.Count == 4 && asked.TrueForAll(t => Mathf.Abs(t.Box.GetCenter().Y - asked[0].Box.GetCenter().Y) < 6), $"{where}: the prompts of a scene do not stand side by side");
@@ -247,6 +253,37 @@ public sealed class Ui_Windscreen : Check
         await NextFrame();
     }
 
+    /// <summary>With everything new at once a small movement of the head changes nothing, and in a scene the notes that had made room are there again.</summary>
+    private async Task Crowded()
+    {
+        var bench = new UiBench(Root, 1280, 720);
+        foreach (var fov in (double[])[50, 62, 90])
+        foreach (var state in (string[])["cabinallfresh", "cabincrowdedfresh"])
+        {
+            (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", fov);
+            bench.Lab.Set(state);
+            bench.Frames(45);
+            var g = bench.Lab.Game;
+            var rest = g.View.Quat;
+            g.View.Quat = rest * Core.Maths.DQuat.FromAxisAngle(Core.Maths.DVec3.UnitX, -0.05);
+            bench.Frames(20);
+            var where = $"{fov}° {state} a little down";
+            Expect(bench.Ui.Glass.On, $"{where}: the text has left the windscreen");
+            var all = await bench.Look();
+            foreach (var problem in bench.Problems(all)) Fail($"{where}: {problem}");
+            foreach (var t in all) if (t.Owner is GoalPart or NoteBox or PromptsPart or SubtitlePart) Expect(!bench.Ui.WarningBox.Intersects(t.Box), $"{where}: a warning lies on \"{t.Text}\"");
+            if (state != "cabincrowdedfresh") continue;
+            g.View.Quat = rest;
+            ((Core.Game.IUi)bench.Ui).Hud(false);
+            bench.Frames(5);
+            var notes = 0;
+            foreach (var t in await bench.Look()) if (t.Owner is NoteBox box) notes |= 1 << box.GetIndex();
+            Expect(System.Numerics.BitOperations.PopCount((uint)notes) == 3, $"{fov}°: a note that had made room is missing in a scene");
+        }
+        bench.Close();
+        await NextFrame();
+    }
+
     /// <summary>While nothing changes nothing is allocated, neither at rest nor while the head moves.</summary>
     private async Task Cheap()
     {
@@ -274,6 +311,20 @@ public sealed class Ui_Windscreen : Check
         }
     }
 
+    /// <summary>The ship has these warnings, whatever its flight computer says.</summary>
+    private sealed class Alarm(Core.Game.GameCore g, int count) : Core.Game.IGameSystem
+    {
+        private static readonly string[] All = ["TREIBSTOFF", "SINKRATE", "AUSSENDRUCK"];
+
+        public string Name => "alarm";
+
+        public void Update(double dt)
+        {
+            g.Ship.Warnings.Clear();
+            for (var i = 0; i < count; i++) g.Ship.Warnings.Add(All[i]);
+        }
+    }
+
     /// <summary>With a crew, for the pilot and for a companion.</summary>
     private async Task Crew()
     {
@@ -283,14 +334,18 @@ public sealed class Ui_Windscreen : Check
             var bench = new UiBench(Root, width, height);
             (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", fov);
             foreach (var state in (string[])["cabincrew", "cabinmate"])
+            foreach (var warnings in (int[])[0, 2, 3])
             {
                 bench.Lab.Set(state);
+                bench.Lab.Game.Add(new Alarm(bench.Lab.Game, warnings));
                 bench.Frames(20);
-                var where = $"{width}x{height} {fov}° {state}";
+                var where = $"{width}x{height} {fov}° {state} with {warnings} warnings";
                 Expect(bench.Ui.Glass.On, $"{where}: nothing stands on the windscreen");
                 Expect(bench.Lab.Game.Crew?.Pilot == (state == "cabincrew"), $"{where}: the wrong seat");
                 var all = await Seen(bench, where);
                 Expect(all.Exists(t => t.Owner is PhraseLinePart) && all.Exists(t => t.Owner is CrewStripPart), $"{where}: no call or no names");
+                if (warnings > 0 && state == "cabinmate") Expect(all.FindAll(t => t.Owner is WarningsPart).Count == warnings, $"{where}: warnings are missing");
+                foreach (var t in all) if (t.Owner is GoalPart or NoteBox or PromptsPart or SubtitlePart or PhraseLinePart or CrewStripPart) Expect(!bench.Ui.WarningBox.Intersects(t.Box), $"{where}: a warning lies on \"{t.Text}\"");
                 foreach (var t in all) OverTheDashboard(bench, where, t);
             }
             bench.Close();

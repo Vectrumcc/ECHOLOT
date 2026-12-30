@@ -18,6 +18,7 @@ public sealed class CabinLean(GameCore g, HudPlaces places) : IPictureCamera
     /// <summary>So much of the picture the row takes.</summary>
     private const double Filled = 0.97;
 
+    private readonly bool[] _reads = new bool[Game.CockpitPages.Count];
     private double _way;
     private CabinView _solved;
     private (DVec3 Offset, DQuat Turn, double Fov) _pose;
@@ -35,6 +36,26 @@ public sealed class CabinLean(GameCore g, HudPlaces places) : IPictureCamera
 
     /// <summary>How far the eyes have moved, axes of the ship.</summary>
     public DVec3 Offset => _pose.Offset * Amount;
+
+    /// <summary>Who has leaned in reads this display, whether that is possible with the head at rest or not. Only valid with <see cref="Amount"/> above 0.</summary>
+    public bool Reads(int display) => _reads[display];
+
+    private static bool Readable(in CabinView rest, in (DVec3 Offset, DQuat Turn, double Fov) pose, int display)
+    {
+        var (back, eye, scale) = (pose.Turn.Inverse(), rest.Eye + pose.Offset, rest.Height / 2 / Math.Tan(pose.Fov * Math.PI / 360));
+        double top = 0, bottom = 0;
+        var corners = CabinView.Corners(display);
+        for (var i = 0; i < 4; i++)
+        {
+            var p = (corners[i] - eye).Rotate(back);
+            if (p.Z > -0.02) return false;
+            double x = p.X / -p.Z * scale, y = -p.Y / -p.Z * scale;
+            if (Math.Abs(x) > rest.Width / 2 || Math.Abs(y) > rest.Height / 2) return false;
+            if (i < 2) top += y / 2;
+            else bottom += y / 2;
+        }
+        return rest.Letters(display, bottom - top) >= CabinView.SmallestLetters;
+    }
 
     /// <summary>The camera of the picture if the head was at rest before.</summary>
     public CabinCamera Seen(in CabinView rest) => new(rest.Width, rest.Height, rest.Fov + (_pose.Fov - rest.Fov) * Amount, rest.Eye + Offset, CabinCamera.Rest.Slerp(_pose.Turn, Amount));
@@ -66,6 +87,7 @@ public sealed class CabinLean(GameCore g, HudPlaces places) : IPictureCamera
         {
             _solved = places.View;
             _pose = Solve(_solved);
+            for (var i = 0; i < _reads.Length; i++) _reads[i] = Readable(_solved, _pose, i);
         }
         (_restPos, _restQuat, _restFov) = (v.Pos, v.Quat, v.Fov);
         _pos = v.Pos = v.Pos + _pose.Offset.Rotate(g.Ship.Quat) * Amount;

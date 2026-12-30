@@ -176,7 +176,7 @@ public class WindscreenTests : IDisposable
         var before = (s.Glass.Bottom, s.Glass.Width, s.Glass.Goal, s.Glass.Moves);
         for (var i = 0; i < 80; i++)
         {
-            (s.Yaw, s.Pitch) = (0.06 + 0.06 * Math.Sin(i * 0.2), 0.5 + 0.5 * Math.Sin(i * 0.31));
+            (s.Yaw, s.Pitch) = (0.06 + 0.06 * Math.Sin(i * 0.2), 0.2 + 0.2 * Math.Sin(i * 0.31));
             // The nod of the head goes away with it, see Look.
             s.Run(1);
             Assert.True(s.Glass.On);
@@ -188,6 +188,7 @@ public class WindscreenTests : IDisposable
     [InlineData(1.2, 0)]
     [InlineData(-1.2, 0)]
     [InlineData(2.6, 0)] // it is behind
+    [InlineData(0, 0.7)] // up at the roof
     [InlineData(0, -0.75)] // down at the displays: between them and the upper edge of the picture is no room
     public void WhereTheWindscreenIsGone_TheTextStandsAsEver(double yaw, double pitch)
     {
@@ -287,6 +288,26 @@ public class WindscreenTests : IDisposable
             Assert.False(s.Glass.On);
             Assert.Equal(moves + 1, s.Glass.Moves);
         }
+    }
+
+    /// <summary>Up at the roof there is no window any more behind the text, from no seat and with no field of view.</summary>
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void LookingUp_TheTextLeavesTheRoof(double w, double h, double fov)
+    {
+        var s = new Seat(w, h, fov);
+        var moves = s.Glass.Moves;
+        for (var i = 0; i <= 500; i++)
+        {
+            s.Pitch = 0.0022 * i + 0.006 * Math.Sin(i * 1.7);
+            s.Run(1);
+            if (s.Glass.On) Assert.True(s.Glass.Now.Top <= s.Glass.Bottom + s.Rem, $"at {s.Pitch} it stands on the roof");
+        }
+        Assert.False(s.Glass.On);
+        Assert.Equal(moves + 1, s.Glass.Moves);
+        s.Pitch = 0;
+        s.Run(5);
+        Assert.True(s.Glass.On);
     }
 
     /// <summary>With the head turned to the right the receiver comes into the way, and from seat 1 it is there at rest.</summary>

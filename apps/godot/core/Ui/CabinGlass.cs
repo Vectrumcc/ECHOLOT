@@ -43,6 +43,9 @@ public sealed class CabinGlass(GameCore g, HudPlaces places, CabinLean lean)
     /// <summary>Distance from what stands above the text; so much more room has to be there before it comes back, rem.</summary>
     private const double Below = 0.4, Back = 1.2;
 
+    /// <summary>The upper edge of the window has to go up again by this much, rem.</summary>
+    private const double UpBack = 5;
+
     private enum Spot { Flat, Dashboard, Sight, Title }
 
     private readonly Windscreen _rest = new();
@@ -116,7 +119,7 @@ public sealed class CabinGlass(GameCore g, HudPlaces places, CabinLean lean)
         // Only if the head goes down: at rest the news step aside.
         var room = low - need - (_line < _edge ? Math.Max(texts.Ceiling, 0) : 0);
         if (room < (_spot == Spot.Flat && _line < _edge ? Back * _rem : 0)) return (Spot.Flat, true);
-        if (Away(turn)) return (Spot.Flat, false);
+        if (Away(turn) || Under(low)) return (Spot.Flat, false);
         if (texts.Title is { } title && title.Top - Above * _rem > need)
         {
             var half = _view.Width / 2 - Width / 2 - Above * _rem;
@@ -163,6 +166,9 @@ public sealed class CabinGlass(GameCore g, HudPlaces places, CabinLean lean)
         var aside = Math.Abs(ahead.X / ahead.Z) * _view.Height / 2 / Math.Tan(g.View.Fov * Math.PI / 360);
         return aside > (_spot == Spot.Flat ? AsideBack : Aside) * _view.Height;
     }
+
+    /// <summary>The head looks up so far that the text would no longer stand on the middle window, but on the roof. To come back the window has to go up further.</summary>
+    private bool Under(double low) => Now.Top > (_spot == Spot.Flat ? low - UpBack * _rem : low);
 
     /// <summary>
     /// The line above which the text stands. It is that of the head at rest, or the dashboard as it is seen now if that is higher. The text glides after

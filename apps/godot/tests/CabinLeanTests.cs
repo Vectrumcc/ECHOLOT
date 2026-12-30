@@ -315,6 +315,27 @@ public class CabinLeanTests
         Assert.Equal(0, new DVec3(1, 0, 0).Rotate(turn).Y, 9);
     }
 
+    /// <summary>What cannot be read with the head at rest can be read then, or nobody would lean in.</summary>
+    [Fact]
+    public void LeanedIn_TheDisplaysCanBeRead()
+    {
+        foreach (var fov in (double[])[50, 62, 90])
+        {
+            var s = new Seat { Width = 1280, Height = 720 };
+            s.G.Settings.Fov = fov;
+            s.Look();
+            s.G.Input.Virtual["lean"] = 1;
+            for (var i = 0; i < 60; i++) s.Lean.Move(1 / 60.0);
+            Assert.Equal(1, s.Lean.Amount);
+            for (var i = 0; i < 5; i++) Assert.True(s.Lean.Reads(i), $"display {i} at {fov}°");
+        }
+        var small = new Seat { Width = 480, Height = 270 };
+        small.Look();
+        small.G.Input.Virtual["lean"] = 1;
+        for (var i = 0; i < 60; i++) small.Lean.Move(1 / 60.0);
+        Assert.False(small.Lean.Reads(4));
+    }
+
     [Fact]
     public void Update_AllocatesNothing()
     {
