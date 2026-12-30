@@ -62,7 +62,7 @@ public sealed class HudPlaces(GameCore g, HudSources sources)
     public void Update(double width, double height, double sharp, bool touch, bool film)
     {
         var integrated = !touch && !g.Settings.ClassicDisplays;
-        _helmet = integrated && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
+        _helmet = integrated && !film && HasHelmet && g.Mode == "eva" && g.Get<Eva>("eva")?.View == "first";
         _cabin = false;
         _menu = g.Ui?.MenuOpen == true;
         if (!integrated || film || g.Mode is not ("flight" or "cruise") || g.Crew?.Heads.On == true) return;
