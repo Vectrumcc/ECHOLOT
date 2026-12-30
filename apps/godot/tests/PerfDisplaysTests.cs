@@ -55,6 +55,16 @@ public class PerfDisplaysTests
         if (words is not null) Assert.EndsWith(words, c.Line, StringComparison.Ordinal);
     }
 
+    /// <summary>A computer that needs longer than 50 ms for a frame has no hidden frames that count: that is no result, and no good one.</summary>
+    [Fact]
+    public void WithoutFrames_NoLimitIsKept()
+    {
+        var c = new PerfDisplays("niedrig", "Moon on foot", "hidden");
+        c.Add("classic", new PerfDisplays.Times(0, 0, 3, 170));
+        c.Add("integrated", new PerfDisplays.Times(0, 0, 3, 170));
+        Assert.Equal("no result: too slow to be measured like this", c.Verdict);
+    }
+
     [Fact]
     public void Difference_OfOneAloneIsNotThere()
     {

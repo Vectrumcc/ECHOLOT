@@ -41,6 +41,7 @@ public sealed class PerfDisplays(string quality, string scene, string kind)
 
     /// <summary>The limit counts for the median of the hidden frames at the lowest quality only.</summary>
     public string? Verdict => Difference is not { } d || kind != "hidden" || quality != "niedrig" ? null
+        : _classic!.Value.Median <= 0 || _integrated!.Value.Median <= 0 ? "no result: too slow to be measured like this"
         : Math.Round(d.Median, 2) switch
         {
             <= Limit => "within the limit of 0.50 ms",
