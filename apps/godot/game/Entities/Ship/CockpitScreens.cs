@@ -64,6 +64,25 @@ public sealed class CockpitScreens
         _turns.Hurry(Mission);
     }
 
+    private readonly int[] _versions = new int[CockpitPages.Count];
+
+    /// <summary>Shows these contents if the setting wants them; what has changed is drawn next.</summary>
+    public void Follow(CabinNews? news)
+    {
+        if (news is { Integrated: false }) news = null;
+        if (_pages.News != news)
+        {
+            _pages.News = news;
+            Refresh();
+        }
+        for (var i = 0; news is not null && i < _versions.Length; i++)
+        {
+            if (news.Version(i) == _versions[i]) continue;
+            _versions[i] = news.Version(i);
+            _turns.Hurry(i);
+        }
+    }
+
     /// <summary>Every display as soon as possible: one per frame.</summary>
     public void Refresh() => _turns.Refresh();
 

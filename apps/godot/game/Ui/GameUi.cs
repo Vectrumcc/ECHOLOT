@@ -115,6 +115,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _readouts = new Readouts(g, _sources);
         _places = new HudPlaces(g, _sources);
         _ice = new IceReadout(g);
+        News = new CabinNews(g, State, _readouts, _ice, _places);
+        LeanIn = new CabinLean(g, _places);
         _markersPart = new MarkersPart(_markers);
         _speed = new SpeedPart(_readouts);
         _horizon = new HorizonPart(_readouts);
@@ -591,6 +593,8 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _flow.Update(dt > 0 ? dt : real);
         for (var i = 0; i < _screens.Count; i++) _screens[i].Tick((float)real);
         TickBoot((float)real);
+        // Nobody reads the view after this in the same frame.
+        LeanIn.Update(real);
     }
 
     private Writing? _writing;
@@ -641,6 +645,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_hud.Visible != alpha > 0) _hud.Visible = alpha > 0;
         if (_hud.Modulate.A != alpha) _hud.Modulate = new Color(1, 1, 1, alpha);
         if (visible) ShowHud(real);
+        else ShowNothing(real);
         var crew = g.Crew?.Ui as CrewHud;
         ShowFilm(visible, real, crew);
         if (crew is not null)
@@ -678,8 +683,12 @@ public sealed partial class GameUi : CanvasLayer, IUi
 
     /// <summary>Where every display stands, for checks and the test bench.</summary>
     internal HudPlaces Places => _places;
+    /// <summary>What the integrated displays of the ship show.</summary>
+    public CabinNews News { get; }
+    /// <summary>Leaning in to the displays of the ship.</summary>
+    internal CabinLean LeanIn { get; }
     /// <summary>It is drawn by the parts of this class, over the picture; otherwise a display of the ship or the helmet has it.</summary>
-    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass;
+    private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass || News.OnGlass(item);
     private bool NotesStand => _notes.Any && Shows(HudItem.Notes);
     private bool TripStands => _readouts.Cruising && Shows(HudItem.Trip);
 
@@ -768,6 +777,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _markers.Update(_m.Width, _m.Height, _m.Rem, State.Talking);
         _readouts.Update();
         _ice.Update(g.Get<IIce>("ice") as IIceDisplay, _readouts.Outside, _m.Width, _m.Height, _m.Rem);
+        News.Update(real, true, _m.Touch);
         _markersPart.HideFlight = AtHead;
         _markersPart.Refresh(real);
         _sight.Refresh();
@@ -788,6 +798,17 @@ public sealed partial class GameUi : CanvasLayer, IUi
         if (_m.Touch) ShowLine();
         else ShowInstruments();
         _listener.Refresh(Shows(HudItem.Listener) ? _sources.Listener : null, _m.Touch ? (float)(Plan.Side.Y + _column.EarTop) : ListenerTop, real);
+    }
+
+    /// <summary>In a scene the displays of the ship go on, although nothing lies over the picture.</summary>
+    private void ShowNothing(float real)
+    {
+        if (News.Integrated)
+        {
+            _readouts.Update();
+            _ice.Update(g.Get<IIce>("ice") as IIceDisplay, _readouts.Outside, _m.Width, _m.Height, _m.Rem);
+        }
+        News.Update(real, false, _m.Touch);
     }
 
     /// <summary>The instruments in the lower corners, as in the browser version.</summary>
@@ -824,7 +845,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _notes.Low = crew is not null && State.MenuOpen;
         _bars.Refresh(State.Boxed, real);
         _title.Refresh(State, (float)HudLayout.TitleBottom(_m.Height, State.Talking), real);
-        _notes.Refresh(State);
+        _notes.Refresh(State, _places.Of(HudItem.Notes) != HudPlace.Display);
         if (_m.Touch) ShowColumn(hud, crew);
         _subtitle.Refresh(State, _m.Touch ? State.Boxed ? 0.105f * _m.Height : 0 : AtHead && _readouts.Landing ? 4.2f * _m.Rem : (float)HudLayout.SubtitleBottom(_m.Height, _m.Rem, State.Boxed, hud && TripStands, LandingAid));
     }

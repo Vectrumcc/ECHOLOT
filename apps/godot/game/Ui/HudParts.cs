@@ -150,6 +150,7 @@ public sealed partial class NotesPart : Part
 {
     private readonly List<NoteBox> _boxes = [];
     private int _version;
+    private bool _all = true;
     private float _down;
     private readonly List<double> _heights = [];
 
@@ -200,20 +201,22 @@ public sealed partial class NotesPart : Part
         }
     }
 
-    public void Refresh(UiState state)
+    /// <param name="state">Holds the notes.</param>
+    /// <param name="all">False = a display of the ship has them, and only those stand here that matter now.</param>
+    public void Refresh(UiState state, bool all = true)
     {
         On = true;
-        if (state.NoteVersion == _version) return;
-        _version = state.NoteVersion;
+        if (state.NoteVersion == _version && all == _all) return;
+        (_version, _all) = (state.NoteVersion, all);
         for (var i = _boxes.Count - 1; i >= 0; i--)
         {
-            if (state.Notes.Contains(_boxes[i].Note)) continue;
+            if (state.Notes.Contains(_boxes[i].Note) && (all || _boxes[i].Note.Glass)) continue;
             _boxes[i].QueueFree();
             _boxes.RemoveAt(i);
         }
         foreach (var note in state.Notes)
         {
-            if (_boxes.Exists(b => b.Note == note)) continue;
+            if ((!all && !note.Glass) || _boxes.Exists(b => b.Note == note)) continue;
             var box = new NoteBox(note);
             box.Fit(M, Widest);
             _boxes.Add(box);

@@ -375,7 +375,11 @@ public sealed partial class Menus(GameCore g, GameUi ui, MenuFlow flow, MenuActi
     private Pane ControlsPane()
     {
         var pane = new Pane(L("Steuerung", "Controls"), wide: true) { Again = ControlsPane };
-        if (!ui.Metrics.Touch) return pane.Add(new KeysBlock([.. g.Crew is null ? Controls.All : Controls.AllOfCrew])).Text(Controls.Footer);
+        if (!ui.Metrics.Touch)
+        {
+            var groups = g.Crew is null ? Controls.All : Controls.AllOfCrew;
+            return pane.Add(new KeysBlock(g.Settings.ClassicDisplays ? [.. groups] : [.. groups, Controls.Cabin])).Text(Controls.Footer);
+        }
         return pane.Text(TouchPage.Footer).Add(new KeysBlock(TouchPage.Groups(g.Settings.LeftHanded, g.Crew is not null, g.Input.Pad.Connected)));
     }
 

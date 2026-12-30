@@ -119,7 +119,7 @@ public partial class HudLab : Node
         }
         (_listening, _saved, _bearing) = (false, false, null);
         _hub = null;
-        (_panel, _power) = (null, 1);
+        (_panel, _power, _placing) = (null, 1, null);
         _friends.Clear();
         var crew = CrewStates.Contains(state);
         _nav = new TravelTarget("moon", "daedalus");
@@ -141,6 +141,7 @@ public partial class HudLab : Node
         {
             Nav = () => _nav,
             Power = () => _power,
+            Placing = () => _placing,
             Listener = new ListenerSource { Shown = () => _listening, Level = () => 0.6, Wave = Wave, Bearing = () => _bearing },
         };
         var actions = new MenuActions
@@ -576,7 +577,8 @@ public partial class HudLab : Node
             foreach (var name in names)
             {
                 Set(name);
-                for (var i = 0; i < 90; i++) Frame(1 / 60.0);
+                var settled = _panel is not null && Displays == "integrated" && !name.EndsWith("fresh", StringComparison.Ordinal);
+                for (var i = 0; i < (settled ? 500 : 90); i++) Frame(1 / 60.0);
                 if (_panel is not null) await _panel.Take();
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

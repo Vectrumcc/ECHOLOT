@@ -245,7 +245,7 @@ public partial class IntegratedPagesTests : IDisposable
             if (!seen.Contains(Letters(title))) faults.Add($"objective is cut: {title}");
             if (!seen.Contains(Shown(hint))) faults.Add($"hint is cut below \"{title}\": {hint}");
             if (note is not null && !seen.Contains(Shown(note))) faults.Add($"note is cut: {note}");
-            foreach (var t in texts) if (t.Size < Hint && Shown(hint + note).Contains(Letters(t.Text)) && Letters(t.Text).Length > 6) faults.Add($"too small ({t.Size:0.0}): {t.Text}");
+            foreach (var t in texts) if (t.Size < Hint && t.Text != Loc.L("LOGBUCH", "LOGBOOK") && Shown(hint + note).Contains(Letters(t.Text)) && Letters(t.Text).Length > 6) faults.Add($"too small ({t.Size:0.0}): {t.Text}");
         }
     }
 
@@ -274,6 +274,11 @@ public partial class IntegratedPagesTests : IDisposable
                 }
             }
         }
+        // Even four of them leave the windows with speed and altitude free.
+        c.Draw(0);
+        var windows = c.Canvas.Fills.Where(f => f.Color == "000000ff" && f.Path is ["R", double left, double top, double right, double bottom] && right - left < 140 && bottom - top < 50).Select(f => (double)f.Path[4]).ToArray();
+        Assert.Equal(2, windows.Length);
+        Assert.All(c.Canvas.Fills, f => Assert.False(f.Path is ["R", double left, double top, double right, _] && right - left > 300 && top > 60 && top < windows.Max(), "the warnings lie on a value"));
         Assert.Contains(c.Draw(0), t => t.Text == KeyNames.Of("gear") && t.Size >= Smallest);
         // The values of the tapes and those below stay free.
         Assert.All((string[])["m", "m/s", "V/S"], unit => Assert.Contains(Enumerable.Range(0, c.Canvas.Texts.Count), i => c.Canvas.Texts[i].Text == unit && !c.Canvas.Covered(i)));

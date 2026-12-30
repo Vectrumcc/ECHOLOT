@@ -67,7 +67,7 @@ public sealed partial class CockpitPages
         void Fill(double size, bool tall)
         {
             (m.TitleSize, m.Tall, m.Top) = (size, tall, tall ? 104 : 54);
-            m.TitleLines = RichText.Layout(title, TextWidth, new PageLetters(this, size, true), rich: false);
+            m.TitleLines = RichText.Layout(title, TextWidth, new PageLetters(this, size, true), rich: false, balanced: true);
             m.End = m.Top + m.TitleLines.Count * size * 1.14 + (m.HintLines.Count > 0 ? 8 + m.HintLines.Count * HintLine : 0);
         }
     }
@@ -178,7 +178,7 @@ public sealed partial class CockpitPages
     {
         var day = $"{Loc.L("TAG", "DAY")} {t.MissionDay}";
         Text(day, 14, 21, 21);
-        var after = 14 + Measure(day, 21) + 16;
+        var after = 14 + Measure(day, 21) + 26;
         var delay = t.LightDelay < 1 ? "<1 s" : t.LightDelay < 90 ? DisplayNumbers.Number(t.LightDelay, 1) + " s" : DisplayNumbers.Duration(t.LightDelay) + (t.LightDelay >= 3600 ? "" : " min");
         Text(delay, W - 14, 21, 21, Ink.White, TextAlign.Right);
         var before = W - 14 - Measure(delay, 21) - 10;

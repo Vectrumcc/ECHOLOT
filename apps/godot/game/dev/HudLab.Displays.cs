@@ -19,11 +19,14 @@ namespace Echolot.Game.Dev;
 /// <remarks>
 /// … --displays integrated cabinflight boardflight      without --displays everything is as in the classic version
 /// … --fov 50                                           the recorded picture is only enlarged or made smaller, black around it
+/// "fresh" is taken while everything is new, "lean" with the key for leaning in held: the recorded picture behind the displays is then only
+/// moved and enlarged, which is right for the row of the displays and wrong for what is nearer or farther away. "place" has the words of
+/// setting up a post. The integrated displays run for some seconds before the picture, until nothing is new any more.
 /// These states are not among the others when no names are given.
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet"];
 
     private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), "helmetbright", "helmetdark"];
 
@@ -41,9 +44,12 @@ public partial class HudLab
         private readonly Texture2D _picture;
         /// <summary>Size against the recording, because of another field of view.</summary>
         private readonly float _k;
+        /// <summary>Camera that has moved away from where the picture was taken.</summary>
+        private readonly Func<(DVec3 Offset, DQuat Turn, double Fov)?> _lean;
 
-        public Photo(string name, double fov)
+        public Photo(string name, double fov, Func<(DVec3, DQuat, double)?>? lean = null)
         {
+            _lean = lean ?? (() => null);
             var image = Image.LoadFromFile(Goldens($"shots/{name}.webp"));
             image.GenerateMipmaps();
             _picture = ImageTexture.CreateFromImage(image);
@@ -58,8 +64,65 @@ public partial class HudLab
             DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
             var tall = size.Y * _k;
             var wide = tall * _picture.GetWidth() / _picture.GetHeight();
-            DrawTextureRect(_picture, new Rect2((size.X - wide) / 2, (size.Y - tall) / 2, wide, tall), false);
+            var place = new Rect2((size.X - wide) / 2, (size.Y - tall) / 2, wide, tall);
+            if (_lean() is { } lean)
+            {
+                // As if everything lay in the plane of the displays.
+                var before = new CabinView(size.X, size.Y, 2 * Math.Atan(Math.Tan(31 * Math.PI / 180) / _k) * 180 / Math.PI, default);
+                var (from, to) = (Row(p => before.Project(p)), Row(p => Seen(p, size, lean)));
+                var k = to.Size / from.Size;
+                place = new Rect2(to.Position + (place.Position - from.Position) * k, place.Size * k);
+            }
+            DrawTextureRect(_picture, place, false);
         }
+
+        private static Rect2 Row(Func<DVec3, DVec3> project)
+        {
+            var box = new Rect2();
+            for (var i = 0; i < 5; i++)
+            {
+                foreach (var corner in CabinView.Corners(i))
+                {
+                    var p = project(corner);
+                    var at = new Vector2((float)p.X, (float)p.Y);
+                    box = box.HasArea() || box.Position != default ? box.Expand(at) : new Rect2(at, Vector2.Zero);
+                }
+            }
+            return box;
+        }
+    }
+
+    /// <summary>A point of the cabin as somebody sees it who has leaned in.</summary>
+    private static DVec3 Seen(in DVec3 point, Vector2 size, in (DVec3 Offset, DQuat Turn, double Fov) lean)
+    {
+        var p = (point - lean.Offset).Rotate(lean.Turn.Inverse());
+        var k = size.Y / 2 / Math.Tan(lean.Fov * Math.PI / 360) / Math.Max(1e-3, -p.Z);
+        return new DVec3(size.X / 2 + p.X * k, size.Y / 2 - p.Y * k, -p.Z);
+    }
+
+    private IPlacing? _placing;
+
+    /// <summary>A post that is being set up, for its words on the receiver.</summary>
+    private sealed class Words(string word) : IPlacing
+    {
+        public string Id => "lab";
+        public string Kind => "antenne";
+        public bool Done => false;
+        public double Level => 0.4;
+        public string? Word => word;
+        public bool Close => true;
+        public DVec3 Pos => default;
+        public void Cancel() { }
+    }
+
+    private DVec3 _restPos;
+
+    /// <summary>How the camera stands to the ship while somebody leans in, or null.</summary>
+    private (DVec3 Offset, DQuat Turn, double Fov)? Leaning()
+    {
+        if (_ui.LeanIn.Amount == 0) return null;
+        var back = g.Ship.Quat.Inverse();
+        return ((g.View.Pos - _restPos).Rotate(back), back * g.View.Quat, g.View.Fov);
     }
 
     private static string Goldens(string file) => ProjectSettings.GlobalizePath("res://") + "../goldens/" + file;
@@ -87,10 +150,14 @@ public partial class HudLab
         private readonly ShipSystems _systems;
         private readonly ShipTelemetry _telemetry;
 
-        public CockpitPanel(GameCore game, bool board, double fov, double power)
+        /// <summary>Contents of the integrated pages; without them the pages are the old ones.</summary>
+        private readonly CabinNews _news;
+        private readonly Func<(DVec3, DQuat, double)?> _lean;
+
+        public CockpitPanel(GameCore game, bool board, double fov, double power, CabinNews news, Func<(DVec3, DQuat, double)?> lean)
         {
             g = game;
-            (_board, _fov) = (board, fov);
+            (_board, _fov, _news, _lean) = (board, fov, news, lean);
             MouseFilter = MouseFilterEnum.Ignore;
             TextureFilter = TextureFilterEnum.LinearWithMipmaps;
             for (var i = 0; i < _canvas.Length; i++)
@@ -108,7 +175,7 @@ public partial class HudLab
             g.Events.On("say", (SayStart? said) =>
             {
                 if (said is null || Lines.Find(said.Id) is not { } line) return;
-                foreach (var page in _pages) page.SetRadio(line.Who == "falk" ? "FALK · DARMSTADT" : line.Who.ToUpperInvariant(), line.Text);
+                foreach (var page in _pages) page.SetRadio(CabinNews.Speaker(line.Who), line.Text);
             });
         }
 
@@ -119,7 +186,11 @@ public partial class HudLab
             _telemetry.Update(dt, 0);
             (_telemetry.Signal, _telemetry.SignalStrength) = (listening ? Wave : null, listening ? 0.6 : 0);
             if (listening) _telemetry.SignalBearing = new Bearing(0.35, 0.1);
-            foreach (var page in _pages) page.Step(dt, _telemetry);
+            foreach (var page in _pages)
+            {
+                page.News = _news.Integrated ? _news : null;
+                page.Step(dt, _telemetry);
+            }
         }
 
         /// <summary>Draws all pages and waits until their pictures are there.</summary>
@@ -170,6 +241,7 @@ public partial class HudLab
         {
             var size = GetViewportRect().Size;
             var view = new CabinView(size.X, size.Y, _fov, default);
+            var lean = _lean();
             Span<Vector2> points = stackalloc Vector2[4], uvs = stackalloc Vector2[4];
             for (var i = 0; i < _pictures.Length; i++)
             {
@@ -180,7 +252,8 @@ public partial class HudLab
                     {
                         float u = (n % Pieces + (c is 1 or 2 ? 1 : 0)) / (float)Pieces, v = (n / Pieces + (c >= 2 ? 1 : 0)) / (float)Pieces;
                         var corners = CabinView.Corners(i);
-                        var p = view.Project(corners[0].Lerp(corners[1], u).Lerp(corners[3].Lerp(corners[2], u), v));
+                        var point = corners[0].Lerp(corners[1], u).Lerp(corners[3].Lerp(corners[2], u), v);
+                        var p = lean is { } way ? Seen(point, size, way) : view.Project(point);
                         (points[c], uvs[c]) = (new Vector2((float)p.X, (float)p.Y), new Vector2(u, v));
                     }
                     DrawPolygon(points, [Glow], uvs, picture);
@@ -207,7 +280,8 @@ public partial class HudLab
         g.Add(new Logbook(g));
         _story = g.Add(new StorySystem(g));
         Recorded(picture);
-        _panel = new CockpitPanel(g, board, g.Settings.Fov, _power);
+        _restPos = g.View.Pos;
+        _panel = new CockpitPanel(g, board, g.Settings.Fov, _power, _ui.News, Leaning);
         if (board)
         {
             var above = new CanvasLayer { Layer = 30 };
@@ -216,7 +290,7 @@ public partial class HudLab
         }
         else
         {
-            _back.AddChild(new Photo(picture, g.Settings.Fov));
+            _back.AddChild(new Photo(picture, g.Settings.Fov, Leaning));
             _back.AddChild(_panel);
         }
         Situation(situation);
@@ -260,7 +334,9 @@ public partial class HudLab
         g.Events.Emit("say", new SayStart("m0_02", "falk", 8));
         switch (name)
         {
-            case "flight" or "talk" or "test":
+            case "flight" or "talk" or "test" or "fresh" or "lean":
+                if (name == "lean") g.Input.Virtual["lean"] = 1;
+                if (name == "fresh") s.Warnings.Add("TREIBSTOFF");
                 Goal(L("Fliege zum Mond", "Fly to the Moon"), L("M  Systemkarte öffnen, Ziel wählen. Danach T  Reiseflug.", "M  Open the system map, choose a destination. Then T  cruise."));
                 Ui.Notify(L("Logbuch: Station Daedalus", "Logbook: Daedalus station"), "log");
                 Ui.Notify(L("Funkspruch aus Darmstadt, Laufzeit 43 min", "Radio message from Darmstadt, delay 43 min"));
@@ -278,6 +354,14 @@ public partial class HudLab
                 s.Vel = up * -1.6 + ahead * 2.1;
                 (s.Speed, s.HSpeed, s.VSpeed, s.ThrLift) = (2.6, 2.1, -1.6, 0.4);
                 Mark("goal", At(14, -9, 160), L("Station Daedalus", "Daedalus station"), "goal");
+                break;
+            case "quiet":
+                Goal(L("Horche nach dem Rhythmus", "Listen for the rhythm"), L("N  Horcher einschalten", "N  switch on the Listener"));
+                break;
+            case "place":
+                Listen("jupiter");
+                _placing = new Words(L("Zu nah am Schiff", "Too close to the ship"));
+                Goal(L("Antenne aufstellen", "Set up the antenna"), L("F  halten: aufstellen", "F  hold: set up"));
                 break;
             case "warn":
                 Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));

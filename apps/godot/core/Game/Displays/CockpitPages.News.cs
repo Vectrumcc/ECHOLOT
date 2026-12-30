@@ -14,8 +14,8 @@ public sealed partial class CockpitPages
     private void LitFrame(double width, double height, double level)
     {
         c.StrokeStyle = Ink.Accent with { A = (float)level };
-        c.LineWidth = 5;
-        c.StrokeRect(3.5, 3.5, width - 7, height - 7);
+        c.LineWidth = 4;
+        c.StrokeRect(3, 3, width - 6, height - 6);
     }
 
     /// <summary>A key as in the texts of the game: its name in a thin frame.</summary>
@@ -24,7 +24,7 @@ public sealed partial class CockpitPages
         var width = Measure(name, size) + 2 * CapSpace;
         c.StrokeStyle = color with { A = 0.75f };
         c.LineWidth = 2;
-        c.StrokeRect(x, y - size * 0.57, width, size * 1.12);
+        c.StrokeRect(x, y - size * 0.51, width, size * 1.02);
         Text(name, x + CapSpace, y, size, color);
     }
 
@@ -35,7 +35,7 @@ public sealed partial class CockpitPages
     private readonly List<(string Text, string Key)> _warnings = [];
     private int _warningVersion = -1;
 
-    /// <summary>All warnings below the horizon, where they cover neither a value nor the symbol of the ship.</summary>
+    /// <summary>All warnings below the values of speed and altitude: even four of them cover none of these.</summary>
     private void WarningPanel(Readouts r, double cx)
     {
         if (r.WarningVersion != _warningVersion)
@@ -49,18 +49,18 @@ public sealed partial class CockpitPages
             }
         }
         if (_warnings.Count == 0) return;
-        const double row = 40, bottom = 400, bar = 10, space = 16;
+        const double row = 36, bottom = 402, bar = 10, space = 16;
         var width = 0.0;
         foreach (var (text, key) in _warnings) width = Math.Max(width, Wide(text, key));
         width += bar + 2 * space;
-        double x = cx - width / 2, top = bottom - _warnings.Count * row - 6;
+        double x = cx - width / 2, top = bottom - _warnings.Count * row - 5;
         Box(x, top, width, bottom - top, Ink.Red, Panel);
         c.FillStyle = Ink.Red;
         c.FillRect(x, top, bar, bottom - top);
         for (var i = 0; i < _warnings.Count; i++)
         {
             var (text, key) = _warnings[i];
-            var y = top + 3 + (i + 0.5) * row;
+            var y = top + 2.5 + (i + 0.5) * row;
             Text(text, x + bar + space, y, MessageSize, OnRed, TextAlign.Left, true);
             if (key.Length > 0) KeyCap(key, x + bar + space + Measure(text, MessageSize, true) + 14, y, MessageSize, OnRed);
         }
@@ -89,10 +89,10 @@ public sealed partial class CockpitPages
         Fit(r.Days.Text, x0, 278, 50, W - 48, Ink.White, TextAlign.Left, true);
         Line([0, 322, W, 322], Ink.Faint);
         Text(Loc.L("DATUM", "DATE"), x0, 346, 19, Ink.Dim);
-        Fit(r.Date.Text, x0, 380, MessageSize + 1, 250);
-        Line([284, 322, 284, 410], Ink.Faint);
-        Text(Loc.L("STRECKE", "DISTANCE"), 300, 346, 19, Ink.Dim);
-        Fit(r.Left.Text, 300, 380, MessageSize + 1, W - 300 - 14);
+        Fit(r.Date.Text, x0, 380, MessageSize + 1, 258);
+        Line([292, 322, 292, 410], Ink.Faint);
+        Text(Loc.L("STRECKE", "DISTANCE"), 308, 346, 19, Ink.Dim);
+        Fit(r.Left.Text, 308, 380, MessageSize + 1, W - 308 - 10);
         Line([0, 410, W, 410], Ink.Faint);
         if (r.CanSkip)
         {
@@ -153,7 +153,7 @@ public sealed partial class CockpitPages
 
         var word = heard ? news.Readouts.Reception.Text : news.ReceiverOn ? Loc.L("kein Signal", "no signal") : Loc.L("Empfänger aus", "Receiver off");
         BreakReception(word);
-        var ink = heard ? Ink.Cool : ReceiverLabel;
+        var ink = heard ? Ink.Cool : ReceiverLabel with { A = 0.6f };
         if (_reception.Count > 1)
         {
             for (var i = 0; i < _reception.Count; i++) Fit(_reception[i], 16, 264 + i * 80, ReceptionSize, w - 32, ink, TextAlign.Left, true);
