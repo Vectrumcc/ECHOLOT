@@ -31,6 +31,9 @@ public sealed partial class CockpitPages(ICanvas c)
     /// <summary>0 = off … 1 = on; values in between show the self-test.</summary>
     public double Power { get; set; } = 1;
 
+    /// <summary>What the integrated displays show besides the values of the ship; null = the pages of the browser version.</summary>
+    public CabinNews? News { get; set; }
+
     /// <summary>In units of the page.</summary>
     public static (int Width, int Height) Size(int i) => i < 5 ? (W, H) : (ReceiverW, ReceiverH);
 
@@ -91,12 +94,18 @@ public sealed partial class CockpitPages(ICanvas c)
         switch (i)
         {
             case 0: FlightPage(t); break;
+            case 1 when News is { Destination: { } to, Readouts.Cruising: true } news: TripPage(t, news.Readouts, to); break;
             case 1: NavigationPage(t); break;
             case 2: SystemsPage(t); break;
             case 3: SurfacePage(t); break;
+            case 4 when News is not null: MissionNewsPage(t, News); break;
             case 4: MissionPage(t); break;
-            default: ReceiverPage(t); break;
+            default:
+                if (News is null) ReceiverPage(t);
+                else ReceptionPage(t, News);
+                break;
         }
+        if (News?.Frame(i) is > 0 and var lit) LitFrame(width, height, lit);
     }
 
     // ---------- Helpers ----------

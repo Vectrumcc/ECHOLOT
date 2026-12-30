@@ -1,0 +1,336 @@
+using Echolot.Core;
+using Echolot.Core.Game;
+using Echolot.Core.Maths;
+using Echolot.Core.Ui;
+
+namespace Echolot.Tests;
+
+/// <summary>What the integrated displays show, what counts as new, and for how long it stands on the glass as well.</summary>
+[Collection("Language")]
+public class CabinNewsTests : IDisposable
+{
+    private const double Dt = 1 / 30.0;
+
+    public CabinNewsTests() => Loc.Lang = Lang.De;
+
+    public void Dispose() => Loc.Lang = Lang.De;
+
+    /// <summary>A pilot in the cockpit with everything the interface reads.</summary>
+    private sealed class Seat
+    {
+        public readonly GameCore G = new(new MemoryStorage(), 1);
+        public readonly Flight Flight;
+        public readonly UiState State;
+        public readonly Readouts Readouts;
+        public readonly HudPlaces Places;
+        public readonly CabinNews News;
+        public double Power = 1;
+        public bool Shown = true;
+
+        public Seat()
+        {
+            Flight = G.Add(new Flight(G));
+            G.SetMode("flight");
+            Flight.Cam = "cockpit";
+            G.Pipeline.Fade = 1;
+            var sources = new HudSources { Power = () => Power };
+            State = new UiState(G);
+            Readouts = new Readouts(G, sources);
+            Places = new HudPlaces(G, sources);
+            News = new CabinNews(G, State, Readouts, new IceReadout(G), Places);
+            Run(0.5);
+        }
+
+        public Seat Run(double seconds)
+        {
+            for (var t = 0.0; t < seconds - 1e-6; t += Dt) Frame();
+            return this;
+        }
+
+        public void Frame()
+        {
+            State.Update(Dt, Dt);
+            State.Late();
+            Places.Update(1280, 720, 1, false, false);
+            Readouts.Update();
+            News.Update(Dt, Shown, false);
+        }
+
+        public void Turn(double yaw) => G.View.Quat = G.Ship.Quat * DQuat.FromAxisAngle(DVec3.UnitY, yaw) * DQuat.FromAxisAngle(DVec3.UnitX, -CabinView.Nod);
+    }
+
+    // ---------- Objective ----------
+
+    [Fact]
+    public void ANewObjective_StandsOnTheGlassForFiveSeconds_AndLightsItsFrameForFour()
+    {
+        var s = new Seat();
+        Assert.False(s.News.OnGlass(HudItem.Objective));
+        Assert.Equal(0, s.News.Frame(4));
+        var version = s.News.Version(4);
+        s.State.Objective("Fliege zum Mond", "M  Systemkarte");
+        s.Frame();
+        Assert.Equal(("Fliege zum Mond", "M  Systemkarte"), (s.News.Objective, s.News.Hint));
+        Assert.True(s.News.Version(4) > version);
+        Assert.Equal((true, 1.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+        s.Run(3.9);
+        Assert.InRange(s.News.Frame(4), 0.01, 0.99);
+        s.Run(0.2);
+        Assert.Equal((true, 0.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+        s.Run(1);
+        Assert.False(s.News.OnGlass(HudItem.Objective));
+    }
+
+    [Fact]
+    public void AnotherHint_OrAnotherNumber_IsShown_ButIsNotNew()
+    {
+        var s = new Seat();
+        s.State.Objective("Halte 12 s lang still", "Noch 12 s");
+        s.Run(6);
+        var version = s.News.Version(4);
+        s.State.Objective("Halte 9 s lang still", "Noch 9 s");
+        s.Frame();
+        Assert.Equal("Halte 9 s lang still", s.News.Objective);
+        Assert.True(s.News.Version(4) > version);
+        Assert.Equal((false, 0.0), (s.News.OnGlass(HudItem.Objective), s.News.Frame(4)));
+        // Without an objective for a moment, then the same again.
+        s.State.Objective(null, null);
+        s.Frame();
+        Assert.Null(s.News.Objective);
+        s.State.Objective("Halte 9 s lang still", "Noch 9 s");
+        s.Frame();
+        Assert.False(s.News.OnGlass(HudItem.Objective));
+    }
+
+    [Fact]
+    public void TheFrame_FadesOutInFewSteps()
+    {
+        var s = new Seat();
+        s.State.Objective("Fliege zum Mond", "");
+        s.Frame();
+        var version = s.News.Version(4);
+        var last = 1.0;
+        for (var i = 0; i < 150; i++)
+        {
+            s.Frame();
+            Assert.True(s.News.Frame(4) <= last, "it blinks");
+            last = s.News.Frame(4);
+        }
+        Assert.Equal(0, last);
+        Assert.InRange(s.News.Version(4) - version, 2, 4);
+    }
+
+    /// <summary>What came while nobody could see the cockpit is there on return, with its frame; on the glass it has already been.</summary>
+    [Theory]
+    [InlineData("outside")]
+    [InlineData("on foot")]
+    [InlineData("menu")]
+    public void WhatCameMeanwhile_IsThereOnReturn(string where)
+    {
+        var s = new Seat();
+        var menu = new Page();
+        if (where == "outside") s.Flight.Cam = "chase";
+        if (where == "on foot") s.G.SetMode("eva");
+        if (where == "menu") s.State.Push(menu);
+        s.Run(0.2);
+        s.State.Objective("Fliege zum Mond", "");
+        s.State.Notify("Antenne steht");
+        s.Run(12);
+        Assert.Equal(1, s.News.Frame(4));
+        s.Flight.Cam = "cockpit";
+        s.G.SetMode("flight");
+        s.State.Pop(menu);
+        s.Run(0.2);
+        Assert.Equal("Fliege zum Mond", s.News.Objective);
+        Assert.Equal("Antenne steht", s.News.Messages[0].Text);
+        Assert.Equal((1.0, false), (s.News.Frame(4), s.News.OnGlass(HudItem.Objective)));
+        s.Run(4);
+        Assert.Equal(0, s.News.Frame(4));
+    }
+
+    private sealed class Page : IScreen
+    {
+        public bool Pauses => false;
+        public bool KeepHud => true;
+    }
+
+    /// <summary>Lightning takes the power for a few seconds: everything is flat, and afterwards nothing has become new by that.</summary>
+    [Fact]
+    public void NothingIsNew_OnlyBecauseThePowerIsBack()
+    {
+        var s = new Seat();
+        s.State.Objective("Unter die Wolken sinken", "S  sinken");
+        s.State.Notify("Antenne steht");
+        s.G.Ship.Warnings.Add("SINKRATE");
+        s.Run(12);
+        s.Power = 0;
+        s.Run(3);
+        Assert.Equal(HudPlace.Flat, s.Places.Of(HudItem.Objective));
+        s.Power = 1;
+        s.Run(0.3);
+        Assert.Equal(HudPlace.Display, s.Places.Of(HudItem.Objective));
+        foreach (var item in (HudItem[])[HudItem.Objective, HudItem.Notes, HudItem.Warnings]) Assert.False(s.News.OnGlass(item), $"{item}");
+        Assert.Equal((0.0, 0.0), (s.News.Frame(0), s.News.Frame(4)));
+    }
+
+    // ---------- Messages ----------
+
+    [Theory]
+    [InlineData("Station Daedalus", "log", false)]
+    [InlineData("Funkspruch aus Darmstadt", "info", false)]
+    [InlineData("Harter Aufprall droht", "warn", true)]
+    [InlineData("Kein Weg zurück? F  halten: LOT steuert.", "info", true)]
+    public void OnlyNotesThatMatterNow_StandOnTheGlassToo(string text, string kind, bool glass)
+    {
+        var s = new Seat();
+        s.State.Notify(text, kind);
+        s.Frame();
+        Assert.Equal((text, kind), (s.News.Messages[0].Text, s.News.Messages[0].Kind));
+        Assert.Equal((glass, 1.0), (s.News.OnGlass(HudItem.Notes), s.News.Frame(4)));
+        s.Run(6);
+        Assert.False(s.News.OnGlass(HudItem.Notes));
+        Assert.Equal(text, s.News.Messages[0].Text);
+    }
+
+    [Fact]
+    public void WithTheHeadTurnedAway_EveryNoteStandsOnTheGlass_AndStaysItsTime()
+    {
+        var s = new Seat();
+        s.Turn(-1.2);
+        s.State.Notify("Station Daedalus", "log");
+        s.Frame();
+        Assert.True(s.News.OnGlass(HudItem.Notes));
+        s.Turn(0);
+        s.Run(4);
+        Assert.True(s.News.OnGlass(HudItem.Notes));
+        s.Run(2);
+        Assert.False(s.News.OnGlass(HudItem.Notes));
+    }
+
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(0.6, 0, false)] // to the left: that is where it stands
+    [InlineData(-0.08, 0, false)]
+    [InlineData(-0.5, 0, true)]
+    [InlineData(-2, 0, true)]
+    [InlineData(2.4, 0, true)] // over the left shoulder
+    [InlineData(0, 0.9, true)] // up
+    [InlineData(0, 0.1, false)]
+    public void TurnedAway_MeansMuchFurtherThanAtRest(double yaw, double pitch, bool away)
+    {
+        var head = DQuat.FromAxisAngle(DVec3.UnitY, yaw) * DQuat.FromAxisAngle(DVec3.UnitX, pitch - CabinView.Nod);
+        Assert.Equal(away, CabinNews.Away(head, new CabinView(1280, 720, 62, default), 4));
+    }
+
+    [Fact]
+    public void NoteThatWasOverThePicture_StaysThereForItsTime()
+    {
+        var s = new Seat();
+        s.Flight.Cam = "chase";
+        s.Frame();
+        s.State.Notify("Antenne steht");
+        s.Frame();
+        s.Flight.Cam = "cockpit";
+        s.Run(1);
+        Assert.True(s.News.OnGlass(HudItem.Notes));
+        s.Run(6);
+        Assert.False(s.News.OnGlass(HudItem.Notes));
+    }
+
+    [Fact]
+    public void NoMessageIsLost_WhenManyComeAtOnce_AndTheNewestIsTheFirst()
+    {
+        var s = new Seat();
+        for (var i = 0; i < 9; i++) s.State.Notify($"Meldung {(char)('a' + i)}");
+        s.Frame();
+        Assert.Equal(["Meldung i", "Meldung h", "Meldung g", "Meldung f", "Meldung e"], s.News.Messages.Select(m => m.Text));
+        s.Run(8);
+        s.State.Notify("Meldung g");
+        s.Frame();
+        Assert.Equal(["Meldung g", "Meldung i", "Meldung h", "Meldung f", "Meldung e"], s.News.Messages.Select(m => m.Text));
+    }
+
+    [Fact]
+    public void OfTheRadio_OnlyTheLastSentenceIsKept_AndItLightsNothing()
+    {
+        var s = new Seat();
+        s.State.Notify("Antenne steht");
+        s.Run(6);
+        s.G.Events.Emit("say", new SayStart("m0_02", "falk", 8));
+        s.G.Events.Emit("say", new SayStart("m0_03", "lot", 8));
+        s.Frame();
+        Assert.Equal(["radio", "info"], s.News.Messages.Select(m => m.Kind));
+        Assert.Equal(0, s.News.Frame(4));
+    }
+
+    // ---------- Warnings ----------
+
+    [Fact]
+    public void ANewWarning_LightsTheFlightDisplay_AndStandsOnTheGlass()
+    {
+        var s = new Seat();
+        s.G.Ship.Warnings.Add("TREIBSTOFF");
+        s.Run(0.3);
+        Assert.Equal((true, 1.0, 0.0), (s.News.OnGlass(HudItem.Warnings), s.News.Frame(0), s.News.Frame(4)));
+        s.Run(5);
+        Assert.Equal((false, 0.0), (s.News.OnGlass(HudItem.Warnings), s.News.Frame(0)));
+        // A second one: new again.
+        s.G.Ship.Warnings.Add("FAHRWERK");
+        s.Run(0.3);
+        Assert.Equal((true, 1.0), (s.News.OnGlass(HudItem.Warnings), s.News.Frame(0)));
+        s.Run(6);
+        // One that comes and goes is not new each time.
+        for (var i = 0; i < 5; i++)
+        {
+            s.G.Ship.Warnings.Remove("FAHRWERK");
+            s.Run(1);
+            s.G.Ship.Warnings.Add("FAHRWERK");
+            s.Run(1);
+            Assert.False(s.News.OnGlass(HudItem.Warnings));
+        }
+        s.G.Ship.Warnings.Clear();
+        s.Run(12);
+        s.G.Ship.Warnings.Add("FAHRWERK");
+        s.Run(0.3);
+        Assert.True(s.News.OnGlass(HudItem.Warnings));
+    }
+
+    /// <summary>While a scene hides the interface, the time on the glass does not run.</summary>
+    [Fact]
+    public void WhatNobodyCouldSee_StillHasItsTime()
+    {
+        var s = new Seat { Shown = false };
+        s.State.Objective("Fliege zum Mond", "");
+        s.Run(20);
+        s.Shown = true;
+        Assert.True(s.News.OnGlass(HudItem.Objective));
+        s.Run(5.1);
+        Assert.False(s.News.OnGlass(HudItem.Objective));
+    }
+
+    [Fact]
+    public void Update_AllocatesNothing()
+    {
+        var s = new Seat();
+        s.State.Objective("Fliege zum Mond", "M  Systemkarte");
+        s.State.Notify("Antenne steht");
+        s.G.Ship.Warnings.Add("FAHRWERK");
+        s.Run(1);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 200; i++) s.News.Update(Dt, true, false);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void ClassicOrTouch_KeepsTheOldPages()
+    {
+        var s = new Seat();
+        Assert.True(s.News.Integrated);
+        s.G.Settings.Displays = "classic";
+        s.Frame();
+        Assert.False(s.News.Integrated);
+        s.G.Settings.Displays = "integrated";
+        s.News.Update(Dt, true, touch: true);
+        Assert.False(s.News.Integrated);
+    }
+}

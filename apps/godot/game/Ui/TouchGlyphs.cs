@@ -52,6 +52,7 @@ public static class TouchGlyphs
         ["mark"] = "M-5 9 L-5 -9 L8 -5 L-5 -0.5",
         ["phrase"] = "M-9 -8 L9 -8 L9 4 L0 4 L-5 8.5 L-5 4 L-9 4 Z M-5 -2 L5 -2",
         ["group"] = "O5 -5 3 A5 8 4.5 7 180 360 M-9 1 L-2 1 M-5 -2.5 L-1.5 1 L-5 4.5",
+        ["lean"] = "O-4 -6 2.8 M-9 8 L-4 0 L2 4 M5 -4 L9 -4 L9 6 L5 6 Z",
         // ---------- Without an action of their own ----------
         ["more"] = "D-7 0 1.9 D0 0 1.9 D7 0 1.9",
         ["close"] = "M-7 -7 L7 7 M7 -7 L-7 7",

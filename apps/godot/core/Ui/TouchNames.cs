@@ -33,6 +33,7 @@ public static class TouchNames
         "photo" => Loc.L("Foto", "Photo"),
         "visor" => Loc.L("Sonnenvisier", "Sun visor"),
         "pause" => Loc.L("Pause", "Pause"),
+        "lean" => Loc.L("Vorbeugen", "Lean in"),
         "decouple" => Loc.L("Frei treiben", "Drift"),
         "help" => Loc.L("Hilfe", "Help"),
         "skip" => Loc.L("Weiter", "Next"),

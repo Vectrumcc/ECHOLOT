@@ -24,6 +24,8 @@ public sealed class GameInput
         ["help"] = ["F1"], ["skip"] = ["Enter"],
         // Only asked for in co-op.
         ["seat1"] = ["Digit1"], ["seat2"] = ["Digit2"], ["seat3"] = ["Digit3"], ["seat4"] = ["Digit4"], ["mark"] = ["KeyK", "Mouse1"], ["phrase"] = ["KeyU"], ["group"] = ["KeyI"],
+        // Only of the port, in the cabin with integrated displays; has no button on a gamepad or a touchscreen.
+        ["lean"] = ["KeyY"],
     };
 
     private static readonly Dictionary<string, int> PadButtons = new()

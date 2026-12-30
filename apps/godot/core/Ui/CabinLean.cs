@@ -1,0 +1,125 @@
+using Echolot.Core.Game;
+using Echolot.Core.Maths;
+
+namespace Echolot.Core.Ui;
+
+/// <summary>
+/// Leaning in to the displays while a key is held: the camera of the picture moves until the row of the five displays fills it.
+/// Nothing else notices, neither the eyes of the ship nor the others of a crew, and without the key the view is not touched.
+/// </summary>
+/// <remarks>
+/// The interface updates it last: aiming, scanning and the story read the view in the same frame, and all of them see the head
+/// at rest. In a crew the seat has been taken by then, too.
+/// </remarks>
+public sealed class CabinLean(GameCore g, HudPlaces places)
+{
+    /// <summary>Seconds from rest to the displays, and back.</summary>
+    public const double Time = 0.35;
+    /// <summary>So much of the picture the row takes.</summary>
+    private const double Filled = 0.97;
+
+    private double _way;
+    private CabinView _solved;
+    private (DVec3 Offset, DQuat Turn, double Fov) _pose;
+    private DVec3 _restPos, _pos;
+    private DQuat _restQuat, _quat;
+    private double _restFov, _fov;
+    private bool _written;
+
+    /// <summary>0 = at rest … 1 = at the displays.</summary>
+    public double Amount { get; private set; }
+
+    private bool Possible => places.Cabin && !g.Settings.ClassicDisplays && g.Mode is ("flight" or "cruise")
+        && g.Get<Flight>("flight")?.Cam == "cockpit" && g.Crew?.Heads.On != true;
+
+    /// <summary>Once per frame, when everybody else has read the view.</summary>
+    /// <param name="real">Seconds.</param>
+    public void Update(double real)
+    {
+        var v = g.View;
+        // In a pause nobody writes the view anew: then the last step is taken back first.
+        if (_written && v.Pos == _pos && v.Quat == _quat && v.Fov == _fov) (v.Pos, v.Quat, v.Fov) = (_restPos, _restQuat, _restFov);
+        _written = false;
+        var possible = Possible;
+        _way = possible ? MathX.Clamp(_way + (g.Input.Held("lean") > 0 ? real : -real) / Time, 0, 1) : 0;
+        Amount = _way * _way * (3 - 2 * _way);
+        if (_way <= 0) return;
+        if (places.View != _solved)
+        {
+            _solved = places.View;
+            _pose = Solve(_solved);
+        }
+        (_restPos, _restQuat, _restFov) = (v.Pos, v.Quat, v.Fov);
+        _pos = v.Pos = v.Pos + _pose.Offset.Rotate(g.Ship.Quat) * Amount;
+        _quat = v.Quat = v.Quat.Slerp(g.Ship.Quat * _pose.Turn, Amount);
+        _fov = v.Fov = v.Fov + (_pose.Fov - v.Fov) * Amount;
+        _written = true;
+    }
+
+    /// <summary>
+    /// Where the head has to be: as close as the field of view allows. Only if the way is too short for that the field of view
+    /// changes, too.
+    /// </summary>
+    /// <param name="rest">The head at rest.</param>
+    /// <returns>Way of the eyes and direction of the view in the axes of the ship, and the field of view in degrees.</returns>
+    public static (DVec3 Offset, DQuat Turn, double Fov) Solve(in CabinView rest)
+    {
+        var aspect = rest.Width / Math.Max(1, rest.Height);
+        // The folding seats must first get past the pilot, whose head would be in the way.
+        double from = rest.Seat == 0 ? 0 : 0.7, to = 1;
+        if (Needed(rest, to, aspect, out _) <= rest.Fov)
+        {
+            from = to;
+        }
+        else if (Needed(rest, from, aspect, out _) < rest.Fov)
+        {
+            for (var i = 0; i < 24; i++)
+            {
+                var middle = (from + to) / 2;
+                if (Needed(rest, middle, aspect, out _) <= rest.Fov) from = middle;
+                else to = middle;
+            }
+        }
+        var fov = Needed(rest, from, aspect, out var turn);
+        return (Along(rest, from) - rest.Eye, turn, fov);
+    }
+
+    /// <summary>Way of the eyes, 0…1, in the axes of the ship from the eyes of the pilot.</summary>
+    private static DVec3 Along(in CabinView rest, double s)
+    {
+        if (rest.Seat == 0) return new DVec3(0, -0.14, 0).Lerp(new DVec3(0, -0.24, -0.42), s);
+        // Around the shoulder of the pilot, on the side of the own seat.
+        var side = rest.Seat == 2 ? -1 : 1;
+        DVec3 bend = new(side * 0.66, 0.1, 0.3), end = new(side * 0.24, -0.06, -0.3);
+        return rest.Eye * ((1 - s) * (1 - s)) + bend * (2 * s * (1 - s)) + end * (s * s);
+    }
+
+    /// <summary>The field of view that just holds the row from there, in degrees, and the view at its middle.</summary>
+    private static double Needed(in CabinView rest, double s, double aspect, out DQuat turn)
+    {
+        var eye = Along(rest, s);
+        var middle = new DVec3(0, -0.33, -0.7) - eye;
+        double yaw = Math.Atan2(-middle.X, -middle.Z), pitch = Math.Atan2(middle.Y, MathX.Hypot(middle.X, middle.Z)), wide = 0, high = 0;
+        turn = default;
+        for (var i = 0; i < 24; i++)
+        {
+            turn = DQuat.FromAxisAngle(DVec3.UnitY, yaw) * DQuat.FromAxisAngle(DVec3.UnitX, pitch);
+            var back = turn.Inverse();
+            double left = 1e9, right = -1e9, bottom = 1e9, top = -1e9;
+            for (var display = 0; display < 5; display++)
+            {
+                foreach (var corner in CabinView.Corners(display))
+                {
+                    var p = (corner - eye).Rotate(back);
+                    double x = p.X / -p.Z, y = p.Y / -p.Z;
+                    (left, right, bottom, top) = (Math.Min(left, x), Math.Max(right, x), Math.Min(bottom, y), Math.Max(top, y));
+                }
+            }
+            (wide, high) = ((right - left) / 2, (top - bottom) / 2);
+            // Far from the middle of a picture the same turn moves things further.
+            yaw -= (left + right) / 2 / (1 + wide * wide);
+            pitch += (bottom + top) / 2 / (1 + high * high);
+        }
+        return 2 * Math.Atan(Math.Max(wide / aspect, high) / Filled) * 180 / Math.PI;
+    }
+}

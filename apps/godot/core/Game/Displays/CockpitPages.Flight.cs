@@ -96,7 +96,11 @@ public sealed partial class CockpitPages
             Text(Loc.L("SCHUB", "THRUST"), 502, 446, 19, Ink.Dim);
             Text(DisplayNumbers.Number(t.Throttle * 100) + DisplayNumbers.Percent, 626, 470, 24, Ink.White, TextAlign.Right);
         }
-        if (t.Warnings.Count > 0 && _time % 1 < 0.7)
+        if (News is not null)
+        {
+            WarningPanel(News.Readouts, cx);
+        }
+        else if (t.Warnings.Count > 0 && _time % 1 < 0.7)
         {
             c.FillStyle = Ink.Red;
             c.FillRect(cx - 128, 336, 256, 32);

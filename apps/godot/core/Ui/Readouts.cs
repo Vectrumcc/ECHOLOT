@@ -86,6 +86,8 @@ public sealed class Readouts
 
     /// <summary>Warnings of the ship as they are read, renewed only when they change.</summary>
     public IReadOnlyList<string> Warnings => _warnings;
+    /// <summary>Their keys (ShipState.Warnings), in the same order.</summary>
+    public IReadOnlyList<string> WarningIds => _warningIds;
     public int WarningVersion { get; private set; }
     private readonly List<string> _warnings = [], _warningIds = [];
 

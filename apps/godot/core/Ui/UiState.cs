@@ -34,6 +34,8 @@ public sealed class NoteView
     /// <summary>Time on the clock of the interface from which it fades out.</summary>
     public double Until { get; internal set; }
     public bool Leaving { get; internal set; }
+    /// <summary>It is drawn over the picture even if a display of the ship has it, too (<see cref="CabinNews"/>).</summary>
+    public bool Glass { get; internal set; } = true;
 }
 
 /// <summary>What covers the game (menu, choice). The Godot side draws it.</summary>
@@ -217,6 +219,8 @@ public sealed partial class UiState
     /// <summary>Oldest first.</summary>
     public IReadOnlyList<NoteView> Notes => _notes;
     public int NoteVersion { get; private set; }
+    /// <summary>Told of every note that is not there yet.</summary>
+    public Action<NoteView>? Noted { get; set; }
 
     public void Notify(string text, string kind = "info")
     {
@@ -227,7 +231,9 @@ public sealed partial class UiState
             known.Until = Clock + 5;
             return;
         }
-        _notes.Add(new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + Math.Max(5, text.Length / 13.0) });
+        var note = new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + Math.Max(5, text.Length / 13.0) };
+        _notes.Add(note);
+        Noted?.Invoke(note);
         if (_notes.Count > (g.Crew is null ? MaxNotes : MaxNotesCrew)) _notes.RemoveAt(0);
         NoteVersion++;
     }

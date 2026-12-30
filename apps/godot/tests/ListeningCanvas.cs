@@ -34,12 +34,15 @@ public sealed class ListeningCanvas : ICanvas
     /// <summary>Area texts are cut off at, for every text; null = the whole page.</summary>
     public List<(double Left, double Top, double Right, double Bottom)?> Clips { get; } = [];
 
+    /// <summary>For every filled rectangle: texts drawn before it, which it covers.</summary>
+    public List<int> Before { get; } = [];
+
     private static State Fresh() => new() { A = 1, D = 1, LineWidth = 1, Alpha = 1 };
 
     public void Begin()
     {
         _s = Fresh();
-        foreach (var list in (System.Collections.IList[])[Texts, Strokes, Fills, Shades, Clips]) list.Clear();
+        foreach (var list in (System.Collections.IList[])[Texts, Strokes, Fills, Shades, Clips, Before]) list.Clear();
     }
 
     public Rgba FillStyle { set => _s.Fill = value; }
@@ -89,6 +92,7 @@ public sealed class ListeningCanvas : ICanvas
     {
         var (a, b) = (At(x, y), At(x + w, y + h));
         Fills.Add(new Drawn(Name(_s.Fill), 0, _s.Alpha, 0, ["R", a.X, a.Y, b.X, b.Y]));
+        Before.Add(Texts.Count);
     }
 
     public void StrokeRect(double x, double y, double w, double h)
@@ -122,11 +126,27 @@ public sealed class ListeningCanvas : ICanvas
         _path.Add(r * Factor);
     }
 
-    public void Fill() => Fills.Add(new Drawn(Name(_s.Fill), 0, _s.Alpha, 0, _path));
+    public void Fill()
+    {
+        Fills.Add(new Drawn(Name(_s.Fill), 0, _s.Alpha, 0, _path));
+        Before.Add(Texts.Count);
+    }
     public void Stroke() => Strokes.Add(new Drawn(Name(_s.Stroke), _s.LineWidth * Factor, _s.Alpha, _dashes, _path));
 
     /// <summary>B612 Mono; the engine check CockpitLoads compares it with the font itself.</summary>
     public double MeasureText(string text) => text.Sum(c => c switch { '₂' or '₄' => 0.65 * 0.62, '∞' => 0.8, '\u2009' => 0.2, _ => 0.65 }) * FontSize;
+
+    /// <summary>An opaque rectangle drawn later lies over this text, or over most of it.</summary>
+    public bool Covered(int text)
+    {
+        var t = Texts[text];
+        for (var i = 0; i < Fills.Count; i++)
+        {
+            if (Fills[i].Path is not ["R", double left, double top, double right, double bottom] || Before[i] <= text) continue;
+            if (Fills[i].Color.EndsWith("ff", StringComparison.Ordinal) && t.Left < right && t.Right > left && t.Y > top && t.Y < bottom) return true;
+        }
+        return false;
+    }
 
     public void FillText(string text, double x, double y)
     {

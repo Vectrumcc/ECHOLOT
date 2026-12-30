@@ -144,6 +144,12 @@ public static class Controls
     /// <summary>The same for somebody in a crew.</summary>
     public static IEnumerable<ControlGroup> AllOfCrew => [Crew, .. All, CrewPad];
 
+    /// <summary>What the browser version does not have; shown only with integrated displays.</summary>
+    public static readonly ControlGroup Cabin = new(new LText("In der Kabine", "In the cabin"),
+    [
+        new([new("lean")], new LText("Halten: zu den Anzeigen beugen", "Hold: lean in to the displays")),
+    ]);
+
     public static LText Footer { get; } = new("Die Pfeiltasten wirken wie W, A, S und D. Esc gibt den Mauszeiger frei.", "The arrow keys work like W, A, S and D. Esc releases the mouse pointer.");
 
     /// <summary>All keys of an action, without the arrows and what only co-op needs.</summary>
