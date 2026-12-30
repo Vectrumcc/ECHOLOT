@@ -5,6 +5,7 @@ using Echolot.Core.Game;
 using Echolot.Core.Maths;
 using Echolot.Core.Story;
 using Echolot.Core.Ui;
+using Echolot.Game.Render;
 using Godot;
 
 namespace Echolot.Game.Ui;
@@ -632,7 +633,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
     {
         var real = (float)_real;
         State.Late();
-        _places.Update(_m.Width, _m.Height, _m.Touch);
+        _places.Update(_m.Width, _m.Height, PictureSize.Share(g.Settings), _m.Touch, State.Boxed);
         if (_m.Touch) _hints.Set(g.Input.OnPad ? HintWay.Pad : HintWay.Touch, AtHead ? "head" : g.Mode, g.Settings.LeftHanded, Touch.AskedAction);
         var visible = State.HudShown;
         _hudAlpha = Mathf.Clamp(_hudAlpha + (visible ? real : -real) / HudFade, 0, 1);

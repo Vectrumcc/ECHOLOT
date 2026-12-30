@@ -20,7 +20,17 @@ public readonly record struct CabinView(double Width, double Height, double Fov,
     /// <summary>Lowest letters that can still be read, px.</summary>
     private const double SmallestLetters = 6;
     /// <summary>Smallest letters that carry a message on displays 0 to 4 and on the receiver, in units of the page.</summary>
-    private const double SmallText = 28, ReceiverText = 60;
+    private const double SmallText = 28, ReceiverText = 70;
+    /// <summary>
+    /// Displays that each seat of the cabin sees whole (CabinCrew.Seats): the pilot sits in front of the folding seats. Measured with the
+    /// figure at the controls; more than a tenth hidden counts as not seen.
+    /// </summary>
+    private static readonly string[] Seen = ["012345", "25", "04", "5"];
+
+    /// <summary>Which seat it is, 0 = the pilot's.</summary>
+    public int Seat { get; init; }
+    /// <summary>Lines of the 3D picture per line of the window: the displays are a part of it, and it can have fewer.</summary>
+    public double Sharp { get; init; } = 1;
 
     // Upper left, upper right, lower right, lower left: the nodes screen_0 … screen_5 of ship/cockpit.glb.
     private static readonly DVec3[] All =
@@ -65,15 +75,15 @@ public readonly record struct CabinView(double Width, double Height, double Fov,
         return whole > 0 ? Area(a[..n]) / whole : 0;
     }
 
-    /// <summary>It is in the picture, and the letters on it are large enough.</summary>
+    /// <summary>It is in the picture, nobody sits in front of it, and the letters on it are large enough.</summary>
     public bool Readable(int display)
     {
-        if (Share(display) < Enough) return false;
+        if (!Seen[Seat].Contains((char)('0' + display)) || Share(display) < Enough) return false;
         var c = Corners(display);
         DVec3 a = Project(c[0]), b = Project(c[1]), d = Project(c[2]), e = Project(c[3]);
         var (_, units) = Game.CockpitPages.Size(display);
         var tall = (Math.Abs(e.Y - a.Y) + Math.Abs(d.Y - b.Y)) / 2;
-        return tall / units * (display < 5 ? SmallText : ReceiverText) >= SmallestLetters;
+        return tall * Sharp / units * (display < 5 ? SmallText : ReceiverText) >= SmallestLetters;
     }
 
     private static double Area(ReadOnlySpan<(double X, double Y)> p)
