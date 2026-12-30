@@ -787,7 +787,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         _markers.Update(_m.Width, _m.Height, _m.Rem, State.Talking);
         _readouts.Update();
         _ice.Update(g.Get<IIce>("ice") as IIceDisplay, _readouts.Outside, _m.Width, _m.Height, _m.Rem);
-        News.Update(real, true, _m.Touch);
+        News.Update(real, true, _m.Touch, AtDisplays && !Shows(HudItem.Notes));
         _markersPart.HideFlight = AtHead;
         _markersPart.Refresh(real);
         _sight.Refresh();

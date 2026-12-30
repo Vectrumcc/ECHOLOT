@@ -33,6 +33,8 @@ public sealed class CabinMessage
     internal double Needed { get; set; }
     /// <summary>Seconds that it has waited for room on the page.</summary>
     internal double Waited { get; set; }
+    /// <summary>It came, or its time went on, while somebody leaned in and nothing stood over the picture.</summary>
+    internal bool Hidden { get; set; }
     /// <summary>Seconds since it came.</summary>
     internal double Age { get; set; }
 
@@ -178,7 +180,8 @@ public sealed class CabinNews
     /// <param name="real">Seconds.</param>
     /// <param name="shown">The interface over the picture is to be seen.</param>
     /// <param name="touch">Played on a touchscreen.</param>
-    public void Update(double real, bool shown, bool touch)
+    /// <param name="leaning">Somebody leans in to the displays, and no note stands over the picture.</param>
+    public void Update(double real, bool shown, bool touch, bool leaning = false)
     {
         Integrated = !touch && !g.Settings.ClassicDisplays;
         // A black picture has no glass and no displays.
@@ -191,7 +194,7 @@ public sealed class CabinNews
         // What nobody can see keeps its light until somebody looks.
         if (_places.Cabin && !_state.MenuOpen && picture) Dim(real);
         TakeLanguage(real);
-        if (picture) CountReading(real);
+        if (picture) CountReading(real, leaning);
         TakeNotes();
         TakeObjective();
         TakeWarnings();
@@ -211,15 +214,15 @@ public sealed class CabinNews
     }
 
     /// <summary>How long each note could be read, wherever it stands. One without any room on its display goes to the glass.</summary>
-    private void CountReading(double real)
+    private void CountReading(double real, bool leaning)
     {
-        var display = _places.Of(HudItem.Notes) == HudPlace.Display;
+        var display = leaning || _places.Of(HudItem.Notes) == HudPlace.Display;
         var changed = false;
         for (var i = 0; i < _messages.Count; i++)
         {
             var m = _messages[i];
             if (!m.Pending) continue;
-            var flat = m.Note is { } note && _state.Clock <= note.Until && (!display || note.Glass);
+            var flat = !leaning && m.Note is { } note && _state.Clock <= note.Until && (!display || note.Glass);
             m.Age += real;
             if (m.Age > Stale)
             {
@@ -228,11 +231,12 @@ public sealed class CabinNews
                 continue;
             }
             // It has no room, or it had to wait and now nobody looks at the display.
-            var unseen = m.NoRoom || (m.Whole && m.Waited > LongWait && Away(Mission));
-            if (display && unseen && !flat && _state.HasRoom(m.Note!))
+            var unseen = m.Hidden || (display && (m.NoRoom || (m.Whole && m.Waited > LongWait && Away(Mission))));
+            m.Hidden = leaning || (m.Hidden && !flat);
+            if (!leaning && unseen && !flat && _state.HasRoom(m.Note!))
             {
                 m.Note = _state.OnGlass(m.Note!);
-                (m.Seen, flat) = (0, true);
+                (m.Seen, m.Hidden, flat) = (0, false, true);
             }
             if (display && !m.Whole && !flat) m.Waited += real;
             if (!flat && !(display && m.Whole)) continue;

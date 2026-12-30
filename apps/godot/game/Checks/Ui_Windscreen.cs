@@ -63,6 +63,7 @@ public sealed class Ui_Windscreen : Check
             Loc.Lang = Lang.De;
             await Turning();
             await Crowded();
+            await Beside();
             await Cheap();
             await Crew();
         }
@@ -249,6 +250,28 @@ public sealed class Ui_Windscreen : Check
         bench.Frames(2);
         Expect(ui.Subtitles.Position.Y < said - 50, "the subtitle does not go above the title at once");
         Expect(ui.Subtitles.Modulate.A < 0.5f && ui.Prompting.Modulate.A < 0.5f, "the texts jump without fading");
+        bench.Close();
+        await NextFrame();
+    }
+
+    /// <summary>One warning and notes, and the prompts come up beside them because the head goes down.</summary>
+    private async Task Beside()
+    {
+        var bench = new UiBench(Root, 1024, 768);
+        foreach (var fov in (double[])[50, 62])
+        foreach (var pitch in (double[])[0, -0.1, -0.2, -0.25, -0.3, -0.35, -0.4, -0.5])
+        {
+            (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", fov);
+            bench.Lab.Set("cabinasking");
+            var g = bench.Lab.Game;
+            g.Add(new Alarm(g, 1));
+            for (var i = 0; i < 2; i++) ((Core.Game.IUi)bench.Ui).Notify("Kein Weg zurück? F  halten: LOT steuert den Anzug zum Schiff.");
+            ((Core.Game.IUi)bench.Ui).Notify("Zu schnell für das Fahrwerk: S  bremst", "warn");
+            bench.Frames(20);
+            g.View.Quat *= Core.Maths.DQuat.FromAxisAngle(Core.Maths.DVec3.UnitX, pitch);
+            bench.Frames(30);
+            foreach (var problem in bench.Problems(await bench.Look())) Fail($"1024x768 {fov}° notes and a warning, head at {pitch}: {problem}");
+        }
         bench.Close();
         await NextFrame();
     }

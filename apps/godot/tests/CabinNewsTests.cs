@@ -26,7 +26,7 @@ public class CabinNewsTests : IDisposable
         public readonly HudPlaces Places;
         public readonly CabinNews News;
         public double Power = 1, Width = 1280, Height = 720;
-        public bool Shown = true;
+        public bool Shown = true, Leaning;
 
         public Seat()
         {
@@ -54,7 +54,7 @@ public class CabinNewsTests : IDisposable
             State.Late();
             Places.Update(Width, Height, 1, false, false);
             Readouts.Update();
-            News.Update(Dt, Shown, false);
+            News.Update(Dt, Shown, false, Leaning);
         }
 
         public void Turn(double yaw) => G.View.Quat = G.Ship.Quat * DQuat.FromAxisAngle(DVec3.UnitY, yaw) * DQuat.FromAxisAngle(DVec3.UnitX, -CabinView.Nod);
@@ -275,6 +275,39 @@ public class CabinNewsTests : IDisposable
         Assert.True(s.News.OnGlass(HudItem.Notes));
         s.Run(6);
         Assert.False(s.News.OnGlass(HudItem.Notes));
+    }
+
+    /// <summary>Leaned in no note stands over the picture. What had no room on its display either is there afterwards, for its whole time.</summary>
+    [Theory]
+    [InlineData(62)]
+    [InlineData(90)] // at rest nothing can be read on the displays
+    public void NoteThatCameWhileLeaningIn_IsNotLost(double fov)
+    {
+        var s = new Seat();
+        s.G.Settings.Fov = fov;
+        s.Leaning = true;
+        s.Run(1);
+        s.State.Notify("Antenne steht");
+        s.Frame();
+        var note = s.News.Messages[0];
+        note.NoRoom = true;
+        s.Run(20);
+        Assert.True(note.Pending);
+        s.Leaning = false;
+        s.Run(1);
+        Assert.Contains(s.State.Notes, n => n.Text == "Antenne steht");
+        s.Run(8);
+        Assert.False(note.Pending);
+        Assert.DoesNotContain(s.State.Notes, n => n.Text == "Antenne steht");
+        // Read on the display while leaning in, it does not come again.
+        s.Leaning = true;
+        s.State.Notify("Funkspruch");
+        s.Frame();
+        s.News.Messages[0].Whole = true;
+        s.Run(20);
+        s.Leaning = false;
+        s.Run(1);
+        Assert.DoesNotContain(s.State.Notes, n => n.Text == "Funkspruch");
     }
 
     [Fact]

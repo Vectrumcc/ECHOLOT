@@ -122,6 +122,11 @@ public sealed partial class GameUi
             while (_warnings.There && _notes.Standing > 0 && _notes.Bottom + gap + tall > low) _notes.Room = _notes.Standing - 1;
             if (_notes.Standing > 0) top = Mathf.Max(top, _notes.Bottom + gap);
         }
+        // Prompts and subtitle are wider than the warnings, and may have come up beside them.
+        if (Glass.On && _notes.Any && _notes.Visible && _notes.Left < middle + (float)Glass.Width / 2)
+        {
+            while (_warnings.There && _notes.Standing > 0 && _notes.Bottom > low) _notes.Room = _notes.Standing - 1;
+        }
         _warningTop = Mathf.Min(_warnings.There ? Mathf.Max(_warningTop, top) : top, low - tall);
         // Whatever happens they are seen.
         _warningTop = Mathf.Max(_warningTop, 0.4f * _m.Rem);

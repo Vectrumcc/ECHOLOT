@@ -88,12 +88,13 @@ public class WindscreenTests : IDisposable
         public Area? Title;
         public double Rem => HudLayout.Rem(Width, Height);
 
-        public Seat(double width = 1280, double height = 720, double fov = 62)
+        public Seat(double width = 1280, double height = 720, double fov = 62, int slot = 0)
         {
             (Width, Height, G.Settings.Fov) = (width, height, fov);
             Flight = G.Add(new Flight(G));
             G.SetMode("flight");
             Flight.Cam = "cockpit";
+            if (slot > 0) _ = new FakeCrew(G, 4, slot);
             G.Ship.Pos = new DVec3(4e5, -2e6, 7e5);
             G.Ship.Quat = new DQuat(0.2, -0.5, 0.1, 0.8).Normalized();
             Places = new HudPlaces(G, new HudSources { Power = () => Power });
@@ -295,19 +296,25 @@ public class WindscreenTests : IDisposable
     [MemberData(nameof(Windows))]
     public void LookingUp_TheTextLeavesTheRoof(double w, double h, double fov)
     {
-        var s = new Seat(w, h, fov);
-        var moves = s.Glass.Moves;
-        for (var i = 0; i <= 500; i++)
+        for (var slot = 0; slot < 4; slot++)
         {
-            s.Pitch = 0.0022 * i + 0.006 * Math.Sin(i * 1.7);
-            s.Run(1);
-            if (s.Glass.On) Assert.True(s.Glass.Now.Top <= s.Glass.Bottom + s.Rem, $"at {s.Pitch} it stands on the roof");
+            var s = new Seat(w, h, fov, slot);
+            var where = $"seat {s.Places.View.Seat}";
+            Assert.True(s.Glass.On, where);
+            var moves = s.Glass.Moves;
+            for (var i = 0; i <= 500; i++)
+            {
+                s.Pitch = 0.0022 * i + 0.006 * Math.Sin(i * 1.7);
+                s.Run(1);
+                if (s.Glass.On) Assert.True(s.Glass.Now.Top <= s.Glass.Bottom + s.Rem, $"{where}: at {s.Pitch} it stands on the roof");
+            }
+            Assert.False(s.Glass.On, where);
+            Assert.True(s.Glass.Moves == moves + 1, $"{where}: it flickers");
+            // Back at rest it stands there again, and a little earlier too.
+            s.Pitch = 0.02;
+            s.Run(5);
+            Assert.True(s.Glass.On, where);
         }
-        Assert.False(s.Glass.On);
-        Assert.Equal(moves + 1, s.Glass.Moves);
-        s.Pitch = 0;
-        s.Run(5);
-        Assert.True(s.Glass.On);
     }
 
     /// <summary>With the head turned to the right the receiver comes into the way, and from seat 1 it is there at rest.</summary>
