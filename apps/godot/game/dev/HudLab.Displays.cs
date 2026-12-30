@@ -25,13 +25,13 @@ namespace Echolot.Game.Dev;
 /// and wrong for what is nearer or farther away. "place" has the words of setting up a post. The integrated displays run for some
 /// seconds before the picture, until nothing is new any more.
 /// What is said and asked on the windscreen: "asking" with two long lines and three prompts, "bright" the same in front of sunlit ice, "allfresh" with everything
-/// at once, "beam" while the beam works, "aside" and "down" with the head turned away, "film" with black bars.
+/// at once, "beam" while the beam works, "aside" and "down" with the head turned away, "film" with black bars, "leanasking" while leaning in.
 /// "cabincrew" is the pilot of a crew, "cabinmate" one on a folding seat: from there the recorded picture is only moved and wrong for everything but the displays.
 /// These states are not among the others when no names are given.
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "film"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh", "asking", "bright", "allfresh", "beam", "aside", "down", "film", "leanasking"];
 
     /// <summary>In the cockpit with a crew.</summary>
     private static readonly string[] CrewCabins = ["cabincrew", "cabinmate"];
@@ -373,7 +373,7 @@ public partial class HudLab
         g.Settings.Fov = Fov > 0 ? Fov : g.Settings.Fov;
         _power = situation == "test" ? 0.5 : 1;
         _turned = situation is "aside" or "down";
-        var picture = situation is "landing" or "warn" or "asking" or "bright" or "allfresh" or "down" ? "cockpit_moon" : "cockpit_orbit";
+        var picture = situation is "landing" or "warn" or "asking" or "bright" or "allfresh" or "down" or "leanasking" ? "cockpit_moon" : "cockpit_orbit";
         g.Get<Flight>("flight")!.Cam = "cockpit";
         g.Add(new Logbook(g));
         _story = g.Add(new StorySystem(g));
@@ -488,7 +488,8 @@ public partial class HudLab
                 Goal(L("Sammle eine Probe im Eis", "Collect a sample in the ice"), L("R  auf das Eis halten   ·   T  Automatik zielt", "R  hold on the ice   ·   T  autopilot aims"));
                 Ui.Subtitle("lot", L("Es werden weniger. Gleich sind wir durch.", "There are fewer of them now. We're nearly through."), 9);
                 break;
-            case "asking" or "bright" or "aside" or "down" or "allfresh" or "film":
+            case "asking" or "bright" or "aside" or "down" or "allfresh" or "film" or "leanasking":
+                if (name == "leanasking") g.Input.Virtual["lean"] = 1;
                 Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));
                 Ui.Subtitle("falk", L("Seit elf Tagen hört unser Teleskop etwas, das nicht hineingehört. Einen Rhythmus.", "For eleven days our telescope has been hearing something that does not belong. A rhythm."), 60);
                 s.Vel = up * -1.6 + ahead * 2.1;
