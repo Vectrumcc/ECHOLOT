@@ -33,6 +33,8 @@ public sealed class CabinMessage
     internal double Needed { get; set; }
     /// <summary>Seconds that it has waited for room on the page.</summary>
     internal double Waited { get; set; }
+    /// <summary>Seconds since it came.</summary>
+    internal double Age { get; set; }
 
     internal CabinMessage(NoteView note) => (Kind, _text) = (note.Kind, note.Text);
 
@@ -63,7 +65,12 @@ public sealed class CabinNews
     private const int MaxRead = 5, MaxNotes = 12;
     /// <summary>What had to wait longer than this for room lights up its frame when it is its turn, s.</summary>
     private const double LongWait = 0.5;
-    /// <summary>So long after a change of the language the story may take to say the same in other words, s.</summary>
+    /// <summary>What nobody could read for so long is no news any more, s.</summary>
+    private const double Stale = 120;
+    /// <summary>
+    /// So long after a change of the language the story may take to say the same in other words, s. Only for a session that goes on:
+    /// the menu begins the game again, and what it says then is new.
+    /// </summary>
     private const double Translating = 2;
 
     private readonly GameCore g;
@@ -213,7 +220,16 @@ public sealed class CabinNews
             var m = _messages[i];
             if (!m.Pending) continue;
             var flat = m.Note is { } note && _state.Clock <= note.Until && (!display || note.Glass);
-            if (display && m.NoRoom && !flat)
+            m.Age += real;
+            if (m.Age > Stale)
+            {
+                m.Seen = m.Needed;
+                changed = true;
+                continue;
+            }
+            // It has no room, or it had to wait and now nobody looks at the display.
+            var unseen = m.NoRoom || (m.Whole && m.Waited > LongWait && Away(Mission));
+            if (display && unseen && !flat && _state.HasRoom(m.Note!))
             {
                 m.Note = _state.OnGlass(m.Note!);
                 (m.Seen, flat) = (0, true);
@@ -263,7 +279,7 @@ public sealed class CabinNews
             var message = at < 0 ? new CabinMessage(note) : _messages[at];
             if (at >= 0) _messages.RemoveAt(at);
             _messages.Insert(0, message);
-            (message.Note, message.Seen) = (note, 0);
+            (message.Note, message.Seen, message.Age) = (note, 0, 0);
             // The same words a second time stand over the picture for five seconds more, however many they are.
             message.Needed = at < 0 ? UiState.ReadingTime(note.Text) : GlassTime;
         }

@@ -434,9 +434,11 @@ public class CabinNewsTests : IDisposable
         var s = new Seat();
         s.G.Pipeline.Fade = 0;
         s.State.Objective("Fliege zum Mond", "");
+        s.State.Notify("Antenne steht");
         s.G.Ship.Warnings.Add("FAHRWERK");
         s.Run(20);
         Assert.Equal((1.0, 1.0), (s.News.Frame(0), s.News.Frame(4)));
+        Assert.True(s.News.Messages[0].Pending);
         Assert.True(s.News.OnGlass(HudItem.Objective) && s.News.OnGlass(HudItem.Warnings));
         s.G.Pipeline.Fade = 1;
         s.Run(4.5);
@@ -444,6 +446,56 @@ public class CabinNewsTests : IDisposable
         s.Run(0.6);
         Assert.False(s.News.OnGlass(HudItem.Objective) || s.News.OnGlass(HudItem.Warnings));
         Assert.Equal((0.0, 0.0), (s.News.Frame(0), s.News.Frame(4)));
+    }
+
+    /// <summary>Without any room on the page the notes take turns over the picture, instead of pushing each other away for ever.</summary>
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(9, false)]
+    [InlineData(4, true)]
+    public void ManyNotesWithoutRoom_TakeTurnsOverThePicture(int count, bool crew)
+    {
+        var s = new Seat();
+        if (crew) _ = new Crew.FakeCrew(s.G, me: 0);
+        for (var i = 0; i < count; i++) s.State.Notify($"Meldung {(char)('A' + i)}");
+        for (var t = 0.0; t < 60; t += Dt)
+        {
+            foreach (var m in s.News.Messages) (m.Whole, m.NoRoom) = (false, true);
+            s.Frame();
+        }
+        Assert.DoesNotContain(s.News.Messages, m => m.Pending);
+        var before = s.State.NoteVersion;
+        s.Run(5);
+        Assert.Equal(before, s.State.NoteVersion);
+        // Each came, was put on the glass, and went.
+        Assert.InRange(before, count, count * 5);
+    }
+
+    /// <summary>A note that had to wait comes on the glass when it is its turn and nobody looks at the display.</summary>
+    [Fact]
+    public void ANoteThatHadToWait_ComesOnTheGlassForAHeadThatIsTurnedAway()
+    {
+        var s = new Seat();
+        s.State.Notify("Antenne steht");
+        s.Run(8);
+        Assert.False(s.News.OnGlass(HudItem.Notes));
+        s.Turn(-1.2);
+        s.Frame();
+        foreach (var m in s.News.Messages) m.Whole = true;
+        s.Frame();
+        Assert.True(s.News.OnGlass(HudItem.Notes));
+    }
+
+    /// <summary>What nobody could read for two minutes is no news any more: newer notes go first.</summary>
+    [Fact]
+    public void AnOldNote_StopsBeingNews()
+    {
+        var s = new Seat();
+        s.State.Notify("Antenne steht");
+        s.Run(100);
+        Assert.True(s.News.Messages[0].Pending);
+        s.Run(30);
+        Assert.False(s.News.Messages[0].Pending);
     }
 
     [Fact]

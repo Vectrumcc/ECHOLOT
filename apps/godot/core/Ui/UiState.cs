@@ -240,10 +240,16 @@ public sealed partial class UiState
     /// <summary>Seconds that a note stands over the picture.</summary>
     internal static double ReadingTime(string text) => Math.Max(5, text.Length / 13.0);
 
+    /// <summary>So many notes fit over the picture at once.</summary>
+    private int Room => g.Crew is null ? MaxNotes : MaxNotesCrew;
+
+    /// <summary>It can come over the picture without pushing another one away.</summary>
+    internal bool HasRoom(NoteView note) => _notes.Count < Room || _notes.Contains(note);
+
     private void Put(NoteView note)
     {
         _notes.Add(note);
-        if (_notes.Count > (g.Crew is null ? MaxNotes : MaxNotesCrew))
+        if (_notes.Count > Room)
         {
             _notes[0].Until = Math.Min(_notes[0].Until, Clock);
             _notes.RemoveAt(0);
