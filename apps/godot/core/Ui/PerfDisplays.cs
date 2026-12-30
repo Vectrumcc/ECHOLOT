@@ -36,23 +36,37 @@ public sealed class PerfDisplays(string quality, string scene, string kind)
     /// <summary>Integrated minus classic; null as long as one of them is missing.</summary>
     public Times? Difference => _classic is { } c && _integrated is { } i ? i - c : null;
 
+    /// <summary>What the slowest computer may pay for the integrated displays, and from where on another way is needed; docs/PLAN_HUD.md, ms.</summary>
+    private const double Limit = 0.5, TooMuch = 1;
+
+    /// <summary>The limit counts for the median of the hidden frames at the lowest quality only.</summary>
+    public string? Verdict => Difference is not { } d || kind != "hidden" || quality != "niedrig" ? null
+        : Math.Round(d.Median, 2) switch
+        {
+            <= Limit => "within the limit of 0.50 ms",
+            <= TooMuch => "above the limit of 0.50 ms",
+            _ => "far too much: above 1.00 ms another way is needed",
+        };
+
     /// <summary>The difference as it is printed.</summary>
     public string? Line => Difference is not { } d ? null
-        : string.Format(CultureInfo.InvariantCulture, "{0,-8} {1,-18} {2,-7} integrated - classic: median {3:+0.00;-0.00;0.00}, 95 % {4:+0.00;-0.00;0.00}, cpu {5:+0.00;-0.00;0.00}, gpu {6:+0.00;-0.00;0.00} ms",
-            quality, scene, kind, d.Median, d.P95, d.Cpu, d.Gpu);
+        : string.Format(CultureInfo.InvariantCulture, "{0,-8} {1,-18} {2,-7} integrated - classic: median {3:+0.00;-0.00;0.00}, 95 % {4:+0.00;-0.00;0.00}, cpu {5:+0.00;-0.00;0.00}, gpu {6:+0.00;-0.00;0.00} ms{7}",
+            quality, scene, kind, d.Median, d.P95, d.Cpu, d.Gpu, Verdict is { } v ? ", " + v : "");
 
     /// <summary>What the numbers contain and what they do not; the last lines of the result.</summary>
     public static IReadOnlyList<string> Notes =>
     [
-        "What the numbers contain:",
+        "The number that decides: median in the lines \"hidden\" at quality niedrig. On the slowest computer it may be 0.50 ms more, not above 1.00 ms.",
+        "The other numbers help to find out where the time goes:",
         "hidden  Frames that are not shown, as without --displays. The finished displays are in them, but never the drawing of a value that has",
-        "        changed: the numbers are too small by that, for both kinds of displays. gpu is the main picture only.",
+        "        changed: the numbers are too small by that, for both kinds of displays. cpu is the step of the game, gpu the main picture only.",
         "played  Ordinary frames, all of them shown. On foot the ship stands 40 m away, and the figure walks and looks around, so distance and",
-        "        instruments change. cpu is everything until Godot begins to draw: game, interface and the drawing of changed values.",
-        "        gpu is the main picture only here too, because Godot does not report the small pictures for cockpit and helmet: made/s says",
-        "        how many of them were made per second, each how long the graphics card takes for one, measured afterwards; a frame in which",
-        "        one is made takes that much longer. The time in which Godot hands the frame over is only in median and 95 %. If the system",
-        "        shows every frame in step with the screen, these two are the times of the screen, and only cpu and gpu can be compared.",
+        "        instruments change. cpu is everything until Godot begins to draw: game, interface and the drawing of changed values. It is an",
+        "        average, because values change in few frames and a median would not show that. gpu is the main picture only here too, because",
+        "        Godot does not report the small pictures for cockpit and helmet: made/s says how many of them were made per second, each how long",
+        "        the graphics card takes for one, measured afterwards. Every change of an instrument in the helmet makes two of them.",
+        "        The time in which Godot hands the frame over is only in median and 95 %. If the system shows every frame in step with the",
+        "        screen, these two are the times of the screen, and only cpu and gpu can be compared.",
         "The first of the two kinds may still pay for something that is made once. If in doubt, measure again with --displays integrated,classic.",
     ];
 }

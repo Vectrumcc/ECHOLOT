@@ -37,6 +37,24 @@ public class PerfDisplaysTests
         Assert.Equal("niedrig  Moon on foot       played  integrated - classic: median +0.42, 95 % +0.50, cpu 0.00, gpu -0.20 ms", c.Line);
     }
 
+    /// <summary>Only the median of the hidden frames at quality "niedrig" is compared with the limit, and the output says so in words.</summary>
+    [Theory]
+    [InlineData("niedrig", "hidden", 0.3, "within the limit of 0.50 ms")]
+    [InlineData("niedrig", "hidden", 0.5, "within the limit of 0.50 ms")]
+    [InlineData("niedrig", "hidden", 0.7, "above the limit of 0.50 ms")]
+    [InlineData("niedrig", "hidden", 1.2, "far too much: above 1.00 ms another way is needed")]
+    [InlineData("niedrig", "played", 1.2, null)]
+    [InlineData("mittel", "hidden", 1.2, null)]
+    public void TheLimit_IsNamedWhereItCounts(string quality, string kind, double more, string? words)
+    {
+        var c = new PerfDisplays(quality, "Moon on foot", kind);
+        c.Add("classic", new PerfDisplays.Times(10, 13, 3, 8));
+        Assert.Null(c.Verdict);
+        c.Add("integrated", new PerfDisplays.Times(10 + more, 13, 3, 8));
+        Assert.Equal(words, c.Verdict);
+        if (words is not null) Assert.EndsWith(words, c.Line, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Difference_OfOneAloneIsNotThere()
     {
@@ -51,6 +69,7 @@ public class PerfDisplaysTests
     {
         Assert.Contains(PerfDisplays.Notes, n => n.StartsWith("hidden ", StringComparison.Ordinal));
         Assert.Contains(PerfDisplays.Notes, n => n.StartsWith("played ", StringComparison.Ordinal));
+        Assert.Contains("0.50 ms", PerfDisplays.Notes[0], StringComparison.Ordinal);
         Assert.All(PerfDisplays.Notes, n => Assert.InRange(n.Length, 1, 150));
     }
 

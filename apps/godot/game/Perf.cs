@@ -117,10 +117,12 @@ public sealed class Perf(GameSession session, string[] args)
 
                     void Compared(PerfDisplays pair, string kind, Result r, double made, double each)
                     {
-                        pair.Add(which, new PerfDisplays.Times(r.Frame.Median, r.Frame.P95, r.Cpu.Median, r.Gpu.Median));
+                        // Values are drawn again in few of the ordinary frames: only an average shows it.
+                        var cpu = kind == "played" ? r.Cpu.Mean : r.Cpu.Median;
+                        pair.Add(which, new PerfDisplays.Times(r.Frame.Median, r.Frame.P95, cpu, r.Gpu.Median));
                         // The difference is a matter of tenths, so there is one more digit.
                         var line = string.Format(_format, "{0,-8} {1,-18} {2,-11} {3,-7} {4,7:0.00} {5,7:0.00} {6,7:0.00} {7,7:0.00} {8,7} {9,10} {10,7:0.0} {11,7:0.00}",
-                            quality, scene.Title, which, kind, r.Frame.Median, r.Frame.P95, r.Cpu.Median, r.Gpu.Median, r.Draws, r.Triangles, made, each);
+                            quality, scene.Title, which, kind, r.Frame.Median, r.Frame.P95, cpu, r.Gpu.Median, r.Draws, r.Triangles, made, each);
                         Keep(line, $"{quality}/{name}/{which}/{kind}", r, $"{folder}/perf-{quality}-{name}-{which}-{kind}.png");
                         if (kind != "played") return;
                         results[$"{quality}/{name}/{which}/{kind}"]!["Made"] = made;
@@ -232,6 +234,7 @@ public sealed class Perf(GameSession session, string[] args)
         eva.Active = true;
         eva.View = "first";
         eva.LampAuto = eva.Lamp = false;
+        eva.O2 = eva.Gas = 1;
         eva.SetPose(OnMoon(east, north), heading * MathX.Deg);
         eva.Pitch = 0;
         _ = eva.GoTo(OnMoon(toEast, toNorth), run, run ? 1.2 : 1.2);
@@ -250,6 +253,7 @@ public sealed class Perf(GameSession session, string[] args)
         eva.View = "first";
         eva.LampAuto = false;
         eva.Lamp = lamp;
+        eva.O2 = eva.Gas = 1;
         eva.SetPose(pos, heading * MathX.Deg);
         eva.Pitch = pitch * MathX.Deg;
         return eva;
