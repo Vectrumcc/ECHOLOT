@@ -1,6 +1,7 @@
 using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Ui;
+using Echolot.Game.Ui;
 using Godot;
 
 namespace Echolot.Game.Checks;
@@ -46,6 +47,7 @@ public sealed class Ui_Cabin : Check
                 await Look(bench, $"{size} self-test", "cabintest", HudItem.Objective, "Fliege zum Mond", "integrated", 62, true);
 
                 await News(bench, size);
+                Leaving(bench, size);
                 await Lean(bench, size);
 
                 // Outside nobody sees the cockpit; back inside it is all on the displays again.
@@ -96,6 +98,52 @@ public sealed class Ui_Cabin : Check
         Expect(!await Shows(bench, "Funkspruch"), $"{size}: a note that can wait stands over the picture");
         Expect(await Shows(bench, "Kein Weg zurück?"), $"{size}: a note with a key does not stand over the picture");
         Expect(bench.Ui.News.Messages.Count >= 2 && bench.Ui.News.Messages[0].Text.StartsWith("Kein Weg") && bench.Ui.News.Messages[1].Text.StartsWith("Funkspruch"), $"{size}: a note is missing on the display");
+    }
+
+    /// <summary>What a display has taken over leaves the picture softly; with the classic displays things go at once, as ever.</summary>
+    private void Leaving(UiBench bench, string size)
+    {
+        (bench.Lab.Displays, bench.Lab.Fov) = ("integrated", 62);
+        foreach (var warning in (bool[])[false, true])
+        {
+            bench.Lab.Set("cabinwarn");
+            bench.Frames(60);
+            Part part = warning ? One<WarningsPart>(bench.Ui) : One<GoalPart>(bench.Ui);
+            var what = $"{size}: {part.GetType().Name}";
+            var last = part.Modulate.A;
+            Expect(part.Visible && last == 1, $"{what} is not over the picture");
+            var frames = 0;
+            for (var i = 0; i < 400 && part.Visible; i++)
+            {
+                bench.Frames(1);
+                Expect(part.Modulate.A <= last && last - part.Modulate.A < 0.1f, $"{what} goes from {last} to {part.Modulate.A} in one frame");
+                last = part.Modulate.A;
+                if (last < 1) frames++;
+            }
+            Expect(!part.Visible && frames is > 9 and < 15, $"{what} takes {frames} frames to leave");
+        }
+        bench.Lab.Displays = "classic";
+        bench.Lab.Set("cabinwarn");
+        bench.Frames(60);
+        bench.Ui.State.Objective(null, null);
+        bench.Lab.Game.Ship.Warnings.Clear();
+        bench.Frames(20);
+        Expect(!One<GoalPart>(bench.Ui).Visible && !One<WarningsPart>(bench.Ui).Visible, $"{size}: classic: something stays");
+        bench.Ui.State.Objective("Fliege zum Mond", "");
+        bench.Frames(60);
+        bench.Ui.State.Objective(null, null);
+        bench.Frames(1);
+        Expect(!One<GoalPart>(bench.Ui).Visible, $"{size}: classic: the objective fades out");
+    }
+
+    private static T One<T>(Node node) where T : Node
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is T found) return found;
+            if (One<T>(child) is { } below) return below;
+        }
+        return null!;
     }
 
     private async Task Lean(UiBench bench, string size)

@@ -653,6 +653,7 @@ public sealed partial class GameUi : CanvasLayer, IUi
         }
         ShowTouch(real);
         foreach (var part in _parts) part.Tick(real);
+        _wasCabin = _places.Cabin;
     }
 
     /// <summary>Seconds without a touch after which the controls fade back.</summary>
@@ -687,6 +688,9 @@ public sealed partial class GameUi : CanvasLayer, IUi
     internal CabinLean LeanIn { get; }
     /// <summary>It is drawn by the parts of this class, over the picture; otherwise a display of the ship or the helmet has it.</summary>
     private bool Shows(HudItem item) => _places.Of(item) is HudPlace.Flat or HudPlace.Glass || News.OnGlass(item);
+    /// <summary>What is over now leaves the picture softly, because the pilot looks on. After a cut, and with the classic displays, it is gone at once.</summary>
+    private bool Softly => _places.Cabin && _wasCabin;
+    private bool _wasCabin;
     private bool NotesStand => _notes.Any && Shows(HudItem.Notes);
     private bool TripStands => _readouts.Cruising && Shows(HudItem.Trip);
 
@@ -784,9 +788,11 @@ public sealed partial class GameUi : CanvasLayer, IUi
         else if (Shows(HudItem.Sample)) _sample.Refresh(State.Talking);
         else _sample.On = false;
         // On a touchscreen goal and instruments stand where the bars of a film are.
+        if (Softly && (State.ObjectiveText is null || !Shows(HudItem.Objective))) _goal.Leave();
         _goal.Refresh((_m.Touch && State.Boxed) || !Shows(HudItem.Objective) ? null : State.ObjectiveText, Part.Say(State.ObjectiveHint), State.ObjectiveFresh);
         if (g.Crew?.Ui is CrewHud crew) ShowCrew(crew);
         _prompts.Refresh(State, PromptBottom, real);
+        if (Softly && (_readouts.Warnings.Count == 0 || !Shows(HudItem.Warnings))) _warnings.Leave();
         if (Shows(HudItem.Warnings)) _warnings.Refresh(_readouts, real);
         else _warnings.On = false;
         if (AtHead) _warnings.On = false;

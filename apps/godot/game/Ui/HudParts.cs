@@ -15,7 +15,7 @@ public sealed partial class GoalPart : Part
     private List<FlowLine> _titleLines = [], _hintLines = [];
 
     /// <summary>Lower edge in px; without an objective a little above where it would begin.</summary>
-    public float Bottom => On ? Position.Y + Tall : Position.Y - 10;
+    public float Bottom => Seen ? Position.Y + Tall : Position.Y - 10;
 
     private float Tall
     {
@@ -580,7 +580,8 @@ public sealed partial class WarningsPart : Part
     {
         _warnings = r.Warnings;
         On = _warnings.Count > 0;
-        if (r.WarningVersion != _version)
+        // The last ones may still fade out.
+        if (On && r.WarningVersion != _version)
         {
             _version = r.WarningVersion;
             QueueRedraw();
