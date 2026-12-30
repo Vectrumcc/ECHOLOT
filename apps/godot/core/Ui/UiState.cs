@@ -142,6 +142,33 @@ public sealed partial class UiState
         SkipKey = g.Input.OnPad ? "B" : "Enter";
     }
 
+    /// <summary>
+    /// The subtitle has another place with longer or shorter lines, maybe in the middle of a message. The page that is being shown stays as it is;
+    /// only what follows is divided anew, in the time that was left for it.
+    /// </summary>
+    public void Reflow(int pageLength)
+    {
+        if (pageLength == PageLength) return;
+        PageLength = pageLength;
+        // A message that began in this frame has not been seen by anybody.
+        var shown = _pages.Count > 0 && ReferenceEquals(_pages[0].Text, _shownBefore) ? 1 : 0;
+        if (_pages.Count <= shown) return;
+        double t = shown > 0 ? _pages[0].Until : Clock, left = _pages[^1].Until - t;
+        var pages = RichText.Pages(string.Join(' ', _pages.Skip(shown).Select(p => p.Text)), pageLength);
+        _pages.RemoveRange(shown, _pages.Count - shown);
+        var total = 0;
+        foreach (var page in pages) total += page.Length + 12;
+        foreach (var page in pages)
+        {
+            t += left * (page.Length + 12) / total;
+            _pages.Add((page, t));
+        }
+        Spoken = _pages[0].Text;
+    }
+
+    /// <summary>What was being said in the frame before.</summary>
+    private string? _shownBefore;
+
     // ---------- Objective ----------
 
     public string? ObjectiveText { get; private set; }
@@ -433,6 +460,7 @@ public sealed partial class UiState
     public void Late()
     {
         while (_pages.Count > 0 && Clock > _pages[0].Until) _pages.RemoveAt(0);
+        _shownBefore = Spoken;
         Spoken = _pages.Count > 0 ? _pages[0].Text : null;
         if (_titleDone is { } title && Clock > _titleUntil)
         {
