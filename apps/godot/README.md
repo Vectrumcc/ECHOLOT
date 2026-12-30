@@ -17,6 +17,7 @@ apps/godot/scripts/gpu-lock.sh apps/godot/scripts/offscreen.sh godot --display-d
 ```
 - `gpu-lock.sh` lets only one Godot or browser window render at a time. Hold it only while rendering, never while building.
 - `offscreen.sh` gives the window an invisible display on the real GPU. Frame times for the gates are measured in a visible window instead.
+- `--perf` measures the frame times of fixed scenes in a visible window (`game/Perf.cs`, options at its top). The interface is off for this. With `--displays classic,integrated` it stays on and every scene is measured with both kinds of displays: `--perf --displays classic,integrated --scenes moon,station,triton,cockpit --quality niedrig`. The last lines give the difference, integrated minus classic.
 - `--check` runs one of the tests that need the engine and exits with 0 or 1.
 - `--autoplay auto --watch` lists long frames and the pipelines compiled in them.
 

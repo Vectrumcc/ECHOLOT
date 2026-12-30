@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Echolot.Core;
 using Echolot.Core.Game;
 using Echolot.Core.Maths;
+using Echolot.Core.Ui;
 using Echolot.Core.World;
 using Godot;
 
@@ -14,12 +15,17 @@ namespace Echolot.Game;
 /// <summary>
 /// Measures frame times in the scenes of tools/webperf.mjs, for Gate 1 and later:
 ///   --perf [--scenes cockpit,landing,moon,station,cave,jupiter,dive,triton] [--seconds 20] [--quality niedrig,mittel] [--out folder]
+/// With --displays classic,integrated the interface stays on, and every scene is measured once with each of them. The classic ones lie flat over
+/// the picture, the integrated ones stand on the displays of the ship and in the helmet. The last lines say by how much the integrated ones take
+/// longer. Meant for the scenes moon, station, triton and cockpit.
 /// </summary>
 /// <remarks>
 /// Same places, date, resolution (1280×720, no dynamic resolution, no grain) and game time = real time as in the browser
 /// version. The display must not slow the frames down, and Wayland does not always allow that. So most frames are drawn
 /// without being shown; only the time between two such frames counts. The graphics card may be two frames behind, then
 /// Godot waits for it: the frame time is close to the larger one of processor and graphics card, as in webperf.mjs.
+/// Godot calls the _Draw of a display only between these groups of frames. With --displays a page or a text that has changed is therefore drawn in a
+/// frame that does not count; what the finished pictures cost in every frame is in the numbers.
 /// </remarks>
 public sealed class Perf(GameSession session, string[] args)
 {
@@ -67,12 +73,17 @@ public sealed class Perf(GameSession session, string[] args)
         g.Settings.DynamicRes = false;
         g.Settings.Grain = false;
         g.Settings.Resolution = 1;
-        g.Ui?.Hud(false);
+        var displays = PerfDisplays.Of(args);
+        var compare = displays.Length > 0;
+        List<PerfDisplays> pairs = [];
+        g.Ui?.Hud(compare);
 
         var gpu = RenderingServer.GetVideoAdapterName();
         var results = new JsonObject();
         var table = new StringBuilder($"ECHOLOT, Godot {Engine.GetVersionInfo()["string"]}, {gpu}, {OS.GetProcessorName()}\n\n");
-        table.AppendLine("Quality  Scene               median    95 %     cpu     gpu   draws  triangles   (ms)");
+        table.AppendLine(compare
+            ? "Quality  Scene              Displays      median    95 %     cpu     gpu   draws  triangles   (ms)"
+            : "Quality  Scene               median    95 %     cpu     gpu   draws  triangles   (ms)");
         foreach (var quality in Value("--quality", "mittel,niedrig").Split(','))
         {
             if (g.Mode == "dive") g.SetMode("eva"); // the lamps with shadows are chosen on the way down
@@ -80,20 +91,33 @@ public sealed class Perf(GameSession session, string[] args)
             foreach (var name in Value("--scenes", string.Join(',', scenes.Keys)).Split(','))
             {
                 var scene = scenes[name];
-                GD.Print($"{quality}: {scene.Title} …");
-                await scene.Start();
-                await Settle();
-                await Measure(Math.Min(seconds, 6), viewport); // warming up: shaders, tiles along the way
-                await scene.Start();
-                await Settle();
-                var r = await Measure(seconds, viewport);
-                var line = string.Format(_format, "{0,-8} {1,-18} {2,7:0.0} {3,7:0.0} {4,7:0.0} {5,7:0.0} {6,7} {7,10}",
-                    quality, scene.Title, r.Frame.Median, r.Frame.P95, r.Cpu.Median, r.Gpu.Median, r.Draws, r.Triangles);
-                GD.Print(line);
-                table.AppendLine(line);
-                results[$"{quality}/{name}"] = JsonSerializer.SerializeToNode(r);
-                session.GetViewport().GetTexture().GetImage().SavePng($"{folder}/perf-{quality}-{name}.png");
+                if (!compare)
+                {
+                    GD.Print($"{quality}: {scene.Title} …");
+                    var r = await Look(scene, seconds, viewport);
+                    var line = string.Format(_format, "{0,-8} {1,-18} {2,7:0.0} {3,7:0.0} {4,7:0.0} {5,7:0.0} {6,7} {7,10}",
+                        quality, scene.Title, r.Frame.Median, r.Frame.P95, r.Cpu.Median, r.Gpu.Median, r.Draws, r.Triangles);
+                    Keep(line, $"{quality}/{name}", r, $"{folder}/perf-{quality}-{name}.png");
+                    continue;
+                }
+                var pair = new PerfDisplays(quality, scene.Title);
+                pairs.Add(pair);
+                foreach (var which in displays)
+                {
+                    GD.Print($"{quality}: {scene.Title}, {which} …");
+                    g.Settings.Displays = which;
+                    var r = await Look(scene, seconds, viewport);
+                    pair.Add(which, r.Frame.Median, r.Gpu.Median);
+                    // The difference is a matter of tenths, so there is one more digit.
+                    var line = string.Format(_format, "{0,-8} {1,-18} {2,-11} {3,7:0.00} {4,7:0.00} {5,7:0.00} {6,7:0.00} {7,7} {8,10}",
+                        quality, scene.Title, which, r.Frame.Median, r.Frame.P95, r.Cpu.Median, r.Gpu.Median, r.Draws, r.Triangles);
+                    Keep(line, $"{quality}/{name}/{which}", r, $"{folder}/perf-{quality}-{name}-{which}.png");
+                }
             }
+        }
+        foreach (var pair in pairs)
+        {
+            if (pair.Line is { } line) table.AppendLine(line);
         }
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmm", _format);
         var report = new JsonObject
@@ -104,6 +128,25 @@ public sealed class Perf(GameSession session, string[] args)
         File.WriteAllText($"{folder}/perf-{stamp}.json", report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText($"{folder}/perf-{stamp}.txt", table.ToString());
         GD.Print($"\n{table}\nWritten: {folder}/perf-{stamp}.txt and .json");
+
+        void Keep(string line, string key, Result r, string picture)
+        {
+            GD.Print(line);
+            table.AppendLine(line);
+            results[key] = JsonSerializer.SerializeToNode(r);
+            session.GetViewport().GetTexture().GetImage().SavePng(picture);
+        }
+    }
+
+    /// <summary>Starts a scene twice: the first time to warm up, for the shaders and the tiles along the way.</summary>
+    private async Task<Result> Look(Scene scene, double seconds, Rid viewport)
+    {
+        await scene.Start();
+        await Settle();
+        await Measure(Math.Min(seconds, 6), viewport);
+        await scene.Start();
+        await Settle();
+        return await Measure(seconds, viewport);
     }
 
     // ---------- Scenes ----------
