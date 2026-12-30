@@ -19,14 +19,15 @@ namespace Echolot.Game.Dev;
 /// <remarks>
 /// … --displays integrated cabinflight boardflight      without --displays everything is as in the classic version
 /// … --fov 50                                           the recorded picture is only enlarged or made smaller, black around it
-/// "fresh" is taken while everything is new, "lean" with the key for leaning in held: the recorded picture behind the displays is then only
-/// moved and enlarged, which is right for the row of the displays and wrong for what is nearer or farther away. "place" has the words of
-/// setting up a post. The integrated displays run for some seconds before the picture, until nothing is new any more.
+/// "fresh" and "manyfresh" (several notes at once) are taken while everything is new, "lean" with the key for
+/// leaning in held: the recorded picture behind the displays is then only moved and enlarged, which is right for the row of the displays
+/// and wrong for what is nearer or farther away. "place" has the words of setting up a post. The integrated displays run for some
+/// seconds before the picture, until nothing is new any more.
 /// These states are not among the others when no names are given.
 /// </remarks>
 public partial class HudLab
 {
-    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet"];
+    private static readonly string[] Situations = ["flight", "landing", "cruise", "ice", "warn", "long", "talk", "test", "fresh", "lean", "place", "quiet", "manyfresh"];
 
     private static readonly string[] DisplayStates = [.. Situations.Select(s => "cabin" + s), .. Situations.Select(s => "board" + s), "helmetbright", "helmetdark"];
 
@@ -354,6 +355,12 @@ public partial class HudLab
                 s.Vel = up * -1.6 + ahead * 2.1;
                 (s.Speed, s.HSpeed, s.VSpeed, s.ThrLift) = (2.6, 2.1, -1.6, 0.4);
                 Mark("goal", At(14, -9, 160), L("Station Daedalus", "Daedalus station"), "goal");
+                break;
+            case "manyfresh":
+                Goal(L("Lande bei der Station Daedalus", "Land at Daedalus station"), L("Unter 2 m/s aufsetzen.", "Touch down below 2 m/s."));
+                Ui.Notify(L("Logbuch: Station Daedalus", "Logbook: Daedalus station"), "log");
+                Ui.Notify(L("Funkspruch aus Darmstadt · Laufzeit 1 h 12 min", "Radio message from Darmstadt · delay 1 h 12 min"));
+                Ui.Notify(L("Der Empfänger braucht freie Sicht zum Himmel", "The receiver needs a clear view of the sky"));
                 break;
             case "quiet":
                 Goal(L("Horche nach dem Rhythmus", "Listen for the rhythm"), L("N  Horcher einschalten", "N  switch on the Listener"));

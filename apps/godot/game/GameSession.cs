@@ -174,7 +174,8 @@ public sealed partial class GameSession : Node
         },
         Placing = () => G.Get<IPosts>("posts")?.Placing,
         Sending = () => G.Get<Posts>("posts")?.Sending,
-        Power = () => G.Get<ShipView>("shipView")?.Cockpit is { Ready: true } cockpit ? cockpit.Power : 0,
+        // Displays that do not have the news count as dark, and everything stands over the picture.
+        Power = () => G.Get<ShipView>("shipView")?.Cockpit is { Ready: true, Screens.Shown: not null } cockpit ? cockpit.Power : 0,
     };
 
     private MenuActions Actions() => new()

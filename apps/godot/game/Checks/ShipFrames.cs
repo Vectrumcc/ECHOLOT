@@ -10,9 +10,12 @@ namespace Echolot.Game.Checks;
 
 /// <summary>
 /// Runs the ship frame by frame: seen from outside and flying it allocates nothing, in the cockpit only when a display is
-/// laid out, never more than one display per frame, and none while nothing on them changes. With --headless no display is
-/// laid out; everything else is measured.
+/// laid out, never more than one display per frame, and none while nothing on them changes.
 /// </summary>
+/// <remarks>
+/// With --headless Godot never finishes drawing a display, so after the first one none is laid out. Then neither their number nor what
+/// laying them out allocates is measured, whether classic or integrated: only the frames in between, in which the news are taken over.
+/// </remarks>
 public sealed class ShipFrames : Check
 {
     private const double Dt = 1 / 60.0;
@@ -45,7 +48,7 @@ public sealed class ShipFrames : Check
         Expect(idle == 0, $"cockpit: {idle} bytes in a frame without drawing");
         if (RenderingServer.GetRenderingDevice() is not null) Expect(drawings is > 150 and <= 240, $"cockpit: {drawings} displays laid out in 4 s");
         Expect(most <= 1, $"cockpit: {most} displays in one frame");
-        GD.Print($"cockpit, flying: {drawings / 4.0:0} displays per second, {drawing / 1024.0:0.0} KB each");
+        Rate("cockpit");
 
         // The same with the integrated displays: an objective, a message and a warning
         var sources = new HudSources { Power = () => ship.Cockpit.Power };
@@ -65,7 +68,7 @@ public sealed class ShipFrames : Check
         Expect(places.Cabin && idle == 0, $"integrated displays: {idle} bytes in a frame without drawing");
         if (RenderingServer.GetRenderingDevice() is not null) Expect(drawings is > 150 and <= 240, $"integrated displays: {drawings} laid out in 4 s");
         Expect(most <= 1, $"integrated displays: {most} in one frame");
-        GD.Print($"integrated, flying: {drawings / 4.0:0} displays per second, {drawing / 1024.0:0.0} KB each");
+        Rate("integrated displays");
 
         // Outside, engines burning
         flight.Cam = "chase";
@@ -91,6 +94,9 @@ public sealed class ShipFrames : Check
         // The next check builds a picture of its own.
         host.QueueFree();
         await Root.ToSignal(Root.GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        void Rate(string what) => GD.Print(drawings == 0 ? $"{what}, flying: no display laid out without a graphics card, only the frames in between are measured"
+            : $"{what}, flying: {drawings / 4.0:0} displays per second, {drawing / 1024.0:0.0} KB each");
 
         async Task Frames(int n)
         {
