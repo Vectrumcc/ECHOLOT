@@ -47,6 +47,17 @@ public static class SettingsPage
     /// <summary>Label of the button below the settings.</summary>
     public static string FullScreen => Loc.L("Vollbild ein oder aus", "Full screen on or off");
 
+    /// <summary>Where readings stand; the browser version knew only the classic way. Not for a touchscreen, there they are always flat.</summary>
+    public static SettingGroup Displays(Settings s, Action changed) => new(Loc.L("Cockpit und Helm", "Cockpit and helmet"),
+    [
+        new ChoiceRow(Loc.L("Anzeigen", "Displays"), [Loc.L("Integriert", "Integrated"), Loc.L("Klassisch", "Classic")], () => s.ClassicDisplays ? 1 : 0, i =>
+        {
+            s.Displays = i == 1 ? "classic" : "integrated";
+            changed();
+        }, Loc.L("Integriert: Ziel, Meldungen und Messwerte stehen auf den Displays des Schiffs und im Helm. Klassisch: Sie liegen über dem Bild.",
+            "Integrated: objective, messages and readings are on the ship's displays and in the helmet. Classic: they lie over the picture.")),
+    ]);
+
     /// <summary>For playing together; the browser version had no such setting.</summary>
     public static SettingGroup Together(Settings s, Action changed)
     {

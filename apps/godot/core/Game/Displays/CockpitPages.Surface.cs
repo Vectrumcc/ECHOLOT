@@ -32,6 +32,12 @@ public sealed partial class CockpitPages
         }
         Line([cx, cy - 14, cx - 9, cy + 11, cx + 9, cy + 11, cx, cy - 14], Ink.White, 3);
 
+        if (News is { Ice.On: true })
+        {
+            SamplePanel(News.Ice);
+            return;
+        }
+
         // Numbers
         Line([0, 306, W, 306], Ink.Faint);
         var (a, u) = ra is { } h ? DisplayNumbers.Distance(h) : ("––––", "m");

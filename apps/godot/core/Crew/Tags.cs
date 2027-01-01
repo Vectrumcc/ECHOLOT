@@ -84,6 +84,9 @@ public sealed class Tags(GameCore g) : ITags
         _views[slot].SayLeft = PhraseTime;
     }
 
+    /// <summary>In front of the dashboard, with nothing flat in the corners.</summary>
+    private bool Cabin => Markers?.Cabin is not null;
+
     public void Update(double dt)
     {
         _dt = dt;
@@ -107,13 +110,19 @@ public sealed class Tags(GameCore g) : ITags
             if (Spot(m) is { } p) Place(_views[m.Slot], m, p, toCamera);
         }
         var (width, height, r) = Screen;
-        _stack.Arrange(_list, 1, -height / 2, r * 9);
+        // In the cockpit the texts on the glass are known, and plates step aside.
+        _stack.Arrange(_list, 1, -height / 2, r * 9, Cabin ? Markers!.Standing : null);
         foreach (var v in _views)
         {
             if (!v.Seen) v.Opacity = 0;
             if (v.Opacity <= 0) continue;
             var t = v.Tag;
             var low = t.Y - t.Gap - t.Up;
+            if (Cabin && Markers!.Stands(new Area(t.X - t.W / 2, t.X + t.W / 2, low - t.H, low)))
+            {
+                v.Opacity = 0;
+                continue;
+            }
             if (v.Opacity > 0.3) Markers?.Names.Add(new Area(t.X - t.W / 2, t.X + t.W / 2, low - t.H, low));
             v.SmoothUp += (t.Up - v.SmoothUp) * 0.3;
             v.X = t.X + width / 2;
@@ -178,8 +187,17 @@ public sealed class Tags(GameCore g) : ITags
         if (Math.Abs(x) > width * 0.52 || Math.Abs(y) > height * 0.55) opacity = 0;
         // Never on the display of a machine, the objective or the list, except when something is the matter.
         if (!down && !cut && !air && !talks && v.Lit <= 0 && Covers(m, x, y)) opacity = 0;
+        if (Cabin)
+        {
+            // Whoever is outside and below the edge of the dashboard is hidden behind it. If something is the matter the plate stays at the edge.
+            var low = m.Body is null ? double.PositiveInfinity : Markers!.Dashboard(x);
+            // With the head far down the edge is above the picture. Nothing is held there.
+            if (low < 2.4 * r - height / 2) low = double.PositiveInfinity;
+            if (y > low && !(down || cut || air || talks || v.Lit > 0)) opacity = 0;
+            y = Math.Min(y, low);
+        }
         // Never on the subtitle.
-        if (g.Ui is { } ui && ui.Talking && y > height * 0.5 - r * 9 && Math.Abs(x) < r * 24) opacity = 0;
+        else if (g.Ui is { } ui && ui.Talking && y > height * 0.5 - r * 9 && Math.Abs(x) < r * 24) opacity = 0;
 
         v.Down = down;
         v.Pale = cut || m.Away;
@@ -205,6 +223,7 @@ public sealed class Tags(GameCore g) : ITags
         var (width, height, r) = Screen;
         var half = r * m.Name.Length * 0.5;
         if (Markers?.OnMachine(x, y - r) == true) return true;
+        if (Cabin) return false;
         var list = Markers?.List;
         if (y - r < r * 7.5 - height / 2 && (x < r * 25 - width / 2 || (list is null && x + half > width / 2 - r * 21))) return true;
         return list is { } l && y - r < l.Bottom && x + half > l.Left;

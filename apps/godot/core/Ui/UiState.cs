@@ -34,6 +34,8 @@ public sealed class NoteView
     /// <summary>Time on the clock of the interface from which it fades out.</summary>
     public double Until { get; internal set; }
     public bool Leaving { get; internal set; }
+    /// <summary>It is drawn over the picture even if a display of the ship has it, too (<see cref="CabinNews"/>).</summary>
+    public bool Glass { get; internal set; } = true;
 }
 
 /// <summary>What covers the game (menu, choice). The Godot side draws it.</summary>
@@ -140,6 +142,33 @@ public sealed partial class UiState
         SkipKey = g.Input.OnPad ? "B" : "Enter";
     }
 
+    /// <summary>
+    /// The subtitle has another place with longer or shorter lines, maybe in the middle of a message. The page that is being shown stays as it is;
+    /// only what follows is divided anew, in the time that was left for it.
+    /// </summary>
+    public void Reflow(int pageLength)
+    {
+        if (pageLength == PageLength) return;
+        PageLength = pageLength;
+        // A message that began in this frame has not been seen by anybody.
+        var shown = _pages.Count > 0 && ReferenceEquals(_pages[0].Text, _shownBefore) ? 1 : 0;
+        if (_pages.Count <= shown) return;
+        double t = shown > 0 ? _pages[0].Until : Clock, left = _pages[^1].Until - t;
+        var pages = RichText.Pages(string.Join(' ', _pages.Skip(shown).Select(p => p.Text)), pageLength);
+        _pages.RemoveRange(shown, _pages.Count - shown);
+        var total = 0;
+        foreach (var page in pages) total += page.Length + 12;
+        foreach (var page in pages)
+        {
+            t += left * (page.Length + 12) / total;
+            _pages.Add((page, t));
+        }
+        Spoken = _pages[0].Text;
+    }
+
+    /// <summary>What was being said in the frame before.</summary>
+    private string? _shownBefore;
+
     // ---------- Objective ----------
 
     public string? ObjectiveText { get; private set; }
@@ -217,6 +246,8 @@ public sealed partial class UiState
     /// <summary>Oldest first.</summary>
     public IReadOnlyList<NoteView> Notes => _notes;
     public int NoteVersion { get; private set; }
+    /// <summary>Told of every note, also of one that still stands there and comes again.</summary>
+    public Action<NoteView>? Noted { get; set; }
 
     public void Notify(string text, string kind = "info")
     {
@@ -225,11 +256,56 @@ public sealed partial class UiState
         {
             if (known.Key != text) continue;
             known.Until = Clock + 5;
+            Noted?.Invoke(known);
             return;
         }
-        _notes.Add(new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + Math.Max(5, text.Length / 13.0) });
-        if (_notes.Count > (g.Crew is null ? MaxNotes : MaxNotesCrew)) _notes.RemoveAt(0);
+        var note = new NoteView { Key = text, Text = text, Kind = kind, Until = Clock + ReadingTime(text) };
+        Noted?.Invoke(note);
+        Put(note);
+    }
+
+    /// <summary>Seconds that a note stands over the picture.</summary>
+    internal static double ReadingTime(string text) => Math.Max(5, text.Length / 13.0);
+
+    /// <summary>So many notes fit over the picture at once.</summary>
+    private int Room => g.Crew is null ? MaxNotes : MaxNotesCrew;
+
+    /// <summary>It can come over the picture without pushing another one away.</summary>
+    internal bool HasRoom(NoteView note) => _notes.Count < Room || _notes.Contains(note);
+
+    private void Put(NoteView note)
+    {
+        _notes.Add(note);
+        if (_notes.Count > Room)
+        {
+            _notes[0].Until = Math.Min(_notes[0].Until, Clock);
+            _notes.RemoveAt(0);
+        }
         NoteVersion++;
+    }
+
+    /// <summary>Whether it is drawn over the picture although a display of the ship has it.</summary>
+    internal void SetGlass(NoteView note, bool glass)
+    {
+        note.Glass = glass;
+        NoteVersion++;
+    }
+
+    /// <summary>A display of the ship has it and has no room for it: it stands over the picture from now on, for its whole time.</summary>
+    /// <returns>The note that stands there now.</returns>
+    internal NoteView OnGlass(NoteView note)
+    {
+        if (_notes.Contains(note) && !note.Leaving)
+        {
+            note.Glass = true;
+            note.Until = Clock + ReadingTime(note.Text);
+            NoteVersion++;
+            return note;
+        }
+        _notes.Remove(note);
+        note = new NoteView { Key = note.Key, Text = note.Text, Kind = note.Kind, Until = Clock + ReadingTime(note.Text) };
+        Put(note);
+        return note;
     }
 
     // ---------- Title ----------
@@ -390,6 +466,7 @@ public sealed partial class UiState
     public void Late()
     {
         while (_pages.Count > 0 && Clock > _pages[0].Until) _pages.RemoveAt(0);
+        _shownBefore = Spoken;
         Spoken = _pages.Count > 0 ? _pages[0].Text : null;
         if (_titleDone is { } title && Clock > _titleUntil)
         {

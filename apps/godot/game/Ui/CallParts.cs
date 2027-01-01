@@ -58,6 +58,29 @@ public sealed partial class PhraseLinePart : Part
         _text = new Letters(Style.Text, M.Font(1.12f));
     }
 
+    private bool _glass;
+
+    /// <summary>On the windscreen there is no dark band.</summary>
+    public bool Glass
+    {
+        set
+        {
+            if (_glass == value) return;
+            _glass = value;
+            QueueRedraw();
+        }
+    }
+
+    /// <summary>What the words cover, px.</summary>
+    public Rect2 Extent
+    {
+        get
+        {
+            float width = _line.Text is null ? 0 : _name.Width(_line.Name) + 0.6f * M.Rem + _text.Width(_line.Text), height = 2.03f * M.Rem;
+            return new Rect2(Position.X - width / 2, Position.Y - height, width, height);
+        }
+    }
+
     /// <param name="bottom">Upper edge of whatever stands below it, px from the top.</param>
     /// <param name="left">Right edge of whatever stands beside it on the left.</param>
     public void Refresh(Pings pings, float bottom, float left = 0, float right = float.MaxValue)
@@ -75,10 +98,12 @@ public sealed partial class PhraseLinePart : Part
     {
         if (_line.Text is null) return;
         float r = M.Rem, name = _name.Width(_line.Name), text = _text.Width(_line.Text), width = name + 0.6f * r + text + 3.2f * r, height = 1.12f * 1.4f * r + 0.46f * r;
-        Pen.Band(this, new Rect2(Mathf.Round(-width / 2), -height, width, height), 0.14f);
+        if (_glass) Pen.Haze(this, new Rect2(-width / 2 + 1.6f * r, -height, width - 3.2f * r, height), r);
+        else Pen.Band(this, new Rect2(Mathf.Round(-width / 2), -height, width, height), 0.14f);
+        var halo = _glass ? Halo.Glass : Halo.Hud;
         var x = Mathf.Round(-width / 2 + 1.6f * r);
-        Pen.Text(this, _name, x, _name.Baseline(-height, height), _line.Name, new Color(_line.Color));
-        Pen.Text(this, _text, Mathf.Round(x + name + 0.6f * r), _text.Baseline(-height, height), _line.Text, Style.Ink);
+        Pen.Text(this, _name, x, _name.Baseline(-height, height), _line.Name, new Color(_line.Color), halo);
+        Pen.Text(this, _text, Mathf.Round(x + name + 0.6f * r), _text.Baseline(-height, height), _line.Text, Style.Ink, halo);
     }
 }
 

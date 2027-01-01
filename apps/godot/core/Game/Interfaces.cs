@@ -537,6 +537,17 @@ public interface IRocks : IGameSystem
     void Include(RockCircle circle) { }
 }
 
+/// <summary>Moves the view for the picture alone. Nobody who plays with the view notices.</summary>
+public interface IPictureCamera
+{
+    /// <summary>After the last Update, before the camera is fixed.</summary>
+    void Move(double real);
+    /// <summary>When the picture is done, before the story goes on: the view is again the one that the Updates have left.</summary>
+    void Rest();
+    /// <summary>The view of the last picture as long as it is not that of the game, otherwise null.</summary>
+    ViewState? Drawn { get; }
+}
+
 /// <summary>The renderer's part of a frame; null in tests without graphics.</summary>
 public interface IFrameHost
 {

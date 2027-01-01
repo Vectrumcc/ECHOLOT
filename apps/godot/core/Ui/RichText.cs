@@ -28,6 +28,9 @@ public static partial class RichText
     [GeneratedRegex(@"[^.!?…]+[.!?…]+[""“”»]?\s*|[^.!?…]+\z")]
     private static partial Regex Sentence();
 
+    /// <summary>The text names a key.</summary>
+    public static bool HasKey(string text) => KeyPattern().IsMatch(text);
+
     /// <summary>"F  Öffnen" or "… dann T  Reiseflug": capitals followed by two spaces become a key.</summary>
     public static List<TextPiece> Parse(string text)
     {

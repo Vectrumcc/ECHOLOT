@@ -28,8 +28,8 @@ public sealed class VisorStage(GameCore g) : IPostStage
         // The rim sinks out of the view when looking down, and rises when looking up.
         var down = 0.5 * Math.Pow(Math.Max(0, (-e.Pitch - 0.55) / 0.8), 1.3) - 0.16 * Math.Max(0, (e.Pitch - 0.5) / 0.8);
         Put(v, 0, e.HeadLagX, e.HeadLagY, down, e.VisorFog);
-        Put(v, 1, e.VisorGold, g.Pipeline.SunVisible, Math.Tan(g.View.Fov * Math.PI / 360), 0);
-        Put(v, 2, light.SunDir.Rotate(g.View.Quat.Inverse()));
+        Put(v, 1, e.VisorGold, g.Pipeline.SunVisible, Math.Tan(g.Drawn.Fov * Math.PI / 360), 0);
+        Put(v, 2, light.SunDir.Rotate(g.Drawn.Quat.Inverse()));
         Put(v, 3, light.Sun);
         Put(v, 4, light.AmbientSky);
         Put(v, 5, light.AmbientGround);

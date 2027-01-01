@@ -33,6 +33,9 @@ internal sealed class UiBench
     public GameUi Ui => Lab.Interface;
     public Vector2 Size => _window.Size;
 
+    /// <summary>The window gets another size while the game runs.</summary>
+    public void Resize(int width, int height) => _window.Size = new Vector2I(width, height);
+
     public void Close() => _window.QueueFree();
 
     public void Frames(int count, double seconds = 1 / 30.0)
@@ -63,6 +66,12 @@ internal sealed class UiBench
         foreach (var seen in all)
         {
             if (!GodotObject.IsInstanceValid(seen.Owner) || seen.Owner.IsQueuedForDeletion() || !Shown(seen.Owner)) continue;
+            if (seen.Owner is HelmetPage page)
+            {
+                // Drawn in a picture of its own, which the pane of the helmet bends.
+                visible.Add(seen with { Box = page.Part.InWindow(seen.Box), Font = seen.Font * HelmetPart.OnScreen });
+                continue;
+            }
             var place = seen.Owner.GetGlobalTransformWithCanvas();
             visible.Add(seen with { Box = place * seen.Box, Font = seen.Font * place.Scale.Y });
         }

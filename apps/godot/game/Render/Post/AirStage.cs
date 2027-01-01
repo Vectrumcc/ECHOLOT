@@ -41,7 +41,7 @@ public sealed class AirStage : IPostStage
     {
         Region = default;
         if (g.Atmos is not { } air || BelowHorizon) return;
-        var centre = (g.World.BodyPos(air.Body.Id) - g.World.Camera).Rotate(g.View.Quat.Inverse());
+        var centre = (g.World.BodyPos(air.Body.Id) - g.World.Camera).Rotate(g.Drawn.Quat.Inverse());
         var r = (air.Body.R + air.Params.Top) * 1.001;
         if (centre.Length <= r)
         {
@@ -49,7 +49,7 @@ public sealed class AirStage : IPostStage
             return;
         }
         if (-centre.Z + r <= 0) return;
-        var tan = Math.Tan(g.View.Fov * Math.PI / 360);
+        var tan = Math.Tan(g.Drawn.Fov * Math.PI / 360);
         var (left, right) = Extent(centre.X, -centre.Z, r, tan * aspect);
         var (bottom, top) = Extent(centre.Y, -centre.Z, r, tan);
         if (left >= 1 || right <= -1 || bottom >= 1 || top <= -1) return;

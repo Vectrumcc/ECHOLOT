@@ -144,6 +144,24 @@ public static class Controls
     /// <summary>The same for somebody in a crew.</summary>
     public static IEnumerable<ControlGroup> AllOfCrew => [Crew, .. All, CrewPad];
 
+    private static readonly ControlRow Lean = new([new("lean")], new LText("Halten: zu den Anzeigen beugen", "Hold: lean in to the displays"));
+
+    /// <summary>The same groups with what only integrated displays have: in the ship, after the key for the view.</summary>
+    public static IEnumerable<ControlGroup> Integrated(IEnumerable<ControlGroup> groups)
+    {
+        foreach (var group in groups)
+        {
+            if (group != Groups[0])
+            {
+                yield return group;
+                continue;
+            }
+            var rows = group.Rows.ToList();
+            rows.Insert(rows.FindIndex(r => r.Keys[0].Action == "view") + 1, Lean);
+            yield return group with { Rows = rows };
+        }
+    }
+
     public static LText Footer { get; } = new("Die Pfeiltasten wirken wie W, A, S und D. Esc gibt den Mauszeiger frei.", "The arrow keys work like W, A, S and D. Esc releases the mouse pointer.");
 
     /// <summary>All keys of an action, without the arrows and what only co-op needs.</summary>

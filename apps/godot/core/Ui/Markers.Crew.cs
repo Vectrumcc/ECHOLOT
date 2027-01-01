@@ -41,7 +41,7 @@ public sealed partial class Markers
     /// </summary>
     private void Dodge(ref double x, ref double y)
     {
-        double r = _rem, up = r * 1.5, down = r * 1.9, low = _height / 2 - r * 13.5;
+        double r = _rem, up = r * 1.5, down = r * 1.9, low = Lowest;
         if (Asking is { } ask && Math.Abs(x) < ask.Half + r * 13 && y + r * 1.3 > ask.Top && y - r * 1.3 < ask.Bottom) y = ask.Top - r * 1.4;
         if (List is { } list && x > list.Left - r * 5 && y - up < list.Bottom) y = list.Bottom + up;
         if (Ear is not { } ear || x <= ear.Left - r * 1.5 || y + down <= ear.Top || y - up >= ear.Bottom) return;
@@ -150,7 +150,7 @@ public sealed partial class Markers
 
     private void FreeRight(MarkerView v, ref double x, ref double y)
     {
-        double r = _rem, half = _height / 2, low = half - r * 13.5, x0 = x, y0 = y, turn = y0 > 0 ? -1 : 1;
+        double r = _rem, half = _height / 2, low = Lowest, x0 = x, y0 = y, turn = y0 > 0 ? -1 : 1;
         var inner = Math.Min(x0, Math.Min(List?.Left ?? Far, Ear?.Left ?? Far)) - r * 1.5;
         for (var column = 0; column < 4; column++)
         {

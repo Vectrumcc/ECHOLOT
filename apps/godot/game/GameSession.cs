@@ -7,6 +7,7 @@ using Echolot.Core.Story;
 using Echolot.Core.Ui;
 using Echolot.Core.World;
 using Echolot.Game.AudioOut;
+using Echolot.Game.Entities;
 using Echolot.Game.Entities.Lake;
 using Echolot.Game.Render;
 using Echolot.Game.Ui;
@@ -94,6 +95,7 @@ public sealed partial class GameSession : Node
         G.Add(new Logbook(G));
         Story = G.Add(new StorySystem(G)); // the story comes last …
         Ui = G.Add(new GameUi(G, Sources(interact, receiver), Actions())); // … except for the interface
+        if (G.Get<ShipView>("shipView") is { } ship) ship.Cockpit.News = Ui.News;
         Ui.Opening = () => Story is { Step: "m0", Stage.Id: "boot" };
         AddChild(Ui);
         if (Autoplay is null)
@@ -172,6 +174,8 @@ public sealed partial class GameSession : Node
         },
         Placing = () => G.Get<IPosts>("posts")?.Placing,
         Sending = () => G.Get<Posts>("posts")?.Sending,
+        // Displays that do not have the news count as dark, and everything stands over the picture.
+        Power = () => G.Get<ShipView>("shipView")?.Cockpit is { Ready: true, Screens.Shown: not null } cockpit ? cockpit.Power : 0,
     };
 
     private MenuActions Actions() => new()

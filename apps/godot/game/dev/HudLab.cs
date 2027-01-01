@@ -17,6 +17,7 @@ namespace Echolot.Game.Dev;
 /// … --touch --dpi 420 --cutout left|right                       the same as on a phone with this screen
 /// godot … res://dev/hud.tscn -- --perf                          time per frame with and without the displays
 /// godot … res://dev/hud.tscn -- --check                         input, menus, focus loss, allocations; exits with 0 or 1
+/// … --displays integrated --fov 90 cabinflight …                displays of the cockpit and the helmet: HudLab.Displays.cs
 /// Without arguments the scene can be played with: 1–9 switch the states.
 /// </remarks>
 public partial class HudLab : Node
@@ -118,8 +119,9 @@ public partial class HudLab : Node
         }
         (_listening, _saved, _bearing) = (false, false, null);
         _hub = null;
+        (_panel, _power, _placing) = (null, 1, null);
         _friends.Clear();
-        var crew = CrewStates.Contains(state);
+        var crew = CrewStates.Contains(state) || CrewCabins.Contains(state) || state.StartsWith("helmetcrew", StringComparison.Ordinal);
         _nav = new TravelTarget("moon", "daedalus");
         _log.Clear();
         _fingers.Clear();
@@ -138,6 +140,8 @@ public partial class HudLab : Node
         var sources = new HudSources
         {
             Nav = () => _nav,
+            Power = () => _power,
+            Placing = () => _placing,
             Listener = new ListenerSource { Shown = () => _listening, Level = () => 0.6, Wave = Wave, Bearing = () => _bearing },
         };
         var actions = new MenuActions
@@ -153,6 +157,7 @@ public partial class HudLab : Node
         };
         g.Input.TouchDevice = Screen is not null;
         g.Settings.FirstSteps = false;
+        g.Settings.Displays = Displays;
         _back = new Backdrop { Pipeline = g.Pipeline, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_back);
         _ui = g.Add(new GameUi(g, sources, actions));
@@ -185,9 +190,20 @@ public partial class HudLab : Node
             CrewState(state);
             return;
         }
+        if (CrewCabins.Contains(state))
+        {
+            CrewCabin(state);
+            return;
+        }
         if (TouchOnly.Contains(state))
         {
             TouchState(state);
+            return;
+        }
+        if (DisplayStates.Contains(state))
+        {
+            if (state.StartsWith("helmetcrew", StringComparison.Ordinal)) Board();
+            DisplayState(state);
             return;
         }
         var flight = g.Get<Flight>("flight")!;
@@ -447,6 +463,8 @@ public partial class HudLab : Node
             var hole = Enum.Parse<Cutout>(Option("cutout") ?? "none", ignoreCase: true);
             Screen = size => ScreenShape.Bench(size.X, size.Y, dpi, hole);
         }
+        Displays = Option("displays") ?? Displays;
+        Fov = double.Parse(Option("fov") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
         try
         {
             // The window reaches its final size only after a few frames.
@@ -486,13 +504,17 @@ public partial class HudLab : Node
         {
             // With a crew all systems have to run, or nobody would hear of anybody.
             CrewFrame(real);
+            _panel?.Step(real, _listening);
             g.Step(real);
             _back.Follow();
             return;
         }
         g.Input.BeginFrame(real);
+        _panel?.Step(real, _listening);
         _ui.Step(g.Paused ? 0 : real, real);
+        _ui.LeanIn.Move(real);
         _ui.Late(0);
+        _ui.LeanIn.Rest();
         _back.Follow();
         g.Input.EndFrame();
         g.Tasks.Run();
@@ -554,7 +576,7 @@ public partial class HudLab : Node
     private async Task Pictures(string folder, string[] languages, string[] args)
     {
         string[] all = Screen is null ? All : [.. All, .. TouchOnly];
-        var names = all.Where(args.Contains).ToArray();
+        var names = all.Concat(DisplayStates).Where(args.Contains).ToArray();
         if (names.Length == 0) names = all;
         DirAccess.MakeDirRecursiveAbsolute(folder);
         var missing = 0;
@@ -564,7 +586,9 @@ public partial class HudLab : Node
             foreach (var name in names)
             {
                 Set(name);
-                for (var i = 0; i < 90; i++) Frame(1 / 60.0);
+                var settled = _panel is not null && Displays == "integrated" && !name.EndsWith("fresh", StringComparison.Ordinal);
+                for (var i = 0; i < (settled ? 500 : 90); i++) Frame(1 / 60.0);
+                if (_panel is not null) await _panel.Take();
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 var image = GetViewport().GetTexture().GetImage();

@@ -32,6 +32,8 @@ public sealed class Cockpit
     public bool Ready { get; private set; }
     /// <summary>Power on board, 0…1.</summary>
     public double Power { get; set; } = 1;
+    /// <summary>What the integrated displays show; the interface owns it. Null = there is no interface.</summary>
+    public CabinNews? News { get; set; }
     /// <summary>Acceleration the pilot feels, in ship axes, m/s².</summary>
     public DVec3 Felt { get; private set; }
     public ShipTelemetry Telemetry => _telemetry;
@@ -55,7 +57,7 @@ public sealed class Cockpit
         g.Events.On("say", (SayStart? said) =>
         {
             if (said is null || Lines.Find(said.Id) is not { } line) return;
-            _radioWho = line.Who switch { "lot" => "LOT", "falk" => "FALK · DARMSTADT", "mika" => "MIKA", _ => line.Who.ToUpperInvariant() };
+            _radioWho = CabinNews.Speaker(line.Who);
             _radioText = line.Text;
             if (Ready) _screens.SetRadio(_radioWho, _radioText);
         });
@@ -119,6 +121,7 @@ public sealed class Cockpit
         if (!Root.Visible) return;
         _telemetry.Update(dt, Felt.Length);
         _screens.Power = Power;
+        _screens.Follow(News);
         // After a longer look from outside all displays are out of date.
         if (g.FrameNo - _lastShown > 30) _screens.Refresh();
         _lastShown = g.FrameNo;

@@ -1,3 +1,4 @@
+using Echolot.Core;
 using Echolot.Core.Game;
 using Godot;
 
@@ -21,6 +22,16 @@ public sealed class PictureSize(GameCore g, Viewport viewport)
     public Vector2 Window => _window;
     public double DynamicScale => _dynamic.Scale;
 
+    /// <summary>Lines of the 3D picture per line of the window, as the settings want it and without the dynamic resolution.</summary>
+    public static double Share(Settings settings) => Share(QualityTier.Of(settings), settings, 1);
+
+    private static double Share(QualityTier tier, Settings settings, double dynamic)
+    {
+        // The browser counts in CSS pixels times the density of the screen, at most Dpr. Godot's windows have real pixels.
+        double density = Math.Max(1, DisplayServer.ScreenGetScale());
+        return Math.Min(density, tier.Dpr) / density * Math.Clamp(settings.Resolution * tier.Scale * dynamic, 0.36, 1);
+    }
+
     /// <summary>Once per frame, with its real duration.</summary>
     public void Update(double real)
     {
@@ -33,9 +44,7 @@ public sealed class PictureSize(GameCore g, Viewport viewport)
         {
             _dynamic.Frame(real, tier);
         }
-        // The browser counts in CSS pixels times the density of the screen, at most Dpr. Godot's windows have real pixels.
-        double density = Math.Max(1, DisplayServer.ScreenGetScale());
-        var scale = Math.Min(density, tier.Dpr) / density * Math.Clamp(g.Settings.Resolution * tier.Scale * _dynamic.Scale, 0.36, 1);
+        var scale = Share(tier, g.Settings, _dynamic.Scale);
         if (g.Pipeline.FullSize) scale = 1;
         var window = viewport.GetVisibleRect().Size;
         if (tier == _tier && scale == _scale && window == _window) return;

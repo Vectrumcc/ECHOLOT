@@ -26,6 +26,12 @@ public sealed class Settings
     public bool Grain { get; set; } = true;
     /// <summary>Address of the relay for playing together; empty = the built-in one (Nets.BuiltInRelay). Not in the browser version.</summary>
     public string Relay { get; set; } = "";
+    /// <summary>
+    /// "integrated": readings stand on the displays of the ship and in the helmet; "classic": all of them flat over the picture, as in
+    /// the browser version. Only in the file if it is not the default.
+    /// </summary>
+    public string Displays { get; set; } = "integrated";
+    public bool ClassicDisplays => Displays == "classic";
     /// <summary>"normal", or "ruhig": everything appears, nothing harms.</summary>
     public string Resist { get; set; } = "normal";
 
@@ -87,6 +93,7 @@ public sealed class Settings
         s.Grain = Flag(o, "grain", s.Grain);
         s.Resist = OneOf(o, "resist", s.Resist, "normal", "ruhig");
         if (o["relay"] is JsonValue v && v.TryGetValue(out string? relay) && relay is { Length: <= MaxRelay }) s.Relay = relay;
+        s.Displays = OneOf(o, "displays", s.Displays, "integrated", "classic");
         if (o["touch"] is JsonObject touch) s.ReadTouch(touch);
     }
 
@@ -135,6 +142,7 @@ public sealed class Settings
             ["fov"] = Fov, ["grain"] = Grain, ["resist"] = Resist,
         };
         if (Relay.Length > 0) o["relay"] = Relay;
+        if (ClassicDisplays) o["displays"] = Displays;
         if (WriteTouch() is { } touch) o["touch"] = touch;
         return SaveGame.TrySet(storage, Key, o.ToJsonString());
     }

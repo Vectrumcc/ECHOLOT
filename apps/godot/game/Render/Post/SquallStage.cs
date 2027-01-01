@@ -65,7 +65,7 @@ public sealed class SquallStage(GameCore g) : IPostStage, IRenderPart, IDisposab
         Set(Row.Up, g.Light.Up, 0);
         Set(Row.DropOffset, s.DropOffset, 0);
         Set(Row.DropSpeed, s.DropSpeed, 0);
-        var pixel = 1.6 * Math.Tan(g.View.Fov * Math.PI / 360) * 2 / g.Pipeline.Height;
+        var pixel = 1.6 * Math.Tan(g.Drawn.Fov * Math.PI / 360) * 2 / g.Pipeline.Height;
         Set(Row.DropBox, new DVec3(Squall.DropBox, s.Rain * s.K, Exposure), pixel);
     }
 

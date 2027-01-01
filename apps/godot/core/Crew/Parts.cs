@@ -84,6 +84,8 @@ public interface IFigures : IGameSystem
 /// <summary>The others in the cabin (system "cabincrew").</summary>
 public interface ICabinCrew : IGameSystem
 {
+    /// <summary>Seat of this slot, 0 = the pilot's; one of CabinCrew.Seats.</summary>
+    int Seat(int slot);
     /// <summary>Eye point of this slot in the axes of the ship.</summary>
     DVec3 Eye(int slot);
     /// <summary>Head of a friend in the cabin, true position; null = not to be seen now.</summary>

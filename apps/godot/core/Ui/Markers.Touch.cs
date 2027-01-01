@@ -165,7 +165,7 @@ public sealed partial class Markers
     }
 
     /// <summary>Roughly what arrow or point and label cover.</summary>
-    private Area TouchLabel(MarkerView v, MarkerEdge side, double x, double y)
+    internal Area TouchLabel(MarkerView v, MarkerEdge side, double x, double y)
     {
         double r = _rem, w = r * (0.6 + Math.Max(Math.Max(3, v.Name.Length * 0.54), v.Distance.Text.Length * 0.56));
         var h = v.Distance.Text.Length > 0 ? 2.35 * r : 1.25 * r;
